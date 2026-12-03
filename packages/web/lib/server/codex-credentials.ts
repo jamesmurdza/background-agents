@@ -187,13 +187,9 @@ export async function applyCodexCredentials(
     return { credentials: own, useSharedCodex: false }
   }
   const donorId = sharedCodexPoolUserId()
-  if (!donorId) {
-    console.log(`[codex-credentials] user ${userId}: no own Codex credential and no shared pool configured — run has no Codex credential`)
-    return { credentials: own, useSharedCodex: false }
-  }
+  if (!donorId) return { credentials: own, useSharedCodex: false }
   const authJson = await resolveSharedCodexAuthJson()
   if (!authJson) return { credentials: own, useSharedCodex: false }
-  console.log(`[codex-credentials] user ${userId}: running Codex on the shared pool (donor ${donorId})`)
   return { credentials: { ...own, CODEX_CREDENTIALS: authJson }, useSharedCodex: true }
 }
 
@@ -329,15 +325,7 @@ export async function resolveSharedCodexAuthJson(): Promise<string | null> {
   const donorId = sharedCodexPoolUserId()
   if (!donorId) return null
   const authJson = await resolveCodexAuthJson(donorId)
-  if (!authJson) {
-    // No secret in this line — donorId is just a user id, never the
-    // credential itself. resolveCodexAuthJson already logs the underlying
-    // reason (needs_reconnect / transient refresh failure) when there is one.
-    console.error(
-      `[codex-credentials] shared pool: donor ${donorId} is configured but has no usable Codex subscription right now`
-    )
-    throw new SharedCodexUnavailableError()
-  }
+  if (!authJson) throw new SharedCodexUnavailableError()
   return authJson
 }
 
@@ -347,27 +335,12 @@ export async function resolveSharedCodexAuthJson(): Promise<string | null> {
  * no network call) so it's safe on the per-request flags path; a credential
  * due for refresh still reads as available here and is refreshed lazily when
  * a run actually draws on it.
- *
- * Logs the reason whenever it reads as unavailable — this is the one place
- * that answers "why doesn't Codex show as available", so leaving it silent
- * makes that question unanswerable from the logs alone.
  */
 export async function isCodexSharedPoolAvailable(): Promise<boolean> {
   const donorId = sharedCodexPoolUserId()
-  if (!donorId) {
-    console.log("[codex-credentials] shared pool: CODEX_SHARED_POOL_USER_ID is not set on this process")
-    return false
-  }
+  if (!donorId) return false
   const cred = await readCodexCredential(donorId)
-  if (!cred) {
-    console.log(`[codex-credentials] shared pool: donor ${donorId} has no stored Codex credential`)
-    return false
-  }
-  if (cred.status === "needs_reconnect") {
-    console.log(`[codex-credentials] shared pool: donor ${donorId}'s subscription needs reconnecting`)
-    return false
-  }
-  return true
+  return !!cred && cred.status !== "needs_reconnect"
 }
 
 /** Drop the credential and revoke the grant with OpenAI (best effort). */
