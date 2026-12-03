@@ -74,7 +74,7 @@ export async function sendChatTurn({
   // already reserved it; its caller releases/pauses the claim on any failure.
   const resolved = await resolveSendCredentials(userId, payload)
   if (resolved instanceof Response) return resolved
-  const { credentials, githubToken, useSharedClaude, claudeToken } = resolved
+  const { credentials, githubToken, useSharedClaude, useSharedCodex, claudeToken } = resolved
   const customEndpoints = await getUserEndpoints(userId)
 
   if (!claimedPromptId) {
@@ -216,7 +216,7 @@ export async function sendChatTurn({
     await bgSession.start(agentPrompt, history ? { history } : undefined)
 
     logActivityAsync(userId, "message_sent", {
-      chatId, agent: payload.agent, model: payload.model, useSharedClaude,
+      chatId, agent: payload.agent, model: payload.model, useSharedClaude, useSharedCodex,
     })
 
     const response: SuccessResponse = {

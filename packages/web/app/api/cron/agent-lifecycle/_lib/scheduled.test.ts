@@ -17,7 +17,9 @@ vi.mock("@/lib/db/usage-limit", () => ({ checkSharedPoolUsage: vi.fn().mockResol
 vi.mock("@/lib/claude-credentials", () => ({ getSharedClaudeAccessToken: state.readShared }))
 vi.mock("@/lib/server/user-claude-credentials", () => ({ getUserClaudeAccessToken: state.readOwn }))
 vi.mock("@/lib/server/custom-endpoints", () => ({ getUserEndpoints: vi.fn().mockResolvedValue([]) }))
-vi.mock("@/lib/server/codex-credentials", () => ({ applyCodexSubscription: async (credentials: Record<string, string>) => credentials }))
+vi.mock("@/lib/server/codex-credentials", () => ({
+  applyCodexCredentials: async (credentials: Record<string, string>) => ({ credentials, useSharedCodex: false }),
+}))
 vi.mock("@/lib/server/shared-pool", () => ({ buildUsageMeta: () => ({ pool: "shared", provider: "claude" }) }))
 vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("./meter-turn", () => ({ meterTurnNow: vi.fn() }))

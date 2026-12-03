@@ -67,7 +67,17 @@ OpenAI rotates your sign-in token every time it's refreshed. If that token were 
 
 So it never leaves the server. Sandboxes receive a short-lived access token and a placeholder in place of the real one, which means nothing running in a sandbox can rotate or revoke your grant. Connecting here does not sign you out anywhere else, and your local `codex` CLI keeps working exactly as before.
 
-The connection is stored encrypted, and it's per-user. It is never shared with anyone else.
+The connection is stored encrypted, and it's per-user. It is never shared with anyone else, unless an admin has explicitly configured your account as the shared Codex pool's donor — see below.
+
+## Shared pool
+
+An admin can designate one connected account as a shared Codex pool, the same way a shared Claude pool works: anyone on the deployment without their own Codex subscription or OpenAI API key runs Codex on the donor's ChatGPT plan instead, metered against their own credit balance rather than the donor's.
+
+A few things worth knowing if you're the donor, or a user drawing on someone else's pool:
+
+- The donor's refresh token never leaves the server, same as any other connected subscription — a shared run only ever receives a short-lived access token behind a secret.
+- A user's own subscription or OpenAI API key always wins over the pool — connecting your own account (or adding a key) stops you from drawing on the shared one.
+- Shared runs consume the running user's credit balance, not the donor's quota directly — though the donor's ChatGPT rate limits still apply underneath, since every shared run goes through their plan.
 
 ## If something goes wrong
 

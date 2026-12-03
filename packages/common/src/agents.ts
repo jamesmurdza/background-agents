@@ -42,7 +42,10 @@ export type Agent = "claude-code" | "opencode" | "codex" | "command-code" | "cop
 /**
  * All agent ids, in display order. Agents backed by a server shared pool
  * (claude-code, opencode, gemini) lead, with Kilo (free models, no shared
- * pool) placed ahead of Gemini, then the remaining providers.
+ * pool) placed ahead of Gemini, then the remaining providers. Codex also has
+ * a shared pool (see CODEX_SHARED_POOL_AVAILABLE / sharedCodexPoolEligible),
+ * but only when an admin configures a donor's subscription, so it stays in
+ * its usual spot rather than leading like the always-on pools.
  */
 export const ALL_AGENTS: Agent[] = ["claude-code", "opencode", "kilo", "gemini", "droid", "command-code", "pi", "codex", "copilot", "goose", "kimi", "eliza"]
 
@@ -126,6 +129,11 @@ export type CredentialFlags = Partial<Record<CredentialId, boolean>> & {
   // credential at the UI gate so the user can pick claude-code without pasting
   // their own token. Not a CredentialId — it's a server capability, not an env var.
   CLAUDE_SHARED_POOL_AVAILABLE?: boolean
+  // Server has a shared Codex pool: a donor user's connected ChatGPT
+  // subscription (CODEX_SHARED_POOL_USER_ID), usable by anyone without their
+  // own Codex subscription or OPENAI_API_KEY. Not a CredentialId — like
+  // CLAUDE_SHARED_POOL_AVAILABLE, it's a server capability, not an env var.
+  CODEX_SHARED_POOL_AVAILABLE?: boolean
   // User has spent their daily balance. It is pooled across every shared pool
   // (Claude, OpenCode, Gemini), so when true hasCredentialsForModel stops
   // treating ANY shared pool as usable and the UI falls back to a model the user
@@ -273,6 +281,22 @@ export function sharedClaudePoolEligible(flags: CredentialFlags | null | undefin
   return !!flags?.CLAUDE_SHARED_POOL_AVAILABLE && !hasOwnAnthropicCredentials(flags)
 }
 
+/** Whether the user has their own Codex credentials (subscription or API key). */
+function hasOwnCodexCredentials(flags: CredentialFlags | null | undefined): boolean {
+  return !!flags?.CODEX_CREDENTIALS || !!flags?.OPENAI_API_KEY
+}
+
+/**
+ * Whether a Codex run would draw from the server's shared Codex pool — a
+ * donor's connected ChatGPT subscription: the pool is available and the user
+ * has no personal Codex subscription or OPENAI_API_KEY. Mirrors
+ * {@link sharedClaudePoolEligible}. Does not account for the daily balance —
+ * see SHARED_BALANCE_EXHAUSTED.
+ */
+export function sharedCodexPoolEligible(flags: CredentialFlags | null | undefined): boolean {
+  return !!flags?.CODEX_SHARED_POOL_AVAILABLE && !hasOwnCodexCredentials(flags)
+}
+
 /**
  * Whether picking this agent would draw from a server-provided shared pool
  * (free usage) instead of the user's own key. Used to surface a "free usage
@@ -290,6 +314,8 @@ export function agentUsesSharedPool(
       return !!flags?.OPENCODE_API_KEY_SHARED
     case "gemini":
       return !!flags?.GEMINI_API_KEY_SHARED
+    case "codex":
+      return sharedCodexPoolEligible(flags)
     default:
       return false
   }
@@ -344,6 +370,10 @@ export function sharedPoolProviderForModel(
       if (requiresKey !== "opencode") return null
       if (!flags?.OPENCODE_API_KEY_SHARED || flags?.OPENCODE_API_KEY_USER) return null
       return SHARED_OPENCODE_ALLOWED.has(model) ? "opencode" : null
+    case "codex":
+      // GPT-5.5 is API-key only (see hasCredentialsForModel) — never the pool.
+      if (requiresKey !== "openai" || model === "gpt-5.5") return null
+      return sharedCodexPoolEligible(flags) ? "codex" : null
     default:
       return null
   }
@@ -467,7 +497,13 @@ export function hasCredentialsForModel(
     if (model.value === "gpt-5.5") {
       return !!flags?.OPENAI_API_KEY && !flags?.CODEX_CREDENTIALS
     }
-    return !!(flags?.OPENAI_API_KEY || flags?.CODEX_CREDENTIALS)
+    // Codex can use the user's own API key, their own subscription, or the
+    // shared pool. With the credit allowance spent, only the user's own
+    // credentials remain — mirrors the Claude Code rule above.
+    if (flags?.SHARED_BALANCE_EXHAUSTED) {
+      return !!flags?.OPENAI_API_KEY || !!flags?.CODEX_CREDENTIALS
+    }
+    return !!(flags?.OPENAI_API_KEY || flags?.CODEX_CREDENTIALS || flags?.CODEX_SHARED_POOL_AVAILABLE)
   }
 
   return PROVIDER_ENV[model.requiresKey].some((id) => flags?.[id])

@@ -155,6 +155,44 @@ export async function applyCodexSubscription(
   return next
 }
 
+/** Result of {@link applyCodexCredentials}. */
+export interface CodexCredentialResult {
+  credentials: Credentials
+  /** True when this run's auth.json came from the shared pool, not the user's own subscription. */
+  useSharedCodex: boolean
+}
+
+/**
+ * {@link applyCodexSubscription}, extended with a shared-pool fallback: when
+ * a Codex run has neither the user's own subscription nor their own
+ * OPENAI_API_KEY, try the shared pool's donor (see
+ * {@link resolveSharedCodexAuthJson}) before giving up.
+ *
+ * A user's own credential — subscription or API key — always wins over the
+ * pool: this never pulls someone off a key they paid for and onto someone
+ * else's ChatGPT rate limits. Throws {@link SharedCodexUnavailableError} when
+ * the pool is configured but the donor's subscription can't currently serve
+ * the run; callers should refuse the run rather than start Codex with no
+ * credential at all.
+ */
+export async function applyCodexCredentials(
+  credentials: Credentials,
+  userId: string,
+  agent: Agent | string | undefined,
+  model: string | null | undefined
+): Promise<CodexCredentialResult> {
+  const own = await applyCodexSubscription(credentials, userId, agent, model)
+  const codexSubscriptionRun = agent === "codex" && !model?.startsWith(ENDPOINT_MODEL_PREFIX)
+  if (!codexSubscriptionRun || own.CODEX_CREDENTIALS || own.OPENAI_API_KEY) {
+    return { credentials: own, useSharedCodex: false }
+  }
+  const donorId = sharedCodexPoolUserId()
+  if (!donorId) return { credentials: own, useSharedCodex: false }
+  const authJson = await resolveSharedCodexAuthJson()
+  if (!authJson) return { credentials: own, useSharedCodex: false }
+  return { credentials: { ...own, CODEX_CREDENTIALS: authJson }, useSharedCodex: true }
+}
+
 interface FreshCredentialResult {
   cred: CodexStoredCredential | null
   /**
@@ -249,6 +287,60 @@ export async function refreshCodexCredentialForUser(
   if (transientFailure) return "transient_failure"
   if (!after) return "needs_reconnect"
   return after.refresh_token === before.refresh_token ? "skipped" : "refreshed"
+}
+
+/**
+ * Env var naming the user whose connected ChatGPT subscription backs a
+ * shared Codex pool for everyone else, the same way the shared Claude pool
+ * (lib/claude-credentials) covers users without their own Anthropic
+ * credentials. Unset disables the pool entirely — a run with no subscription
+ * and no OPENAI_API_KEY then behaves exactly as it did before this existed.
+ */
+export function sharedCodexPoolUserId(): string | undefined {
+  return process.env.CODEX_SHARED_POOL_USER_ID || undefined
+}
+
+/**
+ * Thrown when the shared Codex pool is configured (CODEX_SHARED_POOL_USER_ID
+ * is set) but currently unusable — the donor never connected, needs to
+ * reconnect, or a refresh just failed. Distinct from "pool not configured",
+ * which is simply not an error: callers treat that as "no credential here",
+ * same as any other user with no subscription and no API key.
+ */
+export class SharedCodexUnavailableError extends Error {
+  constructor() {
+    super("Shared Codex is temporarily unavailable. Please try again later.")
+    this.name = "SharedCodexUnavailableError"
+  }
+}
+
+/**
+ * Resolve the shared pool's rendered auth.json (placeholder refresh token,
+ * same as {@link resolveCodexAuthJson}), or null when the pool isn't
+ * configured at all. Throws {@link SharedCodexUnavailableError} when a donor
+ * IS configured but their subscription can't currently serve a run — callers
+ * must refuse the run rather than start Codex with no credential.
+ */
+export async function resolveSharedCodexAuthJson(): Promise<string | null> {
+  const donorId = sharedCodexPoolUserId()
+  if (!donorId) return null
+  const authJson = await resolveCodexAuthJson(donorId)
+  if (!authJson) throw new SharedCodexUnavailableError()
+  return authJson
+}
+
+/**
+ * Whether the shared Codex pool is currently usable: a donor is configured
+ * and their stored credential doesn't need reconnecting. Cheap (no refresh,
+ * no network call) so it's safe on the per-request flags path; a credential
+ * due for refresh still reads as available here and is refreshed lazily when
+ * a run actually draws on it.
+ */
+export async function isCodexSharedPoolAvailable(): Promise<boolean> {
+  const donorId = sharedCodexPoolUserId()
+  if (!donorId) return false
+  const cred = await readCodexCredential(donorId)
+  return !!cred && cred.status !== "needs_reconnect"
 }
 
 /** Drop the credential and revoke the grant with OpenAI (best effort). */

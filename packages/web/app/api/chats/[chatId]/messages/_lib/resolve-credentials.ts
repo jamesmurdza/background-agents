@@ -2,7 +2,7 @@ import { getGitHubToken, getUserCredentials } from "@/lib/db/api-helpers"
 import { logActivityAsync } from "@/lib/db/activity-log"
 import { checkSharedPoolUsage } from "@/lib/db/usage-limit"
 import { getSharedClaudeAccessToken } from "@/lib/claude-credentials"
-import { applyCodexSubscription } from "@/lib/server/codex-credentials"
+import { applyCodexCredentials, SharedCodexUnavailableError } from "@/lib/server/codex-credentials"
 import type { ClaudeRunToken } from "@/lib/server/subscription-secrets"
 import {
   OwnClaudeCredentialsExpiredError,
@@ -18,6 +18,8 @@ export interface ResolvedCredentials {
   githubToken: string | null
   /** True when the shared pool should supply this run's OAuth access token (billed as such). */
   useSharedClaude: boolean
+  /** True when the shared pool's donor supplies this run's Codex auth.json (billed as such). */
+  useSharedCodex: boolean
   /**
    * The access token a Claude Code subscription run fetches through its token
    * runner (shared, or the user's own), as of now: for putting it behind a
@@ -122,16 +124,32 @@ export async function resolveSendCredentials(
     }
   }
 
-  // Codex ChatGPT subscription. This ALWAYS strips the stored CODEX_CREDENTIALS
-  // blob (which carries the user's real refresh token) and only then re-adds a
-  // freshly rendered auth.json when the subscription applies to this run. See
+  // Codex ChatGPT subscription — the user's own, or the shared pool's donor.
+  // This ALWAYS strips the stored CODEX_CREDENTIALS blob (which carries the
+  // user's real refresh token) and only then re-adds a freshly rendered
+  // auth.json when a subscription applies to this run. See
   // applyCodexSubscription for why the strip must be unconditional.
-  credentials = await applyCodexSubscription(
-    credentials,
-    userId,
-    payload.agent,
-    payload.model
-  )
+  let useSharedCodex = false
+  try {
+    const codexResult = await applyCodexCredentials(
+      credentials,
+      userId,
+      payload.agent,
+      payload.model
+    )
+    credentials = codexResult.credentials
+    useSharedCodex = codexResult.useSharedCodex
+  } catch (err) {
+    if (!(err instanceof SharedCodexUnavailableError)) throw err
+    console.error("[chats/messages] Failed to fetch shared Codex credential:", err.name)
+    return Response.json(
+      {
+        error: "SHARED_CODEX_UNAVAILABLE",
+        message: "Shared Codex is temporarily unavailable. Please try again later.",
+      },
+      { status: 503 }
+    )
+  }
 
-  return { credentials, githubToken, useSharedClaude, claudeToken }
+  return { credentials, githubToken, useSharedClaude, useSharedCodex, claudeToken }
 }
