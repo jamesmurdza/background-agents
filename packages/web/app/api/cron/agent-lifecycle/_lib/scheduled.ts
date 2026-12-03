@@ -14,7 +14,7 @@ import { getSharedClaudeAccessToken } from "@/lib/claude-credentials"
 import { buildSharedClaudeEnv } from "@/lib/server/claude-token-auth"
 import type { ClaudeRunToken } from "@/lib/server/subscription-secrets"
 import { getUserClaudeAccessToken } from "@/lib/server/user-claude-credentials"
-import { applyCodexSubscription } from "@/lib/server/codex-credentials"
+import { applyCodexCredentials } from "@/lib/server/codex-credentials"
 import { meterAssistantTurn } from "@/lib/server/token-metering"
 import { meterTurnNow } from "./meter-turn"
 import { buildUsageMeta } from "@/lib/server/shared-pool"
@@ -175,17 +175,19 @@ export async function startJobExecution(
     }
   }
 
-  // Codex ChatGPT subscription. This ALWAYS strips the stored CODEX_CREDENTIALS
-  // blob (which carries the user's real refresh token) and only then re-adds a
-  // freshly rendered auth.json when the subscription applies to this run. See
+  // Codex ChatGPT subscription — the user's own, or the shared pool's donor.
+  // This ALWAYS strips the stored CODEX_CREDENTIALS blob (which carries the
+  // user's real refresh token) and only then re-adds a freshly rendered
+  // auth.json when a subscription applies to this run. See
   // applyCodexSubscription for why the strip must be unconditional. Done
   // before planning the run's secrets, which go by the final credentials.
-  credentials = await applyCodexSubscription(
-    credentials,
-    job.userId,
-    job.agent,
-    job.model
-  )
+  // Throws SharedCodexUnavailableError (propagated like
+  // SharedClaudeCredentialsUnavailableError above) when the pool is
+  // configured but currently unusable — the caller fails the run rather than
+  // starting Codex with no credential at all.
+  credentials = (
+    await applyCodexCredentials(credentials, job.userId, job.agent, job.model)
+  ).credentials
 
   // Resolved before the sandbox exists so the run's secrets can be mounted
   // at creation (see lib/server/turn-secrets).
