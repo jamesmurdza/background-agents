@@ -78,7 +78,7 @@ export const AGENT_PACKAGES = {
   commandcode: "command-code",
   copilot: "@github/copilot",
   kilo: "@kilocode/cli",
-  kimi: "", // kimi uses a shell script installer, not npm
+  kimi: "@moonshot-ai/kimi-code",
   opencode: "opencode-ai",
   gemini: "@google/gemini-cli",
   pi: "@mariozechner/pi-coding-agent",
@@ -119,7 +119,7 @@ export const TOKSCALE_VERSION = "3.1.2"
  * - Gemini (@google/gemini-cli)
  * - Pi (@mariozechner/pi-coding-agent)
  * - Goose (binary from GitHub releases)
- * - Kimi (shell-script installer from code.kimi.com)
+ * - Kimi (@moonshot-ai/kimi-code)
  * - Droid (Factory, shell-script installer from app.factory.ai/cli)
  *
  * Also pre-installs tokscale (token/cost metering CLI; see TOKSCALE_VERSION).
@@ -170,21 +170,12 @@ export function getAgentSandboxImage(): Image {
         "npm install -g @kilocode/cli"
       )
       // Create daytona user (non-root) - Claude Code refuses to run as root.
-      // Must come before the Kimi install below, which chowns its output to
-      // the daytona user (and uses /home/daytona as HOME).
       .runCommands(
         "useradd -m -s /bin/bash daytona || true && " +
           "echo 'daytona ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers"
       )
       .runCommands(
-        // Install Kimi Code CLI (Moonshot). Shell-script installer, not npm —
-        // run with HOME pointed at the daytona user so the `kimi` binary lands
-        // in /home/daytona/.kimi-code/bin, then hand ownership to the daytona
-        // user. KIMI_NO_MODIFY_PATH avoids the installer editing .profile; the
-        // dir is added to PATH via .bashrc below.
-        "export HOME=/home/daytona KIMI_NO_MODIFY_PATH=1 && " +
-          "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash && " +
-          "chown -R daytona:daytona /home/daytona/.kimi-code"
+        `npm install -g ${AGENT_PACKAGES.kimi} && kimi --version`
       )
       .runCommands(
         // Install Factory Droid CLI. Shell-script installer, not npm — run with
