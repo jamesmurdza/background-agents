@@ -15,7 +15,10 @@ import { BALANCE_POOL_PROVIDERS } from "@/lib/server/usage-budgets"
  * Scoped to {@link BALANCE_POOL_PROVIDERS}: those are the only providers
  * `chargeTurnToCredits` ever charges (see its `BALANCE_POOL_PROVIDERS.includes`
  * guard), so a multiplier for anything else would be a knob that does nothing
- * — surfacing it in the admin panel would just be confusing.
+ * — surfacing it in the admin panel would just be confusing. Codex is in this
+ * list unconditionally even though its shared pool only exists when an admin
+ * configures a donor (CODEX_SHARED_POOL_USER_ID) — the multiplier just sits
+ * unused until then, same as any other provider before its pool existed.
  */
 
 export interface ProviderPricingResponse {

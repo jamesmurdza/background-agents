@@ -18,6 +18,9 @@ import {
   resolveChatModel,
   getDefaultModelForAgent,
   hasCredentialsForModel,
+  agentUsesSharedPool,
+  sharedCodexPoolEligible,
+  sharedPoolProviderForModel,
 } from "@background-agents/common"
 
 describe("Codex model selection by authentication route", () => {
@@ -43,6 +46,48 @@ describe("Codex model selection by authentication route", () => {
     const endpoint: CustomEndpoint = { id: "codex-qa", name: "Private", type: "codex", baseUrl: "https://example.com", model: "gpt-5.5", headers: "" }
     expect(resolveChatModel("codex", "endpoint:codex-qa", { CODEX_CREDENTIALS: true }, null, [endpoint])).toBe("endpoint:codex-qa")
     expect(resolveChatModel("codex", "gpt-6-astra", { CODEX_CREDENTIALS: true })).toBe("gpt-6-astra")
+  })
+})
+
+describe("the shared Codex pool", () => {
+  it("is eligible only when the pool is available and the user has no own credential", () => {
+    expect(sharedCodexPoolEligible({ CODEX_SHARED_POOL_AVAILABLE: true })).toBe(true)
+    expect(sharedCodexPoolEligible({})).toBe(false)
+    expect(sharedCodexPoolEligible({ CODEX_SHARED_POOL_AVAILABLE: true, CODEX_CREDENTIALS: true })).toBe(false)
+    expect(sharedCodexPoolEligible({ CODEX_SHARED_POOL_AVAILABLE: true, OPENAI_API_KEY: true })).toBe(false)
+  })
+
+  it("unlocks a real-key model via agentUsesSharedPool / hasCredentialsForModel without any own credential", () => {
+    const flags = { CODEX_SHARED_POOL_AVAILABLE: true }
+    expect(agentUsesSharedPool("codex", flags)).toBe(true)
+    const model = getAgentModels("codex").find((m) => m.value !== "gpt-5.5")!
+    expect(hasCredentialsForModel(model, flags, "codex")).toBe(true)
+  })
+
+  it("never unlocks the API-only retired model (gpt-5.5), pool or not", () => {
+    const flags = { CODEX_SHARED_POOL_AVAILABLE: true }
+    const retired = getAgentModels("codex").find((m) => m.value === "gpt-5.5")!
+    expect(hasCredentialsForModel(retired, flags, "codex")).toBe(false)
+    expect(sharedPoolProviderForModel("codex", "gpt-5.5", flags)).toBeNull()
+  })
+
+  it("locks again once the shared balance is exhausted, same as the Claude pool", () => {
+    const flags = { CODEX_SHARED_POOL_AVAILABLE: true, SHARED_BALANCE_EXHAUSTED: true }
+    const model = getAgentModels("codex").find((m) => m.value !== "gpt-5.5")!
+    expect(hasCredentialsForModel(model, flags, "codex")).toBe(false)
+    expect(agentUsesSharedPool("codex", flags)).toBe(true)
+  })
+
+  it("stops counting as a shared run once the user has their own subscription or API key", () => {
+    expect(agentUsesSharedPool("codex", { CODEX_SHARED_POOL_AVAILABLE: true, CODEX_CREDENTIALS: true })).toBe(false)
+    expect(agentUsesSharedPool("codex", { CODEX_SHARED_POOL_AVAILABLE: true, OPENAI_API_KEY: true })).toBe(false)
+  })
+
+  it("reports the shared provider for the price-discount display", () => {
+    const flags = { CODEX_SHARED_POOL_AVAILABLE: true }
+    const model = getAgentModels("codex").find((m) => m.value !== "gpt-5.5")!
+    expect(sharedPoolProviderForModel("codex", model.value, flags)).toBe("codex")
+    expect(sharedPoolProviderForModel("codex", model.value, { CODEX_CREDENTIALS: true })).toBeNull()
   })
 })
 

@@ -178,9 +178,19 @@ async function meterTurnUsage(
     return 0
   }
 
-  // Only this turn's session. tokscale ids (UUIDs / "ses_…") are unique per
-  // client, so matching on sessionId alone is safe.
-  const sessionEntries = parsed.entries.filter((e) => e.sessionId === sessionId)
+  // Only this turn's session. Most clients report the bare id we stored
+  // (UUIDs / "ses_…"), so exact equality is enough — but Codex's rollout
+  // files (and tokscale's id for them) are named
+  // `rollout-<timestamp>-<thread_id>`, not the bare thread_id Codex's own
+  // `thread.started` event exposes and that we store as Chat.sessionId. An
+  // exact match against that never fires, which is why Codex turns went
+  // unmetered start to finish: tokscale parsed them correctly, every time,
+  // and every row was discarded right here as "no matching session". A
+  // suffix match covers both shapes; a UUID is unique enough that matching
+  // on it as a suffix carries no real collision risk.
+  const sessionEntries = parsed.entries.filter(
+    (e) => e.sessionId === sessionId || (e.sessionId?.endsWith(sessionId) ?? false)
+  )
   if (sessionEntries.length === 0) {
     // Not necessarily an error: e.g. an Eliza turn (no token reporting), or the
     // CLI hadn't flushed its session file yet.

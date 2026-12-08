@@ -42,6 +42,7 @@ export const BALANCE_POOL_PROVIDERS: readonly ProviderName[] = [
   "claude",
   "opencode",
   "gemini",
+  "codex",
 ]
 
 /**

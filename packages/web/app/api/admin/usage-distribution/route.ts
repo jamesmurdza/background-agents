@@ -7,7 +7,7 @@ import { denseDays } from "@/lib/db/user-usage"
 
 // Providers backed by a shared credential pool. Fixed whitelist — the value is
 // bound as a query parameter, never interpolated.
-const VALID_PROVIDERS = ["claude", "opencode", "gemini"] as const
+const VALID_PROVIDERS = ["claude", "opencode", "gemini", "codex"] as const
 type Provider = (typeof VALID_PROVIDERS)[number]
 
 /**
@@ -30,7 +30,7 @@ type Provider = (typeof VALID_PROVIDERS)[number]
  *
  * Query params:
  *   - range:    "24h" | "7d" | "30d" (default "30d")
- *   - provider: "claude" | "opencode" | "gemini" (default "opencode")
+ *   - provider: "claude" | "opencode" | "gemini" | "codex" (default "opencode")
  *   - excludeAdmins: "false" to include admin accounts (default: exclude)
  *
  * Token counts use `totalTokens` to match the "Tokens" metric on the rest of the

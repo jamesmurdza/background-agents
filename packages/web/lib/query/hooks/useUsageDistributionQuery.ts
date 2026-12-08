@@ -6,7 +6,7 @@ import { queryKeys } from "../keys"
 import { adminRetry, fetchAdminJson } from "./adminQuery"
 
 /** Providers backed by a shared credential pool. */
-export type UsageProvider = "claude" | "opencode" | "gemini"
+export type UsageProvider = "claude" | "opencode" | "gemini" | "codex"
 
 /** The usage view is day-bucketed, so it excludes the unbounded "all" range. */
 export type UsageRange = "24h" | "7d" | "30d"
