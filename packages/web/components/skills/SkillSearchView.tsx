@@ -91,7 +91,9 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
   const [searchResults, setSearchResults] = useState<(SkillSearchResult & { installs?: number })[]>([])
   const [predefinedSkills, setPredefinedSkills] = useState<SkillSearchResult[]>([])
   const [installedSkills, setInstalledSkills] = useState<Skill[]>([])
-  const [selectedHandles, setSelectedHandles] = useState<Set<string>>(new Set())
+  // Keep the full skill with each selection: search results are replaced when the
+  // query changes, so re-resolving handles at save time could yield an empty list.
+  const [selectedHandles, setSelectedHandles] = useState<Map<string, SkillSearchResult>>(new Map())
   const [isSearching, setIsSearching] = useState(false)
   const [isInstalling, setIsInstalling] = useState(false)
   const [installProgress, setInstallProgress] = useState<{ installed: number; total: number } | null>(null)
@@ -124,7 +126,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
     if (!open) {
       setQuery("")
       setSearchResults([])
-      setSelectedHandles(new Set())
+      setSelectedHandles(new Map())
       setError(null)
       setInstallProgress(null)
     }
@@ -204,11 +206,11 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
     }
   }, [query])
 
-  const toggleSelection = (fullHandle: string) => {
+  const toggleSelection = (skill: SkillSearchResult) => {
     setSelectedHandles((prev) => {
-      const next = new Set(prev)
-      if (next.has(fullHandle)) next.delete(fullHandle)
-      else next.add(fullHandle)
+      const next = new Map(prev)
+      if (next.has(skill.fullHandle)) next.delete(skill.fullHandle)
+      else next.set(skill.fullHandle, skill)
       return next
     })
   }
@@ -224,10 +226,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
     setInstallProgress({ installed: 0, total: selectedHandles.size })
 
     try {
-      // Build skill objects from search results + featured/predefined skills
-      const skillsToInstall = [...predefinedSkills, ...searchResults]
-        .filter((r) => selectedHandles.has(r.fullHandle))
-        .map((r) => ({
+      const skillsToInstall = [...selectedHandles.values()].map((r) => ({
           publisher: r.publisher,
           name: r.name,
           fullHandle: r.fullHandle,
@@ -249,7 +248,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       // installed when that message creates it.
       if (!hasSandbox) {
         await fetchInstalledSkills()
-        setSelectedHandles(new Set())
+        setSelectedHandles(new Map())
         setInstallProgress(null)
         return
       }
@@ -280,7 +279,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
 
         // Refresh installed list and clear selection
         await fetchInstalledSkills()
-        setSelectedHandles(new Set())
+        setSelectedHandles(new Map())
 
         setTimeout(() => {
           setInstallProgress(null)
@@ -442,7 +441,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
           url={result.url}
           selected={selectedHandles.has(result.fullHandle)}
           disabled={isInstalling}
-          onToggle={() => toggleSelection(result.fullHandle)}
+          onToggle={() => toggleSelection(result)}
           badge={
             <span className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
               <Sparkles className="h-3 w-3" />
@@ -462,7 +461,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
           url={result.url}
           selected={selectedHandles.has(result.fullHandle)}
           disabled={isInstalling}
-          onToggle={() => toggleSelection(result.fullHandle)}
+          onToggle={() => toggleSelection(result)}
           badge={
             result.installs != null && result.installs > 0 ? (
               <span className="text-xs text-muted-foreground">
@@ -522,7 +521,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
               </span>
               <div className="flex-1" />
               <button
-                onClick={() => setSelectedHandles(new Set())}
+                onClick={() => setSelectedHandles(new Map())}
                 className="text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
                 Clear
