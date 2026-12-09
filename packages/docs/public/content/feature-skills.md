@@ -10,7 +10,7 @@ Searching the skills.sh marketplace, installing a skill into the repo, and seein
 
 ## Install a skill
 
-From the skills panel, search the marketplace and install the one you want. Installation happens inside the sandbox against the connected repository, so the skill is scoped to that project.
+From the skills panel, search the marketplace (or pick a **Featured** skill), tick the ones you want, and click **Install** at the bottom of the panel. Installation happens inside the sandbox against the connected repository, so the skill is scoped to that project.
 
 :::media type="image" file="skills-list.png"
 The skills panel: installed skills for this repo, with search to add more from skills.sh.
@@ -18,7 +18,7 @@ The skills panel: installed skills for this repo, with search to add more from s
 
 ## Upload your own skill
 
-Open **Installed** in the skills panel and click **Upload .zip**. The zip holds one skill: a `SKILL.md` with a `name` and `description`, plus any files it uses. It's saved for the repo and reinstalled when the sandbox is recreated. To update it, upload the new version; it doesn't sync with your local copy.
+In the skills panel, click **Upload .zip** at the bottom. Uploading needs a running sandbox, so send a message in the chat first. The zip holds one skill: a `SKILL.md` with a `name` and `description`, plus any files it uses. It's saved for the repo and reinstalled when the sandbox is recreated. To update it, upload the new version; it doesn't sync with your local copy.
 
 ## Use a skill
 

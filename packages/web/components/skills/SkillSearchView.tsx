@@ -77,6 +77,18 @@ function SkillResultRow({
   )
 }
 
+function pluralSkills(count: number): string {
+  return `${count} skill${count === 1 ? "" : "s"}`
+}
+
+function SectionHeading({ children }: { children: ReactNode }) {
+  return (
+    <div className="px-1 pt-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground first:pt-0">
+      {children}
+    </div>
+  )
+}
+
 interface SkillSearchViewProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -96,7 +108,8 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
   const [selectedHandles, setSelectedHandles] = useState<Map<string, SkillSearchResult>>(new Map())
   const [isSearching, setIsSearching] = useState(false)
   const [isInstalling, setIsInstalling] = useState(false)
-  const [installProgress, setInstallProgress] = useState<{ installed: number; total: number } | null>(null)
+  const [isUploading, setIsUploading] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [deleteSkill, setDeleteSkill] = useState<Skill | null>(null)
@@ -128,9 +141,16 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       setSearchResults([])
       setSelectedHandles(new Map())
       setError(null)
-      setInstallProgress(null)
+      setNotice(null)
     }
   }, [open])
+
+  // Success notices are transient.
+  useEffect(() => {
+    if (!notice) return
+    const timeout = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(timeout)
+  }, [notice])
 
   const fetchInstalledSkills = useCallback(async () => {
     try {
@@ -223,15 +243,15 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
     if (selectedHandles.size === 0) return
     setIsInstalling(true)
     setError(null)
-    setInstallProgress({ installed: 0, total: selectedHandles.size })
+    setNotice(null)
 
     try {
       const skillsToInstall = [...selectedHandles.values()].map((r) => ({
-          publisher: r.publisher,
-          name: r.name,
-          fullHandle: r.fullHandle,
-          url: r.url,
-        }))
+        publisher: r.publisher,
+        name: r.name,
+        fullHandle: r.fullHandle,
+        url: r.url,
+      }))
 
       // Step 1: Save to DB
       const saveRes = await fetch("/api/skills", {
@@ -241,7 +261,8 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       })
 
       if (!saveRes.ok) {
-        throw new Error("Failed to save skills")
+        const data = await saveRes.json().catch(() => ({}))
+        throw new Error(data.error ?? "Failed to save skills")
       }
 
       // Before the first message there is no sandbox yet. The saved skills are
@@ -249,7 +270,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       if (!hasSandbox) {
         await fetchInstalledSkills()
         setSelectedHandles(new Map())
-        setInstallProgress(null)
+        setNotice(`Added ${pluralSkills(skillsToInstall.length)} — installs when the chat starts`)
         return
       }
 
@@ -260,36 +281,31 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
         body: JSON.stringify({ chatId }),
       })
 
-      if (installRes.ok) {
-        const result = await installRes.json()
-        const installedCount = result.installed ?? 0
-        setInstallProgress({ installed: installedCount, total: result.total })
-
-        // Surface per-skill failures
-        const failures = (result.results ?? []).filter(
-          (r: { success: boolean; error?: string }) => !r.success
-        )
-        if (failures.length > 0) {
-          const failMsgs = failures.map(
-            (f: { fullHandle: string; error?: string }) =>
-              `${f.fullHandle}: ${f.error ?? "unknown error"}`
-          )
-          setError(`${failures.length} skill(s) failed:\n${failMsgs.join("\n")}`)
-        }
-
-        // Refresh installed list and clear selection
-        await fetchInstalledSkills()
-        setSelectedHandles(new Map())
-
-        setTimeout(() => {
-          setInstallProgress(null)
-        }, 2000)
-      } else {
+      if (!installRes.ok) {
         throw new Error("Install request failed")
       }
+
+      const result = await installRes.json()
+
+      // Surface per-skill failures
+      const failures = (result.results ?? []).filter(
+        (r: { success: boolean; error?: string }) => !r.success
+      )
+      if (failures.length > 0) {
+        const failMsgs = failures.map(
+          (f: { fullHandle: string; error?: string }) =>
+            `${f.fullHandle}: ${f.error ?? "unknown error"}`
+        )
+        setError(`${failures.length} skill(s) failed:\n${failMsgs.join("\n")}`)
+      } else {
+        setNotice(`Installed ${pluralSkills(skillsToInstall.length)}`)
+      }
+
+      // Refresh installed list and clear selection
+      await fetchInstalledSkills()
+      setSelectedHandles(new Map())
     } catch (err) {
       setError(err instanceof Error ? err.message : "Installation failed")
-      setInstallProgress(null)
     } finally {
       setIsInstalling(false)
     }
@@ -300,8 +316,9 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
     event.target.value = "" // Let the same file be picked again after fixing it.
     if (!file) return
 
-    setIsInstalling(true)
+    setIsUploading(true)
     setError(null)
+    setNotice(null)
     try {
       const form = new FormData()
       form.append("chatId", chatId)
@@ -312,10 +329,11 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
         throw new Error(data.error ?? "Upload failed")
       }
       await fetchInstalledSkills()
+      setNotice(`Uploaded ${file.name}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed")
     } finally {
-      setIsInstalling(false)
+      setIsUploading(false)
     }
   }
 
@@ -374,10 +392,9 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
 
       {showEmptyState && (
         <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-          No skills installed for this repo.
+          No skills installed for this repo yet.
           <br />
-          Search the Skills.sh registry above to find skills for your agent,
-          or check back for featured skills.
+          Search skills.sh above, or upload your own .zip below.
         </div>
       )}
 
@@ -388,6 +405,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       )}
 
       {/* Installed rows */}
+      {filteredInstalled.length > 0 && <SectionHeading>Installed</SectionHeading>}
       {filteredInstalled.map((skill) => (
         <div
           key={skill.id}
@@ -432,6 +450,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       ))}
 
       {/* Featured/predefined (built-in) skill rows */}
+      {newPredefined.length > 0 && <SectionHeading>Featured</SectionHeading>}
       {newPredefined.map((result) => (
         <SkillResultRow
           key={result.fullHandle}
@@ -440,7 +459,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
           description={result.description}
           url={result.url}
           selected={selectedHandles.has(result.fullHandle)}
-          disabled={isInstalling}
+          disabled={isInstalling || isUploading}
           onToggle={() => toggleSelection(result)}
           badge={
             <span className="flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -452,6 +471,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
       ))}
 
       {/* New (not-yet-installed) search result rows */}
+      {newResults.length > 0 && <SectionHeading>From skills.sh</SectionHeading>}
       {newResults.map((result) => (
         <SkillResultRow
           key={result.fullHandle}
@@ -460,7 +480,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
           description={result.description}
           url={result.url}
           selected={selectedHandles.has(result.fullHandle)}
-          disabled={isInstalling}
+          disabled={isInstalling || isUploading}
           onToggle={() => toggleSelection(result)}
           badge={
             result.installs != null && result.installs > 0 ? (
@@ -484,7 +504,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search skills..."
+          placeholder="Search skills.sh…"
           className="w-full pl-9 pr-8 py-2 text-sm bg-muted/50 rounded-md border-none outline-none placeholder:text-muted-foreground"
           autoFocus
         />
@@ -495,49 +515,69 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
 
       {/* Combined list: installed skills (filtered by query) + new search results */}
       <div className="space-y-0.5">{renderList()}</div>
-
-      {/* Install bar */}
-      {(selectedCount > 0 || installProgress) && (
-        <div className="flex items-center gap-3 mt-3 px-3 py-2.5 rounded-md bg-accent/30">
-          {installProgress ? (
-            <div className="flex items-center gap-2 flex-1">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span className="text-sm text-foreground">
-                Installing {installProgress.installed}/{installProgress.total} skills…
-              </span>
-              <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-300"
-                  style={{
-                    width: `${installProgress.total > 0 ? (installProgress.installed / installProgress.total) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ) : (
-            <>
-              <span className="text-sm text-muted-foreground">
-                {selectedCount} skill{selectedCount !== 1 ? "s" : ""} selected
-              </span>
-              <div className="flex-1" />
-              <button
-                onClick={() => setSelectedHandles(new Map())}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Clear
-              </button>
-              <button
-                onClick={handleInstallSelected}
-                disabled={isInstalling}
-                className="px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                Install selected
-              </button>
-            </>
-          )}
-        </div>
-      )}
     </>
+  )
+
+  // Footer stays pinned below the scrolling list, so the install action is
+  // always visible no matter how long the results are.
+  const renderFooter = () => (
+    <div
+      className={cn(
+        "flex items-center gap-2 border-t border-border bg-popover",
+        isMobile ? "sticky bottom-0 px-4 py-3 pb-safe" : "px-5 py-3"
+      )}
+    >
+      <button
+        onClick={() => zipInputRef.current?.click()}
+        disabled={isInstalling || isUploading || !hasSandbox}
+        title={
+          hasSandbox
+            ? "Upload your own skill: a .zip with a SKILL.md and its files"
+            : "Send a message first to upload your own skill"
+        }
+        className={cn(
+          "flex items-center gap-1.5 rounded-md border border-border text-foreground hover:bg-accent transition-colors text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0",
+          isMobile ? "px-3 py-2.5 touch-target" : "px-3 py-1.5"
+        )}
+      >
+        {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+        Upload .zip
+      </button>
+      <input ref={zipInputRef} type="file" accept=".zip" className="hidden" onChange={handleUploadZip} />
+
+      <div className="flex-1 min-w-0 text-right text-sm text-muted-foreground truncate">
+        {notice ? (
+          <span className="text-green-600 dark:text-green-400">{notice}</span>
+        ) : selectedCount > 0 ? (
+          !isInstalling && (
+            <button
+              onClick={() => setSelectedHandles(new Map())}
+              className="hover:text-foreground transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+          )
+        ) : !hasSandbox ? (
+          "Send a message first to upload"
+        ) : (
+          "Select skills to install"
+        )}
+      </div>
+
+      {(selectedCount > 0 || isInstalling) && (
+        <button
+          onClick={handleInstallSelected}
+          disabled={isInstalling || isUploading}
+          className={cn(
+            "flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-medium cursor-pointer disabled:opacity-70 flex-shrink-0",
+            isMobile ? "px-4 py-2.5 touch-target" : "px-3 py-1.5"
+          )}
+        >
+          {isInstalling && <Loader2 className="h-4 w-4 animate-spin" />}
+          {isInstalling ? "Installing…" : `Install ${pluralSkills(selectedCount)}`}
+        </button>
+      )}
+    </div>
   )
 
   return (
@@ -593,21 +633,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
                   {renderContent()}
                 </div>
 
-                {/* Footer */}
-                <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-border bg-popover px-4 py-4 pb-safe">
-                  <span className="text-sm text-muted-foreground">
-                    {hasSandbox ? "Upload a .zip with its SKILL.md and files." : "Send a message first to upload."}
-                  </span>
-                  <button
-                    onClick={() => zipInputRef.current?.click()}
-                    disabled={isInstalling || !hasSandbox}
-                    className="flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80 transition-colors touch-target px-4 py-2.5 text-sm cursor-pointer disabled:opacity-50"
-                  >
-                    {isInstalling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                    Upload
-                  </button>
-                  <input ref={zipInputRef} type="file" accept=".zip" className="hidden" onChange={handleUploadZip} />
-                </div>
+                {renderFooter()}
               </>
             ) : (
               <div className="flex flex-col flex-1 min-h-0">
@@ -637,23 +663,7 @@ export function SkillSearchView({ open, onOpenChange, chatId, repo, hasSandbox, 
                   {renderContent()}
                 </div>
 
-                {/* Footer */}
-                <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
-                  <span className="text-sm text-muted-foreground">
-                    {hasSandbox
-                      ? "Upload your own skill: a .zip with its SKILL.md and files."
-                      : "Send a message first to upload your own .zip skill."}
-                  </span>
-                  <button
-                    onClick={() => zipInputRef.current?.click()}
-                    disabled={isInstalling || !hasSandbox}
-                    className="flex items-center gap-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors px-3 py-1.5 text-sm cursor-pointer disabled:opacity-50"
-                  >
-                    {isInstalling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                    Upload .zip
-                  </button>
-                  <input ref={zipInputRef} type="file" accept=".zip" className="hidden" onChange={handleUploadZip} />
-                </div>
+                {renderFooter()}
               </div>
             )}
           </Dialog.Content>
