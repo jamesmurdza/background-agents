@@ -133,7 +133,7 @@ describe("planTurnSecrets", () => {
     const [pool] = planTurnSecrets({
       userId: USER,
       agent: "gemini",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       credentials: { GEMINI_API_KEY: marker },
     })
     expect(pool.envKeys).toEqual(["GEMINI_API_KEY", "GOOGLE_API_KEY"])
@@ -158,7 +158,7 @@ describe("planTurnSecrets", () => {
     const secrets = planTurnSecrets({
       userId: USER,
       agent: "droid",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       credentials: {
         GEMINI_API_KEY: toSecretMarker(GEMINI_SECRET),
         ANTHROPIC_API_KEY: "sk-ant-own",
