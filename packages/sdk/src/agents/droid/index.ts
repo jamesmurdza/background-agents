@@ -140,7 +140,7 @@ export const droidAgent: AgentDefinition = {
   },
 
   buildCommand(options: RunOptions): CommandSpec {
-    const model = options.model ?? "claude-sonnet-4-5-20250929"
+    const model = options.model ?? "claude-sonnet-5-5"
     // A `factory/<id>` value means the Factory-hosted path: pass the raw built-in
     // catalog id straight to `-m`, with NO customModels entry, so droid routes it
     // through Factory's platform on the FACTORY_API_KEY. Anything else is BYOK:

@@ -39,14 +39,17 @@ const KIMI_DEFAULT_BASE_URL = "https://api.moonshot.ai/v1"
  */
 const KIMI_MODELS: { id: string; context: number; reasoningEffort?: "toggle" | "always" }[] = [
   { id: "kimi-k3.1-pro", context: 1048576 },
+  { id: "kimi-k3.1-pro-highspeed", context: 1048576 },
   { id: "kimi-k3", context: 1048576 },
+  // K2 series: no longer offered in the picker (retiring by end of December
+  // 2026), but still declared so existing chats keep working until shutdown.
   { id: "kimi-k2.7-code", context: 262144, reasoningEffort: "always" },
   { id: "kimi-k2.7-code-highspeed", context: 262144, reasoningEffort: "always" },
   { id: "kimi-k2.6", context: 262144, reasoningEffort: "toggle" },
   { id: "kimi-k2.5", context: 262144, reasoningEffort: "toggle" },
 ]
 /** Default model — must be one of KIMI_MODELS. */
-const KIMI_DEFAULT_MODEL = "kimi-k2.7-code"
+const KIMI_DEFAULT_MODEL = "kimi-k3.1-pro"
 
 /**
  * config.toml that wires a Moonshot ("kimi") provider reading its API key from
