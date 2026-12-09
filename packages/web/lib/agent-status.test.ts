@@ -158,7 +158,7 @@ describe("shared Gemini pool unlocks Flash but not Pro", () => {
     GEMINI_API_KEY: true,
     GEMINI_API_KEY_USER: true,
   }
-  const flash = { value: "gemini-2.5-flash", label: "Flash", requiresKey: "gemini" as const }
+  const flash = { value: "gemini-3.5-flash-lite", label: "Flash", requiresKey: "gemini" as const }
   const pro = { value: "gemini-3.1-pro-preview", label: "Pro", requiresKey: "gemini" as const }
   const piPro = { value: "google/gemini-3.1-pro-preview", label: "Pro", requiresKey: "gemini" as const }
 
@@ -300,7 +300,7 @@ describe("shared-pool model pricing", () => {
     expect(sharedPoolProviderForModel("claude-code", "sonnet", sharedAll)).toBe("claude")
     expect(sharedPoolProviderForModel("opencode", "opencode-go/glm-5.3", sharedAll)).toBe("opencode")
     // Pi has no pool of its own, but its Flash model runs on the shared Gemini key.
-    expect(sharedPoolProviderForModel("pi", "google/gemini-2.5-flash", sharedAll)).toBe("gemini")
+    expect(sharedPoolProviderForModel("pi", "google/gemini-3.8-flash", sharedAll)).toBe("gemini")
   })
 
   it("is null where no shared key serves the model, so it stays at list value", () => {
