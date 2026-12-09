@@ -268,15 +268,16 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // tasks); GPT-6.1 Sol/Terra and GPT-6 Astra/Luna are still offered.
     // GPT-6 Sol exists upstream but has no Codex model card, so it's not listed.
     // priceUsdPerM is the input $/M-token rate from OpenAI's published API
-    // pricing — codex is a SHARED_POOL_AGENTS entry (see shared-pool.ts), so
-    // these models need a price the same way the Claude shared pool does.
-    { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai", priceUsdPerM: 5 },
-    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai", priceUsdPerM: 1.5 },
-    { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai", priceUsdPerM: 1.5 },
-    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai", priceUsdPerM: 0.5 },
-    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai", priceUsdPerM: 5 },
-    { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai", priceUsdPerM: 0.5 },
-    { value: "gpt-5.5", label: "GPT-5.5 (API key only)", requiresKey: "openai", priceUsdPerM: 1.5 },
+    // pricing (developers.openai.com/api/docs/pricing) — codex is a
+    // SHARED_POOL_AGENTS entry (see shared-pool.ts), so these models need a
+    // price the same way the Claude shared pool does.
+    { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai", priceUsdPerM: 8 },
+    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai", priceUsdPerM: 2 },
+    { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai", priceUsdPerM: 2 },
+    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai", priceUsdPerM: 1 },
+    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai", priceUsdPerM: 10 },
+    { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai", priceUsdPerM: 0.1 },
+    { value: "gpt-5.5", label: "GPT-5.5 (API key only)", requiresKey: "openai", priceUsdPerM: 5 },
   ],
   "copilot": [
     { value: "auto", label: "Auto", requiresKey: "github" },
