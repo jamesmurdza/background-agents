@@ -47,7 +47,7 @@ export type Agent = "claude-code" | "opencode" | "codex" | "command-code" | "cop
  * but only when an admin configures a donor's subscription, so it stays in
  * its usual spot rather than leading like the always-on pools.
  */
-export const ALL_AGENTS: Agent[] = ["claude-code", "opencode", "kilo", "gemini", "droid", "command-code", "pi", "codex", "copilot", "goose", "kimi", "eliza"]
+export const ALL_AGENTS: Agent[] = ["codex", "claude-code", "opencode", "kilo", "gemini", "droid", "command-code", "pi", "copilot", "goose", "kimi", "eliza"]
 
 /** SDK provider names (must match ProviderName from SDK) */
 export type ProviderName = "claude" | "codex" | "commandcode" | "copilot" | "droid" | "eliza" | "opencode" | "gemini" | "goose" | "kilo" | "kimi" | "pi"
@@ -224,10 +224,10 @@ const PROVIDER_ENV: Record<ProviderId, CredentialId[]> = {
 // =============================================================================
 
 /**
- * Get the default agent. Always defaults to OpenCode.
+ * Get the default agent. Always defaults to Codex.
  */
 export function getDefaultAgent(): Agent {
-  return "opencode"
+  return "codex"
 }
 
 /**
