@@ -38,6 +38,7 @@ These vendors host their own MCP servers and support OAuth clients without manua
 | Exa | `exa` | Search the web and fetch pages |
 | Context7 | `context7` | Look up current library documentation |
 | Paddle | `paddle` | Work with billing, subscriptions and customers |
+| Floo | `floo` | Build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage |
 | Vercel | `vercel` | Inspect projects, deployments and logs |
 
 The vendors other than Vercel use dynamic client registration via `oauth.registerClient`. For [Vercel](https://vercel.com/docs/agent-resources/vercel-mcp#client-identification-with-cimd), serve a public HTTPS Client ID Metadata Document containing your redirect URI. Pass `{ clientId: metadataUrl, clientSecret: null, authMethod: "none" }` to the OAuth methods below. Backgrounder serves this document automatically at `<NEXTAUTH_URL>/api/mcp/vercel/client-metadata.json` when `NEXTAUTH_URL` is HTTPS.

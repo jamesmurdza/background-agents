@@ -102,6 +102,13 @@ export const MCP_VENDORS: readonly McpVendor[] = [
     iconUrl: "https://context7.com/favicon.ico",
   },
   {
+    slug: "floo",
+    name: "Floo",
+    description: "Build and run production web apps on Floo",
+    mcpUrl: "https://api.getfloo.com/mcp",
+    iconUrl: "https://getfloo.com/logo.svg",
+  },
+  {
     slug: "vercel",
     name: "Vercel",
     description: "Projects, deployments and logs in Vercel",
