@@ -6,6 +6,7 @@ You can attach:
 
 - **Vendors' own hosted servers**: Linear, Notion, Sentry, Atlassian (Jira and Confluence), Supabase, Neon, Cloudflare, Hugging Face, monday.com, Exa, Paddle, Context7 and Vercel. You sign in to each one with that vendor's own login.
 - **Gmail**, through our own server, which limits what the agent can do with your mail.
+- **Google Drive**, through our own server. Choose per chat or job whether the agent can only read, can also create new files, or can also edit, move and trash files. It can never permanently delete anything or empty the trash, so whatever it trashes stays recoverable for 30 days.
 - **GitHub**, through our GitHub App.
 
 > [!NOTE]
@@ -33,7 +34,7 @@ MCP isn't just for interactive chats. Attach a server to a [scheduled or trigger
 
 ## Setup
 
-Vendor servers need `MCP_OAUTH_STATE_SECRET` on the deployment. For Vercel, set `NEXTAUTH_URL` to your public HTTPS app URL so Vercel can fetch its OAuth client metadata. GitHub and Gmail have their own setup. See the [mcp package README](https://github.com/jamesmurdza/background-agents/tree/main/packages/mcp) for details.
+Vendor servers need `MCP_OAUTH_STATE_SECRET` on the deployment. For Vercel, set `NEXTAUTH_URL` to your public HTTPS app URL so Vercel can fetch its OAuth client metadata. GitHub, Gmail and Google Drive have their own setup. See the [mcp package README](https://github.com/jamesmurdza/background-agents/tree/main/packages/mcp) for details.
 
 ## Next
 

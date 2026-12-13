@@ -60,7 +60,7 @@ export interface DraftChatConfig {
 /**
  * A single MCP server staged on a draft chat, pending materialization.
  * Applying it is a bare POST to `/mcp-servers/{attachPath}` on the real chat
- * (e.g. "github", "gmail", "vendor/linear").
+ * (e.g. "github", "gmail", "google-drive", "vendor/linear").
  */
 export interface PendingMcpServer {
   slug: string

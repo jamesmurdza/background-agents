@@ -5,9 +5,10 @@
  *   - GitHub row     → mint a fresh installation token via getInstallationToken
  *                      (tokens are 1-hour, so we re-mint on every turn instead
  *                      of trying to keep them in sync with the DB).
- *   - Gmail row      → sign a 1-hour connection token for our own Gmail MCP
- *                      server, which enforces the row's tool policy. The agent
- *                      never gets the Google credential.
+ *   - Gmail / Google Drive rows
+ *                    → sign a 1-hour connection token for our own MCP server,
+ *                      which enforces the row's tool policy. The agent never
+ *                      gets the Google credential.
  *   - Vendor rows    → (Linear, Notion, ... see MCP_VENDORS) the user's stored
  *                      access token, refreshed when it's about to expire.
  *
@@ -25,13 +26,15 @@ import {
   createGitHubMcpProvider,
   GITHUB_MCP_QUALIFIED_NAME,
   GMAIL_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   findMcpVendorByQualifiedName,
   safeServerName,
 } from "@background-agents/mcp"
 import type { AgentMcpServer } from "@background-agents/agent-configuration/mcp"
 import { type McpOwner, ownerWhere } from "./owner"
-import { GITHUB_CREDENTIAL, GMAIL_CREDENTIAL } from "./credentials"
+import { GITHUB_CREDENTIAL, GMAIL_CREDENTIAL, GOOGLE_DRIVE_CREDENTIAL } from "./credentials"
 import { getGmailMcpUrl, getGmailProvider } from "./gmail"
+import { getGoogleDriveMcpUrl, getGoogleDriveProvider } from "./google-drive"
 import { getVendorAccessToken } from "./vendors"
 
 // Lazily-initialized GitHub provider
@@ -67,13 +70,40 @@ async function markRowError(rowId: string, message: string): Promise<void> {
   }
 }
 
+/** Servers we host in front of a Google API, keyed by qualifiedName. */
+const GOOGLE_SERVERS: Record<
+  string,
+  {
+    name: string
+    credential: string
+    notConnectedError: string
+    getProvider: () => { signConnectionToken(connectionId: string): Promise<string> } | null
+    getUrl: () => string
+  }
+> = {
+  [GMAIL_MCP_QUALIFIED_NAME]: {
+    name: "Gmail",
+    credential: GMAIL_CREDENTIAL,
+    notConnectedError: "Google account not connected for this user",
+    getProvider: getGmailProvider,
+    getUrl: getGmailMcpUrl,
+  },
+  [GOOGLE_DRIVE_MCP_QUALIFIED_NAME]: {
+    name: "Google Drive",
+    credential: GOOGLE_DRIVE_CREDENTIAL,
+    notConnectedError: "Google Drive not connected for this user",
+    getProvider: getGoogleDriveProvider,
+    getUrl: getGoogleDriveMcpUrl,
+  },
+}
+
 interface McpRow {
   id: string
   qualifiedName: string
   mcpUrl: string | null
 }
 
-/** The owner's user, with the GitHub and Gmail logins those rows depend on. */
+/** The owner's user, with the GitHub and Google logins those rows depend on. */
 interface OwnerUser {
   id: string
   mcpCredentials: { provider: string; installationId: string | null }[]
@@ -89,22 +119,23 @@ async function translateRow(
 ): Promise<AgentMcpServer | null> {
   if (!row.mcpUrl) return null
 
-  if (row.qualifiedName === GMAIL_MCP_QUALIFIED_NAME) {
-    const gmail = getGmailProvider()
-    if (!gmail) {
-      await markRowError(row.id, "Gmail not configured on server")
+  const google = GOOGLE_SERVERS[row.qualifiedName]
+  if (google) {
+    const provider = google.getProvider()
+    if (!provider) {
+      await markRowError(row.id, `${google.name} not configured on server`)
       return null
     }
-    if (!user?.mcpCredentials.some((c) => c.provider === GMAIL_CREDENTIAL)) {
-      await markRowError(row.id, "Google account not connected for this user")
+    if (!user?.mcpCredentials.some((c) => c.provider === google.credential)) {
+      await markRowError(row.id, google.notConnectedError)
       return null
     }
     // Computed per turn rather than read from the row, so a changed base URL
     // (e.g. a new dev tunnel) applies to existing connections.
     return {
       name: safeServerName(row.qualifiedName),
-      url: getGmailMcpUrl(),
-      bearerToken: await gmail.signConnectionToken(row.id),
+      url: google.getUrl(),
+      bearerToken: await provider.signConnectionToken(row.id),
     }
   }
 
@@ -165,13 +196,17 @@ async function translateRow(
 
 /**
  * Load the MCP servers attached to either a chat or a scheduled job. The
- * user's GitHub and Gmail logins are read through the owner's user relation
+ * user's GitHub and Google logins are read through the owner's user relation
  * regardless of the owner kind.
  */
 const ownerUserSelect = {
   id: true,
   mcpCredentials: {
-    where: { provider: { in: [GITHUB_CREDENTIAL, GMAIL_CREDENTIAL] as string[] } },
+    where: {
+      provider: {
+        in: [GITHUB_CREDENTIAL, GMAIL_CREDENTIAL, GOOGLE_DRIVE_CREDENTIAL] as string[],
+      },
+    },
     select: { provider: true, installationId: true },
   },
 } as const

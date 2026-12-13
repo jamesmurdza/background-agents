@@ -6,6 +6,7 @@ import { Github, Link as LinkIcon, Check, Loader2 } from "lucide-react"
 import {
   GITHUB_MCP_QUALIFIED_NAME,
   GMAIL_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   MCP_VENDORS,
   vendorQualifiedName,
 } from "@background-agents/mcp"
@@ -14,6 +15,7 @@ import { queryKeys } from "@/lib/query/keys"
 import { useSettingsQuery } from "@/lib/query/hooks/useSettingsQuery"
 import { connectNetlify } from "@/lib/netlify-connect"
 import { GmailIcon } from "@/components/icons/gmail-icon"
+import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { McpConnectionRow, type McpConnectionRowConfig } from "./McpConnectionRow"
 import { MobileSectionHeader, SettingsRow } from "./shared"
 
@@ -42,6 +44,14 @@ const INTEGRATIONS: McpConnectionRowConfig[] = [
     icon: GmailIcon,
     connectApi: "/api/mcp/connect/gmail",
     popupName: "gmail-oauth",
+  },
+  {
+    slug: GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+    name: "Google Drive",
+    description: "Find, read, create and organize files, scoped per chat",
+    icon: GoogleDriveIcon,
+    connectApi: "/api/mcp/connect/google-drive",
+    popupName: "google-drive-oauth",
   },
   ...MCP_VENDORS.map(
     (vendor): McpConnectionRowConfig => ({

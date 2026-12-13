@@ -1,13 +1,15 @@
 /**
  * Users' MCP logins, one McpCredential row per user and provider: "github"
- * (GitHub App installation id), "gmail" (Google refresh token) or a vendor
- * slug from MCP_VENDORS (OAuth tokens, see ./vendors).
+ * (GitHub App installation id), "gmail" / "google-drive" (Google refresh
+ * token, one grant per service) or a vendor slug from MCP_VENDORS (OAuth
+ * tokens, see ./vendors).
  */
 import type { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 
 export const GITHUB_CREDENTIAL = "github"
 export const GMAIL_CREDENTIAL = "gmail"
+export const GOOGLE_DRIVE_CREDENTIAL = "google-drive"
 
 type CredentialData = Omit<
   Prisma.McpCredentialUncheckedCreateInput,

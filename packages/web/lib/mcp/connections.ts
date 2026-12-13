@@ -1,6 +1,6 @@
 /**
  * Owner-parameterized handlers for MCP connections: list, disconnect, attach
- * (GitHub, Gmail, vendors) and the Gmail tool policy. The per-owner Next.js
+ * (GitHub, Gmail, Google Drive, vendors) and the Gmail/Drive tool policy. The per-owner Next.js
  * route files are thin wrappers that do auth, build the McpOwner, then
  * delegate here.
  */
@@ -13,11 +13,20 @@ import {
   GMAIL_MCP_QUALIFIED_NAME,
   GMAIL_POLICY_PRESETS,
   gmailToolPolicySchema,
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_POLICY_PRESETS,
+  googleDriveToolPolicySchema,
   findMcpVendor,
   vendorQualifiedName,
 } from "@background-agents/mcp"
-import { findMcpCredential, GITHUB_CREDENTIAL, GMAIL_CREDENTIAL } from "./credentials"
+import {
+  findMcpCredential,
+  GITHUB_CREDENTIAL,
+  GMAIL_CREDENTIAL,
+  GOOGLE_DRIVE_CREDENTIAL,
+} from "./credentials"
 import { getGmailMcpUrl } from "./gmail"
+import { getGoogleDriveMcpUrl } from "./google-drive"
 import { isVendorConnected } from "./vendors"
 import {
   type McpOwner,
@@ -72,7 +81,7 @@ export async function disconnectResponse(
 }
 
 // =============================================================================
-// Attach (GitHub, Gmail, vendors). The row only names the server; credentials
+// Attach (GitHub, Gmail, Google Drive, vendors). The row only names the server; credentials
 // come from the user's McpCredential at run time, so nothing secret is stored
 // on it.
 // =============================================================================
@@ -146,6 +155,29 @@ export async function attachGmailResponse(
   })
 }
 
+export async function attachGoogleDriveResponse(
+  owner: McpOwner,
+  userId: string
+): Promise<Response> {
+  if (!(await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL))) {
+    return Response.json(
+      { error: "Google Drive not connected for this user" },
+      { status: 409 }
+    )
+  }
+  return attachSentinelResponse(owner, {
+    qualifiedName: GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+    displayName: "Google Drive",
+    mcpUrl: getGoogleDriveMcpUrl(),
+    // Chats start at read + create (nothing existing changes); scheduled jobs
+    // run unattended, so they start read-only.
+    toolPolicy:
+      owner.kind === "chat"
+        ? GOOGLE_DRIVE_POLICY_PRESETS.readCreate
+        : GOOGLE_DRIVE_POLICY_PRESETS.readOnly,
+  })
+}
+
 /** Attach a vendor-hosted MCP server (see MCP_VENDORS) the user has linked. */
 export async function attachVendorResponse(
   owner: McpOwner,
@@ -168,21 +200,23 @@ export async function attachVendorResponse(
 }
 
 // =============================================================================
-// Gmail tool policy update
+// Tool policy update (Gmail, Google Drive)
 // =============================================================================
+
+/** Servers we host ourselves, each with its own tool policy schema. */
+const TOOL_POLICY_SCHEMAS: Record<
+  string,
+  typeof gmailToolPolicySchema | typeof googleDriveToolPolicySchema
+> = {
+  [GMAIL_MCP_QUALIFIED_NAME]: gmailToolPolicySchema,
+  [GOOGLE_DRIVE_MCP_QUALIFIED_NAME]: googleDriveToolPolicySchema,
+}
 
 export async function updateToolPolicyResponse(
   owner: McpOwner,
   serverId: string,
   body: unknown
 ): Promise<Response> {
-  const parsed = gmailToolPolicySchema.safeParse(
-    (body as { toolPolicy?: unknown } | null)?.toolPolicy
-  )
-  if (!parsed.success) {
-    return badRequest(`Invalid toolPolicy: ${parsed.error.message}`)
-  }
-
   const server = await prisma.mcpServerConnection.findUnique({
     where: { id: serverId },
     select: { chatId: true, scheduledJobId: true, qualifiedName: true },
@@ -190,8 +224,15 @@ export async function updateToolPolicyResponse(
   if (!server || !rowMatchesOwner(server, owner)) {
     return notFound("Server not found")
   }
-  if (server.qualifiedName !== GMAIL_MCP_QUALIFIED_NAME) {
-    return badRequest("Only Gmail connections have a tool policy")
+  const schema = TOOL_POLICY_SCHEMAS[server.qualifiedName]
+  if (!schema) {
+    return badRequest("Only Gmail and Google Drive connections have a tool policy")
+  }
+  const parsed = schema.safeParse(
+    (body as { toolPolicy?: unknown } | null)?.toolPolicy
+  )
+  if (!parsed.success) {
+    return badRequest(`Invalid toolPolicy: ${parsed.error.message}`)
   }
 
   try {

@@ -1,6 +1,6 @@
 # @background-agents/mcp
 
-Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and a Gmail MCP server with per-connection tool limits.
+Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and Gmail and Google Drive MCP servers with per-connection tool limits.
 
 ## How it works
 
@@ -11,6 +11,7 @@ An agent reaches an MCP server over HTTP with a bearer token. This package gets 
 | [Vendor servers](#vendor-servers) | The vendor (e.g. `mcp.linear.app`) | OAuth login on the vendor's site | One OAuth client per vendor, and each user's refresh token |
 | [GitHub](#github) | GitHub (`api.githubcopilot.com/mcp/`) | Installs your GitHub App | Each user's installation id |
 | [Gmail](#gmail) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
+| [Google Drive](#google-drive) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
 
 Every one ends up as the same thing in the agent's MCP config: a URL and a bearer token.
 
@@ -222,12 +223,76 @@ Presets: `GMAIL_POLICY_PRESETS.readOnly` (the default for a missing or invalid p
 
 In Testing mode Google expires refresh tokens after 7 days; publishing the app with Gmail scopes requires Google's verification.
 
+## Google Drive
+
+A Google Drive MCP server you host yourself, built the same way as [Gmail](#gmail): the agent holds a short-lived connection token, never a Google credential, and the server only registers the tools the connection's policy allows.
+
+```typescript
+import {
+  createGoogleDriveMcpProvider,
+  serveGoogleDriveMcp,
+  parseGoogleDriveToolPolicy,
+} from "@background-agents/mcp"
+
+const drive = createGoogleDriveMcpProvider({
+  clientId: process.env.GOOGLE_CLIENT_ID!,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+  jwtSecret: process.env.GOOGLE_DRIVE_MCP_JWT_SECRET!,
+})
+
+// Same methods as the Gmail provider: signOAuthState, getAuthUrl,
+// exchangeCode, revokeToken, signConnectionToken, verifyConnectionToken,
+// getAccessToken.
+return serveGoogleDriveMcp(req, {
+  policy: parseGoogleDriveToolPolicy(row.toolPolicy),
+  getAccessToken: () => drive.getAccessToken(userId, refreshToken),
+})
+```
+
+Drive and Gmail use separate grants and separate token audiences, so linking one never lets an agent reach the other.
+
+### Tools
+
+| Tool | Does |
+|--|--|
+| `search_files` | Search My Drive and shared drives (Drive query syntax), or list a folder. Skips the trash by default |
+| `get_file` | A file's metadata: name, type, parents, owners, link |
+| `read_file` | Read contents as text: Docs as Markdown, Sheets as CSV (first sheet), Slides as plain text, and text files as-is |
+| `create_folder` | Create a folder |
+| `create_file` | Create a file from text, optionally converted to a Google Doc or Sheet |
+| `copy_file` | Copy a file |
+| `update_file_content` | Overwrite a text file, Doc or Sheet (the old version stays in Drive's version history) |
+| `rename_file` | Rename a file or folder |
+| `move_file` | Move a file or folder to another folder |
+| `trash_file` | Move a file or folder to the trash |
+
+There is no tool to permanently delete a file, empty the trash, or change sharing. The most destructive thing an agent can do is move files to the trash, where Google keeps them for 30 days.
+
+### Tool policy
+
+| Field | Effect |
+|--|--|
+| `allowedTools` | Only these tools are registered; others don't exist for the agent |
+| `maxResults` | Caps search page size |
+
+Presets: `GOOGLE_DRIVE_POLICY_PRESETS.readOnly` (the default for a missing or invalid policy), `readCreate` (adds new files and folders but never changes existing ones), and `full`. Client code can import the policy without the server via `@background-agents/mcp/google-drive/policy`.
+
+### Google OAuth setup
+
+Use the same Google Cloud project and OAuth client as Gmail (or follow the [Gmail steps](#google-oauth-setup) to create one), then:
+
+1. Enable the **Google Drive API**.
+2. Add the `https://www.googleapis.com/auth/drive` scope to the OAuth consent screen. Organizing existing files needs the full scope (`drive.file` only reaches files the app created); the tool policy narrows it per connection.
+3. Add the redirect URI `<NEXTAUTH_URL>/api/mcp/connect/google-drive/callback` to the OAuth client.
+
+`drive` is a restricted scope: in Testing mode refresh tokens expire after 7 days, and publishing the app requires Google's verification (including a security assessment).
+
 ## In Backgrounder
 
 The web app (`packages/web`) uses this package like this:
 
 - **Vendors:** `/api/mcp/connect/<slug>` starts and finishes the login. Clients live in `McpOAuthClient` (one per vendor and redirect URI) and logins in `McpCredential` (one per user and integration), both encrypted. `lib/mcp/vendors.ts` holds the refresh lock.
-- **GitHub and Gmail:** same `McpCredential` table, keyed `github` (installation id) and `gmail` (Google refresh token).
+- **GitHub, Gmail and Google Drive:** same `McpCredential` table, keyed `github` (installation id), `gmail` and `google-drive` (one Google refresh token per service).
 - **Per run:** `lib/mcp/agent-servers.ts` turns a chat's or job's attached servers into `{ name, url, bearerToken }` for the agent.
 
 Environment variables:
@@ -249,6 +314,13 @@ GMAIL_MCP_JWT_SECRET="..." # any random 32+ byte string
 # Optional: public base URL agents use to reach /api/mcp/gmail. Defaults to
 # NEXTAUTH_URL; local dev needs a tunnel since sandboxes can't reach localhost.
 GMAIL_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
+
+# Google Drive (see Google Drive's Google OAuth setup; reuses GOOGLE_CLIENT_ID
+# and GOOGLE_CLIENT_SECRET)
+GOOGLE_DRIVE_MCP_JWT_SECRET="..." # any random 32+ byte string
+# Optional: public base URL agents use to reach /api/mcp/google-drive.
+# Defaults to NEXTAUTH_URL.
+GOOGLE_DRIVE_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
 ```
 
 ## Utilities

@@ -5,7 +5,8 @@
  *
  * Replaces the old full-screen McpServersModal. Behaves like RepoCombobox:
  * a single button in the chat input opens a search dropdown over the servers
- * we support (GitHub App, Gmail and the vendor-hosted servers in MCP_VENDORS).
+ * we support (GitHub App, Gmail, Google Drive and the vendor-hosted servers in
+ * MCP_VENDORS).
  * Clicking a row toggles connect/disconnect; a checkmark marks rows currently
  * attached to this chat.
  */
@@ -25,6 +26,11 @@ import {
   type GmailToolPolicy,
   parseGmailToolPolicy,
 } from "@background-agents/mcp/gmail/policy"
+import {
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  type GoogleDriveToolPolicy,
+  parseGoogleDriveToolPolicy,
+} from "@background-agents/mcp/google-drive/policy"
 import { MCP_VENDORS, vendorQualifiedName } from "@background-agents/mcp"
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog"
 import type { PendingMcpServer } from "@/lib/storage"
@@ -36,8 +42,10 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { GmailIcon } from "@/components/icons/gmail-icon"
+import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { ComboboxTriggerButton } from "./ComboboxTriggerButton"
 import { GmailSettingsDialog } from "./GmailSettingsDialog"
+import { GoogleDriveSettingsDialog } from "./GoogleDriveSettingsDialog"
 import { RowSettingsButton, RowSettingsMenu, UnlinkMenuItem } from "./McpServerRowControls"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
@@ -106,6 +114,16 @@ const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
     connectApi: "/api/mcp/connect/gmail",
     attachPath: "gmail",
     popupName: "gmail-oauth",
+  },
+  {
+    slug: GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+    name: "Google Drive",
+    description: "Find, read, create and organize files, scoped per chat",
+    iconUrl: null,
+    icon: GoogleDriveIcon,
+    connectApi: "/api/mcp/connect/google-drive",
+    attachPath: "google-drive",
+    popupName: "google-drive-oauth",
   },
   // Vendor-hosted servers we log in to over OAuth (Linear, Notion, ...).
   ...MCP_VENDORS.map(
@@ -234,6 +252,7 @@ export function McpServersCombobox({
   const githubInstallationId = accountStatus[GITHUB_QUALIFIED_NAME]?.installationId ?? null
 
   const [gmailSettingsOpen, setGmailSettingsOpen] = useState(false)
+  const [driveSettingsOpen, setDriveSettingsOpen] = useState(false)
   const [unlinkRequest, setUnlinkRequest] = useState<UnlinkRequest | null>(null)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -250,6 +269,13 @@ export function McpServersCombobox({
   const gmailPolicy = useMemo(
     () => (gmailPolicyJson === null ? null : parseGmailToolPolicy(JSON.parse(gmailPolicyJson))),
     [gmailPolicyJson]
+  )
+  const driveServer = connectedByName.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME) ?? null
+  const drivePolicyJson = driveServer ? JSON.stringify(driveServer.toolPolicy ?? null) : null
+  const drivePolicy = useMemo(
+    () =>
+      drivePolicyJson === null ? null : parseGoogleDriveToolPolicy(JSON.parse(drivePolicyJson)),
+    [drivePolicyJson]
   )
 
   const loadConnectedFor = useCallback(async (id: string) => {
@@ -397,7 +423,11 @@ export function McpServersCombobox({
   }
 
   /** Throws a user-facing message so the settings dialog can show it. */
-  async function handleUpdateToolPolicy(serverId: string, toolPolicy: GmailToolPolicy) {
+  async function handleUpdateToolPolicy(
+    server: ConnectedServer,
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+  ) {
+    const serverId = server.id
     let res: Response
     try {
       res = await fetch(`${apiBase}/${effectiveId}/mcp-servers/${serverId}`, {
@@ -412,7 +442,7 @@ export function McpServersCombobox({
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) as { error?: string } | null
       console.error("[McpServersCombobox] tool policy update failed:", res.status, data?.error)
-      throw new Error(data?.error || "Couldn't save Gmail settings")
+      throw new Error(data?.error || `Couldn't save ${server.displayName} settings`)
     }
     setConnected((prev) =>
       prev.map((s) => (s.id === serverId ? { ...s, toolPolicy } : s))
@@ -424,6 +454,11 @@ export function McpServersCombobox({
     // into the dialog.
     setOpen(false)
     setGmailSettingsOpen(true)
+  }
+
+  function openDriveSettings() {
+    setOpen(false)
+    setDriveSettingsOpen(true)
   }
 
   // ---------- render ----------
@@ -592,6 +627,14 @@ export function McpServersCombobox({
                           onClick={openGmailSettings}
                         />
                       )}
+                    {s.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME &&
+                      (connectedServer || accountStatus[s.slug]?.connected) && (
+                        <RowSettingsButton
+                          label="Google Drive settings"
+                          disabled={isBusy}
+                          onClick={openDriveSettings}
+                        />
+                      )}
                     {/* Status indicator */}
                     {isBusy ? (
                       <Loader2
@@ -623,7 +666,7 @@ export function McpServersCombobox({
       policy={gmailPolicy}
       onSave={(policy) =>
         gmailServer
-          ? handleUpdateToolPolicy(gmailServer.id, policy)
+          ? handleUpdateToolPolicy(gmailServer, policy)
           : Promise.reject(new Error("Gmail is no longer attached"))
       }
       onDisconnectAccount={
@@ -641,12 +684,37 @@ export function McpServersCombobox({
       entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
       isMobile={isMobile}
     />
+    <GoogleDriveSettingsDialog
+      open={driveSettingsOpen}
+      onClose={() => setDriveSettingsOpen(false)}
+      policy={drivePolicy}
+      onSave={(policy) =>
+        driveServer
+          ? handleUpdateToolPolicy(driveServer, policy)
+          : Promise.reject(new Error("Google Drive is no longer attached"))
+      }
+      onDisconnectAccount={
+        accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.connected
+          ? () =>
+              setUnlinkRequest({
+                server: FIRST_PARTY_BY_SLUG.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME)!,
+                title: "Disconnect Google Drive?",
+                description:
+                  "Google Drive MCP will be removed from every chat and scheduled job. You can reconnect it at any time.",
+                confirmLabel: "Disconnect",
+              })
+          : undefined
+      }
+      entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
+      isMobile={isMobile}
+    />
     <ConfirmDialog
       open={!!unlinkRequest}
       onClose={() => setUnlinkRequest(null)}
       onConfirm={() => {
         if (!unlinkRequest) return
         setGmailSettingsOpen(false)
+        setDriveSettingsOpen(false)
         void handleUnlinkAccount(unlinkRequest.server)
       }}
       title={unlinkRequest?.title ?? ""}

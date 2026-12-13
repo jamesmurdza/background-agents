@@ -30,6 +30,7 @@ The agent can follow the setup and workflow instructions in this repo on its own
 - `MCP_OAUTH_STATE_SECRET` — vendor-hosted MCP servers (Linear, Notion, Paddle, ...).
 - `GITHUB_APP_*` — authenticated GitHub MCP server.
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_MCP_JWT_SECRET` (+ optional `GMAIL_MCP_BASE_URL`) — Gmail MCP server.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DRIVE_MCP_JWT_SECRET` (+ optional `GOOGLE_DRIVE_MCP_BASE_URL`) — Google Drive MCP server.
 
 Before running tests or a dev server, confirm the required env vars above are exported, then follow [DEVELOPMENT.md](./DEVELOPMENT.md).
 
