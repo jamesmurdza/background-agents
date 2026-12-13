@@ -87,6 +87,7 @@ export function ToolSwitchRow({
   description,
   checked,
   warn,
+  disabled,
   onToggle,
 }: {
   label: string
@@ -94,6 +95,7 @@ export function ToolSwitchRow({
   checked: boolean
   /** Highlights a tool that acts without the user's review when it's on. */
   warn?: boolean
+  disabled?: boolean
   onToggle: () => void
 }) {
   return (
@@ -101,8 +103,9 @@ export function ToolSwitchRow({
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={onToggle}
-      className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent/50 transition-colors cursor-pointer first:rounded-t-lg last:rounded-b-lg"
+      className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent/50 transition-colors cursor-pointer first:rounded-t-lg last:rounded-b-lg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
     >
       <div className="min-w-0 flex-1">
         <div className="text-sm">{label}</div>
@@ -158,5 +161,28 @@ export function AccountUnlinkSection({
         Disconnect
       </button>
     </section>
+  )
+}
+
+/** Labeled input with a hint underneath. */
+export function Field({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id: string
+  label: string
+  hint: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium">
+        {label}
+      </label>
+      {children}
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+    </div>
   )
 }

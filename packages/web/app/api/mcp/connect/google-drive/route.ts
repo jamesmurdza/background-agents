@@ -6,8 +6,9 @@
  * other can reach. Consent happens on accounts.google.com and finishes in
  * /api/mcp/connect/google-drive/callback.
  *
- * GET    →  is Google Drive linked? + the consent URL the popup should open
- *           if not.
+ * GET    →  is Google Drive linked, and with which access ("read" or
+ *           "full")? Plus consent URLs for both, which the popup opens to
+ *           link Drive or to switch an existing link's access.
  * DELETE →  revoke the grant at Google, clear the stored refresh token, and
  *           drop every Google Drive MCP row across the user's chats and jobs.
  */
@@ -20,10 +21,15 @@ import {
   getGoogleDriveProvider,
   getGoogleDriveRedirectUri,
 } from "@/lib/mcp/google-drive"
-import { GOOGLE_DRIVE_MCP_QUALIFIED_NAME } from "@background-agents/mcp"
+import {
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_READONLY_OAUTH_SCOPE,
+  isGoogleDriveReadOnlyGrant,
+} from "@background-agents/mcp"
 import {
   deleteMcpCredential,
   findMcpCredential,
+  GMAIL_CREDENTIAL,
   GOOGLE_DRIVE_CREDENTIAL,
 } from "@/lib/mcp/credentials"
 
@@ -34,13 +40,16 @@ export async function GET(): Promise<Response> {
   if (!provider) return serverConfigError(GOOGLE_DRIVE_CONFIG_VARS)
 
   try {
-    if (await findMcpCredential(auth.userId, GOOGLE_DRIVE_CREDENTIAL)) {
-      return Response.json({ connected: true })
-    }
+    const credential = await findMcpCredential(auth.userId, GOOGLE_DRIVE_CREDENTIAL)
     const state = await provider.signOAuthState(auth.userId)
+    const redirectUri = getGoogleDriveRedirectUri()
     return Response.json({
-      connected: false,
-      authUrl: provider.getAuthUrl(getGoogleDriveRedirectUri(), state),
+      connected: !!credential,
+      access: credential
+        ? isGoogleDriveReadOnlyGrant(credential.scope) ? "read" : "full"
+        : undefined,
+      authUrl: provider.getAuthUrl(redirectUri, state),
+      readOnlyAuthUrl: provider.getAuthUrl(redirectUri, state, GOOGLE_DRIVE_READONLY_OAUTH_SCOPE),
     })
   } catch (error) {
     return internalError(error)
@@ -58,7 +67,14 @@ export async function DELETE(): Promise<Response> {
     const credential = await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL)
     if (credential?.refreshTokenEncrypted) {
       try {
-        await provider.revokeToken(decrypt(credential.refreshTokenEncrypted))
+        // Gmail and Drive share one Google OAuth client, and revoking a token
+        // can drop the user's whole grant to it, Gmail's included. While
+        // Gmail is still linked, only forget our copy below.
+        if (await findMcpCredential(userId, GMAIL_CREDENTIAL)) {
+          console.info("[google-drive-connect] Gmail still linked; skipping Google revoke")
+        } else {
+          await provider.revokeToken(decrypt(credential.refreshTokenEncrypted))
+        }
       } catch (err) {
         // The grant may already be revoked on Google's side; clearing our copy
         // below still cuts off access, so continue.

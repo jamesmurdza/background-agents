@@ -3,8 +3,10 @@
  *
  * Where Google redirects after consent. We check that `state` was issued to
  * the signed-in user (so nobody can link their Drive to someone else's
- * account), exchange the code for a refresh token, store it encrypted, and
- * return a page that closes the popup.
+ * account), exchange the code for a refresh token, store it encrypted along
+ * with the scope Google granted (full or read-only), and return a page that
+ * closes the popup. A new consent replaces the previous link, which is how a
+ * user switches between read-only and full access.
  */
 
 import { NextRequest } from "next/server"
@@ -39,11 +41,15 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   try {
-    const refreshToken = await provider.exchangeCode(code, getGoogleDriveRedirectUri())
+    const { refreshToken, scope } = await provider.exchangeCodeForGrant(
+      code,
+      getGoogleDriveRedirectUri()
+    )
     // A fresh grant replaces any older one; drop the old cached access token.
     provider.invalidateAccessToken(auth.userId)
     await saveMcpCredential(auth.userId, GOOGLE_DRIVE_CREDENTIAL, {
       refreshTokenEncrypted: encrypt(refreshToken),
+      scope,
     })
     return closingPage({ ok: true, message: "Google Drive connected. You can return to the app." })
   } catch (error) {

@@ -15,6 +15,7 @@ import { GOOGLE_DRIVE_CONFIG_VARS, getGoogleDriveProvider } from "@/lib/mcp/goog
 import { GOOGLE_DRIVE_CREDENTIAL } from "@/lib/mcp/credentials"
 import {
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  isGoogleDriveReadOnlyGrant,
   parseGoogleDriveToolPolicy,
   serveGoogleDriveMcp,
 } from "@background-agents/mcp"
@@ -26,7 +27,7 @@ const ownerUserSelect = {
         id: true,
         mcpCredentials: {
           where: { provider: GOOGLE_DRIVE_CREDENTIAL },
-          select: { refreshTokenEncrypted: true },
+          select: { refreshTokenEncrypted: true, scope: true },
         },
       },
     },
@@ -61,7 +62,8 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const user = row.chat?.user ?? row.scheduledJob?.user
-  const encryptedRefreshToken = user?.mcpCredentials[0]?.refreshTokenEncrypted
+  const credential = user?.mcpCredentials[0]
+  const encryptedRefreshToken = credential?.refreshTokenEncrypted
   if (!user || !encryptedRefreshToken) {
     return Response.json(
       { error: "Google Drive not connected for this user" },
@@ -71,6 +73,7 @@ async function handle(req: Request): Promise<Response> {
 
   return serveGoogleDriveMcp(req, {
     policy: parseGoogleDriveToolPolicy(row.toolPolicy),
+    readOnly: isGoogleDriveReadOnlyGrant(credential?.scope),
     getAccessToken: () =>
       provider.getAccessToken(user.id, decrypt(encryptedRefreshToken)),
   })

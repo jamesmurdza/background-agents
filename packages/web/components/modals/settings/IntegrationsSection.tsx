@@ -52,6 +52,7 @@ const INTEGRATIONS: McpConnectionRowConfig[] = [
     icon: GoogleDriveIcon,
     connectApi: "/api/mcp/connect/google-drive",
     popupName: "google-drive-oauth",
+    readOnlyOption: true,
   },
   ...MCP_VENDORS.map(
     (vendor): McpConnectionRowConfig => ({

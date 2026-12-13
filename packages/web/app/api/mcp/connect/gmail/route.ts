@@ -19,6 +19,7 @@ import {
   deleteMcpCredential,
   findMcpCredential,
   GMAIL_CREDENTIAL,
+  GOOGLE_DRIVE_CREDENTIAL,
 } from "@/lib/mcp/credentials"
 
 export async function GET(): Promise<Response> {
@@ -52,7 +53,14 @@ export async function DELETE(): Promise<Response> {
     const credential = await findMcpCredential(userId, GMAIL_CREDENTIAL)
     if (credential?.refreshTokenEncrypted) {
       try {
-        await provider.revokeToken(decrypt(credential.refreshTokenEncrypted))
+        // Gmail and Drive share one Google OAuth client, and revoking a token
+        // can drop the user's whole grant to it, Drive's included. While
+        // Drive is still linked, only forget our copy below.
+        if (await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL)) {
+          console.info("[gmail-connect] Google Drive still linked; skipping Google revoke")
+        } else {
+          await provider.revokeToken(decrypt(credential.refreshTokenEncrypted))
+        }
       } catch (err) {
         // The grant may already be revoked on Google's side; clearing our copy
         // below still cuts off access, so continue.

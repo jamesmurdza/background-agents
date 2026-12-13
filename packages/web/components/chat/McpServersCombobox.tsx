@@ -45,7 +45,10 @@ import { GmailIcon } from "@/components/icons/gmail-icon"
 import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { ComboboxTriggerButton } from "./ComboboxTriggerButton"
 import { GmailSettingsDialog } from "./GmailSettingsDialog"
-import { GoogleDriveSettingsDialog } from "./GoogleDriveSettingsDialog"
+import {
+  type GoogleDriveAccountAccess,
+  GoogleDriveSettingsDialog,
+} from "./GoogleDriveSettingsDialog"
 import { RowSettingsButton, RowSettingsMenu, UnlinkMenuItem } from "./McpServerRowControls"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
@@ -92,6 +95,9 @@ interface AccountStatus {
   installUrl?: string
   authUrl?: string
   installationId?: string
+  /** Google Drive only: how the account is linked, and the read-only consent URL. */
+  access?: GoogleDriveAccountAccess
+  readOnlyAuthUrl?: string
 }
 
 const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
@@ -461,6 +467,23 @@ export function McpServersCombobox({
     setDriveSettingsOpen(true)
   }
 
+  /**
+   * Re-run Google's consent for Drive with the other access level. The
+   * callback replaces the stored link, so every chat and job follows it.
+   */
+  async function handleChangeDriveAccess(access: GoogleDriveAccountAccess) {
+    const status = accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]
+    const url = access === "read" ? status?.readOnlyAuthUrl : status?.authUrl
+    if (!url) throw new Error("Google Drive is not configured on the server")
+    const popup = openOAuthPopup(url, "google-drive-oauth")
+    if (!popup) throw new Error("Allow popups for this site, then try again.")
+    await waitForPopup(popup, "google-drive-oauth")
+    const next = (await loadAccountStatus())[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]
+    if (next?.access !== access) {
+      throw new Error("Google Drive access wasn't changed. Please try again.")
+    }
+  }
+
   // ---------- render ----------
 
   // Whether a slug counts as "attached" for display purposes — the staged
@@ -693,6 +716,8 @@ export function McpServersCombobox({
           ? handleUpdateToolPolicy(driveServer, policy)
           : Promise.reject(new Error("Google Drive is no longer attached"))
       }
+      accountAccess={accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.access}
+      onChangeAccountAccess={handleChangeDriveAccess}
       onDisconnectAccount={
         accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.connected
           ? () =>

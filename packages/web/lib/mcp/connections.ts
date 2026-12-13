@@ -16,6 +16,7 @@ import {
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_POLICY_PRESETS,
   googleDriveToolPolicySchema,
+  isGoogleDriveReadOnlyGrant,
   findMcpVendor,
   vendorQualifiedName,
 } from "@background-agents/mcp"
@@ -159,7 +160,8 @@ export async function attachGoogleDriveResponse(
   owner: McpOwner,
   userId: string
 ): Promise<Response> {
-  if (!(await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL))) {
+  const credential = await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL)
+  if (!credential) {
     return Response.json(
       { error: "Google Drive not connected for this user" },
       { status: 409 }
@@ -170,9 +172,10 @@ export async function attachGoogleDriveResponse(
     displayName: "Google Drive",
     mcpUrl: getGoogleDriveMcpUrl(),
     // Chats start at read + create (nothing existing changes); scheduled jobs
-    // run unattended, so they start read-only.
+    // run unattended, and a read-only link can't write at all, so those start
+    // read-only.
     toolPolicy:
-      owner.kind === "chat"
+      owner.kind === "chat" && !isGoogleDriveReadOnlyGrant(credential.scope)
         ? GOOGLE_DRIVE_POLICY_PRESETS.readCreate
         : GOOGLE_DRIVE_POLICY_PRESETS.readOnly,
   })

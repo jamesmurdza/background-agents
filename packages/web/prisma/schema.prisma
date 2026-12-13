@@ -314,6 +314,10 @@ model McpCredential {
   accessTokenExpiresAt  DateTime?
   refreshLockedUntil    DateTime?
   clientId              String? // vendors: the McpOAuthClient the login was issued to
+  // google-drive: the space-separated OAuth scopes Google granted, so a
+  // read-only link (drive.readonly) can be told from a full one. Null means
+  // the provider's default scope.
+  scope                 String?   @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

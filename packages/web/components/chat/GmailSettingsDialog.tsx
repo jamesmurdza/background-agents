@@ -25,6 +25,7 @@ import { cn, MODAL_OVERLAY_CLASS } from "@/lib/utils"
 import {
   AccessPresetPicker,
   AccountUnlinkSection,
+  Field,
   SectionHeading,
   sameTools,
   type ToolPreset,
@@ -283,27 +284,5 @@ export function GmailSettingsDialog({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  )
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  id: string
-  label: string
-  hint: string
-  children: React.ReactNode
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium">
-        {label}
-      </label>
-      {children}
-      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-    </div>
   )
 }
