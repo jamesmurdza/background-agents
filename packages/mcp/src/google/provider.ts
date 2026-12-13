@@ -80,14 +80,15 @@ export class GoogleMcpProvider {
 
   /**
    * Google consent URL. `prompt=consent` makes Google return a refresh token
-   * even when the user has granted access before.
+   * even when the user has granted access before. `scope` overrides the
+   * service's default, e.g. to ask for a narrower read-only scope.
    */
-  getAuthUrl(redirectUri: string, state: string): string {
+  getAuthUrl(redirectUri: string, state: string, scope: string = this.service.scope): string {
     const params = new URLSearchParams({
       client_id: this.config.clientId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: this.service.scope,
+      scope,
       access_type: "offline",
       prompt: "consent",
       state,
@@ -97,6 +98,17 @@ export class GoogleMcpProvider {
 
   /** Exchange the callback's authorization code for a refresh token. */
   async exchangeCode(code: string, redirectUri: string): Promise<string> {
+    return (await this.exchangeCodeForGrant(code, redirectUri)).refreshToken
+  }
+
+  /**
+   * Like exchangeCode, plus the space-separated scopes Google actually
+   * granted, which can be narrower than the default (see getAuthUrl).
+   */
+  async exchangeCodeForGrant(
+    code: string,
+    redirectUri: string
+  ): Promise<{ refreshToken: string; scope: string }> {
     const data = await this.requestToken({
       code,
       redirect_uri: redirectUri,
@@ -105,7 +117,7 @@ export class GoogleMcpProvider {
     if (!data.refresh_token) {
       throw new Error("Google did not return a refresh token")
     }
-    return data.refresh_token
+    return { refreshToken: data.refresh_token, scope: data.scope ?? this.service.scope }
   }
 
   /** Revoke the grant at Google (best-effort cleanup on disconnect). */
@@ -143,7 +155,7 @@ export class GoogleMcpProvider {
 
   private async requestToken(
     params: Record<string, string>
-  ): Promise<{ access_token: string; expires_in: number; refresh_token?: string }> {
+  ): Promise<{ access_token: string; expires_in: number; refresh_token?: string; scope?: string }> {
     const res = await fetch(GOOGLE_TOKEN_URL, {
       method: "POST",
       body: new URLSearchParams({
@@ -160,6 +172,7 @@ export class GoogleMcpProvider {
       access_token: string
       expires_in: number
       refresh_token?: string
+      scope?: string
     }
   }
 

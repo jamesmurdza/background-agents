@@ -33,11 +33,26 @@ export const googleDriveToolPolicySchema = z.object({
   allowedTools: z.array(z.enum(GOOGLE_DRIVE_TOOL_NAMES)),
   /** Upper bound on search page size. */
   maxResults: z.number().int().min(1).max(100).optional(),
+  /**
+   * When set, the agent can only see and change files inside this folder (at
+   * any depth). New files go into it by default. Use parseDriveFolderId to
+   * get the id from a folder URL.
+   */
+  restrictToFolderId: z.string().regex(/^[\w-]+$/).optional(),
+  /** Reach shared drives too. Off means My Drive and files shared with you. */
+  includeSharedDrives: z.boolean().optional(),
+  /** Edit, rename, move and trash only files the user owns. */
+  onlyOwnedFiles: z.boolean().optional(),
 })
 
 export type GoogleDriveToolPolicy = z.infer<typeof googleDriveToolPolicySchema>
 
-const READ_TOOLS: GoogleDriveToolName[] = ["search_files", "get_file", "read_file"]
+export const GOOGLE_DRIVE_READ_TOOLS: GoogleDriveToolName[] = [
+  "search_files",
+  "get_file",
+  "read_file",
+]
+const READ_TOOLS = GOOGLE_DRIVE_READ_TOOLS
 /** Tools that only add new files and never change existing ones. */
 const CREATE_TOOLS: GoogleDriveToolName[] = ["create_folder", "create_file", "copy_file"]
 
@@ -63,4 +78,16 @@ export function parseGoogleDriveToolPolicy(value: unknown): GoogleDriveToolPolic
     parsed.error.message
   )
   return DEFAULT_GOOGLE_DRIVE_POLICY
+}
+
+/**
+ * Get a folder id from what a user pastes: a folder URL
+ * (https://drive.google.com/drive/folders/<id>), an `?id=<id>` link, or the
+ * bare id. Returns null when it isn't any of those.
+ */
+export function parseDriveFolderId(input: string): string | null {
+  const text = input.trim()
+  const match =
+    text.match(/\/folders\/([\w-]+)/) ?? text.match(/[?&]id=([\w-]+)/) ?? text.match(/^([\w-]+)$/)
+  return match?.[1] ?? null
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { createGmailMcpProvider } from "../gmail/provider"
 import { createGoogleDriveMcpProvider } from "../google-drive/provider"
+import {
+  GOOGLE_DRIVE_OAUTH_SCOPE,
+  GOOGLE_DRIVE_READONLY_OAUTH_SCOPE,
+  isGoogleDriveReadOnlyGrant,
+} from "../google-drive/constants"
 
 const config = { clientId: "id", clientSecret: "secret", jwtSecret: "a-shared-jwt-secret" }
 
@@ -29,5 +34,16 @@ describe("Google MCP providers", () => {
     expect(scope(createGoogleDriveMcpProvider(config).getAuthUrl("https://x/cb", "s"))).toBe(
       "https://www.googleapis.com/auth/drive"
     )
+    const drive = createGoogleDriveMcpProvider(config)
+    expect(scope(drive.getAuthUrl("https://x/cb", "s", GOOGLE_DRIVE_READONLY_OAUTH_SCOPE))).toBe(
+      GOOGLE_DRIVE_READONLY_OAUTH_SCOPE
+    )
+  })
+
+  it("tells a read-only Drive grant from a full one", () => {
+    expect(isGoogleDriveReadOnlyGrant(GOOGLE_DRIVE_READONLY_OAUTH_SCOPE)).toBe(true)
+    expect(isGoogleDriveReadOnlyGrant(`openid ${GOOGLE_DRIVE_OAUTH_SCOPE}`)).toBe(false)
+    // Grants from before read-only existed were always full.
+    expect(isGoogleDriveReadOnlyGrant(null)).toBe(false)
   })
 })

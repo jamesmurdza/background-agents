@@ -20,3 +20,17 @@ export const DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
  * deletes, empties the trash, or changes sharing.
  */
 export const GOOGLE_DRIVE_OAUTH_SCOPE = "https://www.googleapis.com/auth/drive"
+
+/**
+ * Read-only alternative for users who never want the agent to change
+ * anything. Google itself then refuses every write, whatever the policy says.
+ */
+export const GOOGLE_DRIVE_READONLY_OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+
+/**
+ * Whether a granted scope string (space-separated, as Google returns it) is
+ * read-only. A missing scope means the default full grant.
+ */
+export function isGoogleDriveReadOnlyGrant(scope: string | null | undefined): boolean {
+  return !!scope && !scope.split(" ").includes(GOOGLE_DRIVE_OAUTH_SCOPE)
+}

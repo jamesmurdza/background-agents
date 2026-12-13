@@ -232,6 +232,8 @@ import {
   createGoogleDriveMcpProvider,
   serveGoogleDriveMcp,
   parseGoogleDriveToolPolicy,
+  GOOGLE_DRIVE_READONLY_OAUTH_SCOPE,
+  isGoogleDriveReadOnlyGrant,
 } from "@background-agents/mcp"
 
 const drive = createGoogleDriveMcpProvider({
@@ -243,9 +245,15 @@ const drive = createGoogleDriveMcpProvider({
 // Same methods as the Gmail provider: signOAuthState, getAuthUrl,
 // exchangeCode, revokeToken, signConnectionToken, verifyConnectionToken,
 // getAccessToken.
+
+// Optional: link read-only at Google, then keep the granted scope.
+const readOnlyUrl = drive.getAuthUrl(redirectUri, state, GOOGLE_DRIVE_READONLY_OAUTH_SCOPE)
+const { refreshToken, scope } = await drive.exchangeCodeForGrant(code, redirectUri)
+
 return serveGoogleDriveMcp(req, {
   policy: parseGoogleDriveToolPolicy(row.toolPolicy),
   getAccessToken: () => drive.getAccessToken(userId, refreshToken),
+  readOnly: isGoogleDriveReadOnlyGrant(scope), // hides the write tools
 })
 ```
 
@@ -273,16 +281,25 @@ There is no tool to permanently delete a file, empty the trash, or change sharin
 | Field | Effect |
 |--|--|
 | `allowedTools` | Only these tools are registered; others don't exist for the agent |
+| `restrictToFolderId` | Only files in this folder and its subfolders can be read or changed, and new files go there by default. The folder itself can't be renamed, moved or trashed. `parseDriveFolderId` gets the id from a folder link |
+| `includeSharedDrives` | Also reach shared drives. Off (the default) means My Drive and files shared with the user |
+| `onlyOwnedFiles` | Edit, rename, move and trash only files the user owns |
 | `maxResults` | Caps search page size |
 
 Presets: `GOOGLE_DRIVE_POLICY_PRESETS.readOnly` (the default for a missing or invalid policy), `readCreate` (adds new files and folders but never changes existing ones), and `full`. Client code can import the policy without the server via `@background-agents/mcp/google-drive/policy`.
+
+### Read-only links
+
+The policy is enforced by our server. For a limit Google enforces too, link the account with `GOOGLE_DRIVE_READONLY_OAUTH_SCOPE` (`drive.readonly`) instead: Google then refuses every write, and passing `readOnly: true` to `serveGoogleDriveMcp` hides the write tools. The grant is per account, not per connection, so switching between read-only and full access means asking Google again.
+
+Gmail and Drive share one OAuth client, and revoking a token can remove the user's whole grant to it. Only call `revokeToken` on disconnect when the user doesn't still have the other service linked.
 
 ### Google OAuth setup
 
 Use the same Google Cloud project and OAuth client as Gmail (or follow the [Gmail steps](#google-oauth-setup) to create one), then:
 
 1. Enable the **Google Drive API**.
-2. Add the `https://www.googleapis.com/auth/drive` scope to the OAuth consent screen. Organizing existing files needs the full scope (`drive.file` only reaches files the app created); the tool policy narrows it per connection.
+2. Add the `https://www.googleapis.com/auth/drive` scope to the OAuth consent screen, and `https://www.googleapis.com/auth/drive.readonly` if you offer read-only links. Organizing existing files needs the full scope (`drive.file` only reaches files the app created); the tool policy narrows it per connection.
 3. Add the redirect URI `<NEXTAUTH_URL>/api/mcp/connect/google-drive/callback` to the OAuth client.
 
 `drive` is a restricted scope: in Testing mode refresh tokens expire after 7 days, and publishing the app requires Google's verification (including a security assessment).
