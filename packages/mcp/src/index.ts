@@ -13,6 +13,9 @@
  * - **Gmail**: An MCP server you host that enforces a per-connection tool
  *   policy in front of the Gmail API.
  *
+ * - **Google Drive**: The same, in front of the Google Drive API. It can
+ *   trash files but never permanently delete them.
+ *
  * Storage is left to the caller. See the README for examples.
  */
 
@@ -72,3 +75,20 @@ export {
   serveGmailMcp,
   type ServeGmailMcpOptions,
 } from "./gmail"
+
+// Google Drive provider
+export {
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_TOOL_NAMES,
+  type GoogleDriveToolName,
+  googleDriveToolPolicySchema,
+  type GoogleDriveToolPolicy,
+  GOOGLE_DRIVE_POLICY_PRESETS,
+  DEFAULT_GOOGLE_DRIVE_POLICY,
+  parseGoogleDriveToolPolicy,
+  createGoogleDriveMcpProvider,
+  GoogleDriveMcpProvider,
+  type GoogleDriveMcpConfig,
+  serveGoogleDriveMcp,
+  type ServeGoogleDriveMcpOptions,
+} from "./google-drive"
