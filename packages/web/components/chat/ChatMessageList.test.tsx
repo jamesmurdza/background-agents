@@ -267,6 +267,33 @@ describe("chat execution presentation", () => {
     expect(html).toContain(content ? ">Reload</button>" : ">Retry</button>")
     expect(html).not.toContain("The last run stopped before it finished.")
   })
+  it("shows a cron-stopped run once, in the banner, and keeps the notice in history afterwards", () => {
+    const stopped = [
+      { id: "user", role: "user", content: "Please reply", timestamp: 1 },
+      { id: "reply", role: "assistant", content: "partial answer", timestamp: 2, metadata: { turnFinalization: {
+        state: "error", executionStopped: true, assistantMessageId: "reply", backgroundSessionId: "run",
+        reason: "Run exceeded 25 minute limit",
+      } } },
+      { id: "reply:error", role: "assistant", content: "Agent stopped: Run exceeded 25 minute limit", timestamp: 3, isError: true },
+    ] as Chat["messages"]
+    const failed = renderWarning(0, false, { status: "error", messages: stopped })
+    expect(failed).toContain('data-testid="chat-error-banner"')
+    expect(failed.match(/Run exceeded 25 minute limit/g)).toHaveLength(1)
+    expect(failed).not.toContain("Agent stopped:")
+
+    const later = renderWarning(0, false, { status: "ready", messages: [
+      ...stopped,
+      { id: "next", role: "user", content: "Try again", timestamp: 4 },
+      { id: "next-reply", role: "assistant", content: "Done", timestamp: 5 },
+    ] })
+    expect(later).toContain("Agent stopped: Run exceeded 25 minute limit")
+    expect(later).not.toContain('data-testid="chat-error-banner"')
+  })
+  it("shows the error banner above warning banners", () => {
+    const html = renderWarning(2, true, { status: "error", errorMessage: "Agent process exited without completing" })
+    expect(html.indexOf('data-testid="chat-error-banner"')).toBeGreaterThan(-1)
+    expect(html.indexOf('data-testid="chat-error-banner"')).toBeLessThan(html.indexOf('data-testid="uncommitted-files-warning"'))
+  })
   it.each(["", "partial answer"])("offers Reload for a stopped run only when it saved output (%j)", content => {
     const html = renderWarning(0, false, { status: "error", messages: [
       { id: "user", role: "user", content: "Please reply", timestamp: 1 },
