@@ -8,7 +8,7 @@ import { BranchDivider } from "./BranchDivider"
 import { MessageBubble } from "../MessageBubble"
 import { getPendingSubmission } from "@/lib/chat-state"
 import { useTurnPhaseLabel } from "@/lib/hooks/useTurnPhaseLabel"
-import { latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, unsupportedModelFailure } from "@/lib/turn-error-presentation"
+import { latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, timeLimitMessage, unsupportedModelFailure } from "@/lib/turn-error-presentation"
 import { TURN_SECRETS_UNAVAILABLE_MESSAGE } from "@/lib/secrets-failure"
 import { useToastStore } from "@/lib/stores/toast-store"
 import {
@@ -209,11 +209,12 @@ export function ChatMessageList({
               their last run stopped. Cleared on the next send.
 
               Two distinct failure modes, distinguished by chat.status:
-              - "error": the agent itself errored. The Retry action resends the
-                last user message — note this leaves the previously-failed
-                assistant turn in the history (the user can see what failed) and
-                doesn't re-attach any originally-uploaded files (those File
-                objects are no longer in memory).
+              - "error": the agent itself errored. With saved output, the
+                Continue action asks the agent to pick up where it stopped.
+                Without any, Retry resends the last user message — note this
+                leaves the previously-failed assistant turn in the history (the
+                user can see what failed) and doesn't re-attach any originally-
+                uploaded files (those File objects are no longer in memory).
               - "disconnected": the SSE stream died before the turn finished. The
                 agent may still be running in the background, so the action is
                 Reload (refresh the chat history) rather than resending. */}
@@ -229,7 +230,8 @@ export function ChatMessageList({
           )}
           {chat.status === "error" && (() => {
             const providerFailure = persistedProviderFailure(chat)
-            const failureMessage = providerFailure || unsupportedModelFailure(chat.errorMessage) || chat.errorMessage
+            const timeLimit = timeLimitMessage(failedTurn?.metadata?.turnFinalization?.reason ?? chat.errorMessage)
+            const failureMessage = timeLimit || providerFailure || unsupportedModelFailure(chat.errorMessage) || chat.errorMessage
             const unsupportedModel = !!unsupportedModelFailure(failureMessage)
             const lastUserMessage = [...chat.messages].reverse().find((m) => m.role === "user")
             const resend = lastUserMessage
@@ -287,11 +289,13 @@ export function ChatMessageList({
               )
             }
 
-            // A generic process crash is often transient. If the failed turn
-            // already streamed some output, the fuller copy is likely persisted
-            // server-side, so offer Reload (refresh history) instead of Retry
-            // (which resends and duplicates the turn). With nothing to recover —
-            // the agent crashed before producing anything — fall back to Retry.
+            // Once the run has stopped with some output, its session can be
+            // resumed, so offer Continue. Retry would repeat the whole prompt,
+            // and Reload finds nothing new: the chat already syncs on its own.
+            // With no output there is nothing to resume, so fall back to Retry.
+            //
+            // Without a saved reason we can't tell what stopped (the run may
+            // never have started), so that case keeps Reload.
             //
             // "incomplete" means the turn ended with no terminal event: the agent
             // may still be running in the background, so always Reload (refresh
@@ -300,11 +304,12 @@ export function ChatMessageList({
               : [...chat.messages].reverse().find((m) => m.role === "assistant" && !m.isError)
             const recoveredOutput =
               !!lastAssistant?.content?.trim() || (lastAssistant?.toolCalls?.length ?? 0) > 0
+            const continueRun = waiting.length === 0 && recoveredOutput && (!!providerFailure || chat.errorKind === "crash")
+              ? () => onSendMessage("Continue", currentAgent, currentModel, undefined, planModeEnabled, currentReasoningEffort)
+              : undefined
             const useReload =
               !!onReload &&
-              ((!failureMessage && recoveredOutput) || waiting.length > 0 || chat.errorKind === "incomplete" ||
-                (!!providerFailure && recoveredOutput) ||
-                (chat.errorKind === "crash" && recoveredOutput))
+              ((!failureMessage && recoveredOutput) || waiting.length > 0 || chat.errorKind === "incomplete")
             const canContinue = waiting.length > 0 && !!chat.recoverableAssistantMessageId && !!onResumeQueue
 
             return (
@@ -314,10 +319,11 @@ export function ChatMessageList({
                   ? "The last run stopped before it finished. Queued prompts have not been sent."
                   : useReload ? "The last run stopped before it finished. Reload to check its saved output."
                   : "The last run stopped before it finished.")}
+                tone={timeLimit ? "warning" : "error"}
                 isMobile={isMobile}
-                onRetry={unsupportedModel ? onChooseModel : canContinue ? onResumeQueue : useReload ? () => onReload!(chat.id) : resend}
-                actionLabel={unsupportedModel ? "Choose model" : canContinue ? "Continue queued prompts" : useReload ? "Reload" : "Retry"}
-                actionPendingLabel={unsupportedModel ? "Choose model" : canContinue ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
+                onRetry={unsupportedModel ? onChooseModel : canContinue ? onResumeQueue : continueRun ?? (useReload ? () => onReload!(chat.id) : resend)}
+                actionLabel={unsupportedModel ? "Choose model" : canContinue ? "Continue queued prompts" : continueRun ? "Continue" : useReload ? "Reload" : "Retry"}
+                actionPendingLabel={unsupportedModel ? "Choose model" : canContinue || continueRun ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
               />
             )
           })()}

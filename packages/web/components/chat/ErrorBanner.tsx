@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils"
 
 interface ErrorBannerProps {
   message: string
+  /** "warning" matches the amber banners, for a stop that isn't a failure. */
+  tone?: "error" | "warning"
   isMobile?: boolean
   /** The recovery action (resend the message, or reload the chat history). The
    *  banner unmounts on its own when the parent sees the chat leave its failed
@@ -22,6 +24,7 @@ interface ErrorBannerProps {
 
 export function ErrorBanner({
   message,
+  tone = "error",
   isMobile,
   onRetry,
   actionLabel = "Retry",
@@ -48,9 +51,17 @@ export function ErrorBanner({
   return (
     <div
       data-testid="chat-error-banner"
-      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+      className={cn(
+        "flex items-start gap-2 rounded-md border px-3 py-2 text-sm",
+        tone === "warning"
+          ? "border-amber-500/30 bg-amber-500/10 text-foreground"
+          : "border-destructive/30 bg-destructive/10 text-destructive"
+      )}
     >
-      <AlertTriangle className={cn("shrink-0 mt-0.5", isMobile ? "h-4 w-4" : "h-3.5 w-3.5")} />
+      <AlertTriangle className={cn(
+        "shrink-0 mt-0.5",
+        tone === "warning" ? "h-4 w-4 text-amber-600 dark:text-amber-400" : isMobile ? "h-4 w-4" : "h-3.5 w-3.5"
+      )} />
       <div className="min-w-0 flex-1">
         <div
           ref={contentRef}

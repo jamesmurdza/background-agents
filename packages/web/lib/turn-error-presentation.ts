@@ -9,6 +9,13 @@ export function unsupportedModelFailure(reason: string | undefined): string | un
   }
 }
 
+/** Reaching the time limit is normal, so it isn't worded or shown as an error.
+ * Takes the saved reason, or the cron's "Agent stopped: …" row for it. */
+export function timeLimitMessage(text: string | undefined): string | undefined {
+  const minutes = text?.match(/^(?:Agent stopped: )?Run exceeded (\d+) minute limit$/)?.[1]
+  if (minutes) return `The agent reached the ${minutes}-minute limit.`
+}
+
 export function latestFailedAssistant(chat: Chat) {
   if (chat.status !== "error" || chat.pendingSend || chat.stopPending ||
       chat.backgroundSessionId || chat.activeAssistantMessageId) return

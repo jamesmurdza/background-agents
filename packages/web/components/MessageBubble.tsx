@@ -5,6 +5,7 @@ import { GitMerge, FileText, AlertTriangle, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Message } from "@/lib/types"
 import { basename } from "@/lib/format"
+import { timeLimitMessage } from "@/lib/turn-error-presentation"
 import {
   MarkdownContent,
   SystemMessage,
@@ -138,11 +139,12 @@ function AssistantContent({ message, isStreaming, status, isMobile = false, repo
 
   // Error messages also use the SystemMessage component, with an alert icon.
   if (isErrorMessage) {
+    const timeLimit = timeLimitMessage(message.content)
     return (
       <SystemMessage
         icon={AlertTriangle}
-        content={message.content || "Error"}
-        variant="error"
+        content={timeLimit || message.content || "Error"}
+        variant={timeLimit ? "warning" : "error"}
         redText
         isMobile={isMobile}
       />

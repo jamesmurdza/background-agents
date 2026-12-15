@@ -242,7 +242,7 @@ describe("chat execution presentation", () => {
     expect(html).not.toContain("secret-log")
     expect(html).toContain(">Retry</button>")
   })
-  it("keeps partial provider output and offers Reload rather than replaying it", () => {
+  it("keeps partial provider output and offers Continue rather than replaying it", () => {
     const html = renderWarning(0, false, { status: "error", messages: [
       { id: "user", role: "user", content: "Please reply", timestamp: 1 },
       { id: "reply", role: "assistant", content: "Already generated output", timestamp: 2, metadata: { turnFinalization: {
@@ -251,7 +251,7 @@ describe("chat execution presentation", () => {
       } } },
     ] })
     expect(html).toContain("Already generated output")
-    expect(html).toContain(">Reload</button>")
+    expect(html).toContain(">Continue</button>")
     expect(html).not.toContain(">Retry</button>")
   })
   it.each(["", "partial answer"])("uses the failed assistant output, not the cron notice, to choose recovery for %j", content => {
@@ -264,10 +264,32 @@ describe("chat execution presentation", () => {
       { id: "reply:error", role: "assistant", content: "Agent stopped", timestamp: 3, isError: true },
     ] })
     expect(html).toContain("This model is no longer available. Choose another model before retrying.")
-    expect(html).toContain(content ? ">Reload</button>" : ">Retry</button>")
+    expect(html).toContain(content ? ">Continue</button>" : ">Retry</button>")
     expect(html).not.toContain("The last run stopped before it finished.")
   })
   it("shows a cron-stopped run once, in the banner, and keeps the notice in history afterwards", () => {
+    const stopped = [
+      { id: "user", role: "user", content: "Please reply", timestamp: 1 },
+      { id: "reply", role: "assistant", content: "partial answer", timestamp: 2, metadata: { turnFinalization: {
+        state: "error", executionStopped: true, assistantMessageId: "reply", backgroundSessionId: "run",
+        reason: "Ran out of credits mid-run",
+      } } },
+      { id: "reply:error", role: "assistant", content: "Agent stopped: Ran out of credits mid-run", timestamp: 3, isError: true },
+    ] as Chat["messages"]
+    const failed = renderWarning(0, false, { status: "error", messages: stopped })
+    expect(failed).toContain('data-testid="chat-error-banner"')
+    expect(failed.match(/Ran out of credits mid-run/g)).toHaveLength(1)
+    expect(failed).not.toContain("Agent stopped:")
+
+    const later = renderWarning(0, false, { status: "ready", messages: [
+      ...stopped,
+      { id: "next", role: "user", content: "Try again", timestamp: 4 },
+      { id: "next-reply", role: "assistant", content: "Done", timestamp: 5 },
+    ] })
+    expect(later).toContain("Agent stopped: Ran out of credits mid-run")
+    expect(later).not.toContain('data-testid="chat-error-banner"')
+  })
+  it("shows a time limit as a normal stop, in the banner and later in history", () => {
     const stopped = [
       { id: "user", role: "user", content: "Please reply", timestamp: 1 },
       { id: "reply", role: "assistant", content: "partial answer", timestamp: 2, metadata: { turnFinalization: {
@@ -276,18 +298,22 @@ describe("chat execution presentation", () => {
       } } },
       { id: "reply:error", role: "assistant", content: "Agent stopped: Run exceeded 25 minute limit", timestamp: 3, isError: true },
     ] as Chat["messages"]
-    const failed = renderWarning(0, false, { status: "error", messages: stopped })
-    expect(failed).toContain('data-testid="chat-error-banner"')
-    expect(failed.match(/Run exceeded 25 minute limit/g)).toHaveLength(1)
-    expect(failed).not.toContain("Agent stopped:")
+    const html = renderWarning(0, false, { status: "error", messages: stopped })
+    expect(html.match(/The agent reached the 25-minute limit\./g)).toHaveLength(1)
+    expect(html).toContain(">Continue</button>")
+    expect(html).not.toContain("text-destructive")
 
     const later = renderWarning(0, false, { status: "ready", messages: [
-      ...stopped,
-      { id: "next", role: "user", content: "Try again", timestamp: 4 },
-      { id: "next-reply", role: "assistant", content: "Done", timestamp: 5 },
+      ...stopped, { id: "next", role: "user", content: "Continue", timestamp: 4 },
     ] })
-    expect(later).toContain("Agent stopped: Run exceeded 25 minute limit")
-    expect(later).not.toContain('data-testid="chat-error-banner"')
+    expect(later).toContain("The agent reached the 25-minute limit.")
+    expect(later).not.toContain("text-red-500")
+
+    // Prompts already waiting keep their own way forward.
+    const queued = renderWarning(0, false, { status: "error", messages: stopped, recoverableAssistantMessageId: "reply",
+      queuedMessages: [{ id: "later", content: "Later prompt" }] } as Partial<Chat>)
+    expect(queued).toContain(">Continue queued prompts</button>")
+    expect(queued).not.toContain(">Continue</button>")
   })
   it("shows the error banner above warning banners", () => {
     const html = renderWarning(2, true, { status: "error", errorMessage: "Agent process exited without completing" })
