@@ -1,6 +1,6 @@
 /**
  * DELETE /api/scheduled-jobs/<id>/mcp-servers/<serverId>
- * PATCH  /api/scheduled-jobs/<id>/mcp-servers/<serverId>  { toolPolicy }  (Gmail only)
+ * PATCH  /api/scheduled-jobs/<id>/mcp-servers/<serverId>  { toolPolicy }  (Gmail, Google Drive)
  */
 import { resolveMcpOwner } from "@/lib/mcp/owner"
 import { disconnectResponse, updateToolPolicyResponse } from "@/lib/mcp/connections"

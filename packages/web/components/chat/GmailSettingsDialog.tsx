@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
-import { AlertCircle, Unlink } from "lucide-react"
+import { AlertCircle } from "lucide-react"
 import {
   GMAIL_POLICY_PRESETS,
   GMAIL_TOOL_NAMES,
@@ -22,8 +22,17 @@ import { Input } from "@/components/ui/input"
 import { ModalHeader, focusChatPrompt } from "@/components/ui/modal-header"
 import { useDragToClose } from "@/lib/hooks/useDragToClose"
 import { cn, MODAL_OVERLAY_CLASS } from "@/lib/utils"
+import {
+  AccessPresetPicker,
+  AccountUnlinkSection,
+  Field,
+  SectionHeading,
+  sameTools,
+  type ToolPreset,
+  ToolSwitchRow,
+} from "./McpToolPolicyParts"
 
-const PRESET_OPTIONS: { label: string; description: string; tools: GmailToolName[] }[] = [
+const PRESET_OPTIONS: ToolPreset<GmailToolName>[] = [
   {
     label: "Read only",
     description: "Search and read",
@@ -52,10 +61,6 @@ const TOOL_INFO: Record<GmailToolName, { label: string; description: string }> =
   modify_thread_labels: { label: "Change labels", description: "Add or remove labels on threads" },
 }
 
-function sameTools(a: GmailToolName[], b: GmailToolName[]): boolean {
-  return a.length === b.length && a.every((t) => b.includes(t))
-}
-
 function parseRecipients(text: string): string[] {
   return text.split(/[\s,]+/).filter(Boolean)
 }
@@ -63,7 +68,7 @@ function parseRecipients(text: string): string[] {
 interface GmailSettingsDialogProps {
   open: boolean
   onClose: () => void
-  /** Saved policy of this chat's/job's Gmail row; null when Gmail isn't attached. */
+  /** Staged or saved policy, or null when Gmail isn't selected. */
   policy: GmailToolPolicy | null
   /** Persists the policy; rejects with a user-facing message on failure. */
   onSave: (policy: GmailToolPolicy) => Promise<void>
@@ -119,7 +124,6 @@ export function GmailSettingsDialog({
       (policy.allowedRecipients ?? []).join(",") !== (draft.allowedRecipients ?? []).join(",") ||
       (policy.restrictToLabel ?? "") !== (draft.restrictToLabel ?? ""))
 
-  const activePreset = PRESET_OPTIONS.find((p) => sameTools(tools, p.tools))
   const canSend = tools.includes("send_message")
 
   function toggleTool(tool: GmailToolName) {
@@ -175,43 +179,12 @@ export function GmailSettingsDialog({
           <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5 text-sm">
             {draft ? (
               <>
-                <section aria-labelledby="gmail-access-heading">
-                  <SectionHeading id="gmail-access-heading">
-                    Access
-                    {!activePreset && (
-                      <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal text-muted-foreground">
-                        Custom
-                      </span>
-                    )}
-                  </SectionHeading>
-                  <div role="radiogroup" aria-labelledby="gmail-access-heading" className="grid grid-cols-3 gap-1.5">
-                    {PRESET_OPTIONS.map((preset) => {
-                      const selected = preset === activePreset
-                      return (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => setTools(preset.tools)}
-                          className={cn(
-                            "rounded-lg border px-2 py-2 text-left transition-colors cursor-pointer",
-                            selected
-                              ? "border-primary/50 bg-primary/10"
-                              : "border-border hover:bg-accent"
-                          )}
-                        >
-                          <div className={cn("text-xs font-medium", selected && "text-primary")}>
-                            {preset.label}
-                          </div>
-                          <div className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
-                            {preset.description}
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </section>
+                <AccessPresetPicker
+                  id="gmail-access-heading"
+                  presets={PRESET_OPTIONS}
+                  tools={tools}
+                  onSelect={setTools}
+                />
 
                 <section aria-labelledby="gmail-tools-heading">
                   <SectionHeading id="gmail-tools-heading">Tools</SectionHeading>
@@ -278,25 +251,12 @@ export function GmailSettingsDialog({
             )}
 
             {onDisconnectAccount && (
-              <section
-                aria-labelledby="gmail-account-heading"
-                className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <div id="gmail-account-heading" className="font-medium">Google account</div>
-                  <div className="text-xs text-muted-foreground">
-                    Unlinking removes Gmail from every chat and scheduled job.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onDisconnectAccount}
-                  className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                >
-                  <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
-                  Disconnect
-                </button>
-              </section>
+              <AccountUnlinkSection
+                id="gmail-account-heading"
+                title="Google account"
+                description="Unlinking removes Gmail from every chat and scheduled job."
+                onDisconnect={onDisconnectAccount}
+              />
             )}
           </div>
 
@@ -324,84 +284,5 @@ export function GmailSettingsDialog({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  )
-}
-
-function SectionHeading({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <h3
-      id={id}
-      className="mb-2 flex items-center text-xs font-medium uppercase tracking-wide text-muted-foreground"
-    >
-      {children}
-    </h3>
-  )
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  id: string
-  label: string
-  hint: string
-  children: React.ReactNode
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium">
-        {label}
-      </label>
-      {children}
-      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-    </div>
-  )
-}
-
-function ToolSwitchRow({
-  label,
-  description,
-  checked,
-  warn,
-  onToggle,
-}: {
-  label: string
-  description: string
-  checked: boolean
-  /** Highlights a tool that acts without the user's review when it's on. */
-  warn?: boolean
-  onToggle: () => void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={onToggle}
-      className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent/50 transition-colors cursor-pointer first:rounded-t-lg last:rounded-b-lg"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="text-sm">{label}</div>
-        <div className={cn("text-xs", warn && checked ? "text-amber-600 dark:text-amber-500" : "text-muted-foreground")}>
-          {description}
-        </div>
-      </div>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors",
-          checked ? "bg-primary" : "bg-muted-foreground/30"
-        )}
-      >
-        <span
-          className={cn(
-            "h-3 w-3 rounded-full bg-background transition-transform",
-            checked ? "translate-x-3" : "translate-x-0"
-          )}
-        />
-      </span>
-    </button>
   )
 }

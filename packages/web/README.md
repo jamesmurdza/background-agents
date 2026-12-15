@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/d3a10c97-8a23-4171-a08f-c08179b419d6
 - **Git Integration**: conversations are tied to Git branches, with optional GitHub repository integration
 - **Model Selection**: choose different models for each agent based on your API keys
 - **Scheduled & Triggered Jobs**: run agents automatically on a recurring interval or via a generic incoming webhook (a token URL any external system — GitHub, Slack, Zapier, etc. — can POST to), with optional auto-PR creation. Managed from the `/jobs` page.
-- **MCP Servers**: attach Model Context Protocol servers to chats and scheduled jobs: GitHub, Gmail, and vendors' own hosted servers (Linear, Notion, Sentry, ...)
+- **MCP Servers**: attach Model Context Protocol servers to chats and scheduled jobs: GitHub, Gmail, Google Drive, and vendors' own hosted servers (Linear, Notion, Sentry, ...)
 - **Skills**: install repo-scoped agent skills from the [skills.sh](https://skills.sh) marketplace
 - **Dark/Light Theme**: system-aware theming with manual override options
 
@@ -119,7 +119,9 @@ CRON_SECRET="<random-secret>"
 Deploys to Vercel via `packages/web/vercel.json`. The `prebuild` script (`scripts/prisma-deploy.mjs`) runs `npx prisma migrate deploy` during the Vercel build to apply migrations to the production database. It connects using the first of `DIRECT_URL`, `POSTGRES_URL_NON_POOLING`, or `DATABASE_URL` that is set, and refuses to run through a transaction pooler (port 6543) because `prisma migrate deploy` takes a session-level advisory lock that hangs behind PgBouncer.
 
 To enable MCP servers (vendor-hosted ones like Linear and Notion, GitHub and
-Gmail), set the variables listed in the [`mcp` README](../mcp/README.md#in-backgrounder).
+Gmail, Google Drive), set the variables listed in the [`mcp` README](../mcp/README.md#in-backgrounder).
+
+Use the Gmail or Google Drive settings button in the MCP picker to configure a selected server before sending the first message. Your settings are applied when the chat is created. Google Drive supports access presets, individual tools, and an allowlist of folders and their subfolders. Add one folder link or ID per line. The **Read only** preset applies to the chat or scheduled job with the current Google connection. Changing **Google account access** applies to every chat and scheduled job and opens Google consent.
 
 To let users connect Netlify (Settings → Integrations), create an OAuth application at [app.netlify.com/applications](https://app.netlify.com/applications) with the redirect URI `<NEXTAUTH_URL>/api/netlify/callback`, then set:
 

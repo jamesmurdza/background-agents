@@ -64,18 +64,27 @@ type PendingResources = {
  */
 export async function applyPendingMcpServers(chatId: string, pendingMcp: PendingMcp): Promise<void> {
   if (!pendingMcp.servers || pendingMcp.servers.length === 0) return
-  try {
-    await Promise.all(
-      pendingMcp.servers.map((server) =>
-        fetch(`/api/chats/${chatId}/mcp-servers/${server.attachPath}`, { method: "POST" })
-      )
-    )
-    pendingMcp.clearPending()
-  } catch (err) {
-    // Best-effort: the chat still materializes even if this fails; the user
-    // can reattach the server(s) from the real chat.
-    console.error("[sandbox-client] Failed to apply staged draft MCP servers:", err)
-  }
+  await Promise.all(pendingMcp.servers.map(async (server) => {
+    try {
+      const res = await fetch(`/api/chats/${chatId}/mcp-servers/${server.attachPath}`, {
+        method: "POST",
+        ...(server.toolPolicy && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ toolPolicy: server.toolPolicy }),
+        }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    } catch (err) {
+      // The chat can continue without this server. A rejected policy never
+      // causes the server to attach with its default permissions.
+      console.error(`[sandbox-client] Failed to attach ${server.name}:`, err)
+      useToastStore.getState().addToast({
+        title: `Couldn't apply ${server.name} settings`,
+        body: "Check the MCP list in this chat.",
+      })
+    }
+  }))
+  pendingMcp.clearPending()
 }
 
 /**

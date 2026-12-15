@@ -1,6 +1,6 @@
 /**
  * Owner-parameterized handlers for MCP connections: list, disconnect, attach
- * (GitHub, Gmail, vendors) and the Gmail tool policy. The per-owner Next.js
+ * (GitHub, Gmail, Google Drive, vendors) and the Gmail/Drive tool policy. The per-owner Next.js
  * route files are thin wrappers that do auth, build the McpOwner, then
  * delegate here.
  */
@@ -12,12 +12,24 @@ import {
   GITHUB_MCP_URL,
   GMAIL_MCP_QUALIFIED_NAME,
   GMAIL_POLICY_PRESETS,
+  type GmailToolPolicy,
   gmailToolPolicySchema,
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_POLICY_PRESETS,
+  type GoogleDriveToolPolicy,
+  googleDriveToolPolicySchema,
+  isGoogleDriveReadOnlyGrant,
   findMcpVendor,
   vendorQualifiedName,
 } from "@background-agents/mcp"
-import { findMcpCredential, GITHUB_CREDENTIAL, GMAIL_CREDENTIAL } from "./credentials"
+import {
+  findMcpCredential,
+  GITHUB_CREDENTIAL,
+  GMAIL_CREDENTIAL,
+  GOOGLE_DRIVE_CREDENTIAL,
+} from "./credentials"
 import { getGmailMcpUrl } from "./gmail"
+import { getGoogleDriveMcpUrl } from "./google-drive"
 import { isVendorConnected } from "./vendors"
 import {
   type McpOwner,
@@ -72,7 +84,7 @@ export async function disconnectResponse(
 }
 
 // =============================================================================
-// Attach (GitHub, Gmail, vendors). The row only names the server; credentials
+// Attach (GitHub, Gmail, Google Drive, vendors). The row only names the server; credentials
 // come from the user's McpCredential at run time, so nothing secret is stored
 // on it.
 // =============================================================================
@@ -82,18 +94,35 @@ async function attachSentinelResponse(
   create: Pick<
     Prisma.McpServerConnectionUncheckedCreateInput,
     "qualifiedName" | "displayName" | "mcpUrl" | "toolPolicy"
-  >
+  >,
+  request?: Request
 ): Promise<Response> {
+  let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | undefined
+  let body: { toolPolicy?: unknown } | null | undefined
+  try {
+    // Next.js can provide a body stream for an empty attach POST.
+    const raw = await request?.text()
+    if (raw?.trim()) body = JSON.parse(raw)
+  } catch {
+    return badRequest("Invalid JSON body")
+  }
+  if (body !== undefined) {
+    const parsed = TOOL_POLICY_SCHEMAS[create.qualifiedName]?.safeParse(body?.toolPolicy)
+    if (!parsed?.success) return badRequest("Invalid tool policy")
+    toolPolicy = parsed.data
+  }
   try {
     const { id: serverId } = await prisma.mcpServerConnection.upsert({
       where: ownerUniqueWhere(owner, create.qualifiedName),
       create: {
         ...ownerCreateData(owner),
         ...create,
+        ...(toolPolicy && { toolPolicy }),
         iconUrl: null,
         status: "connected",
       },
       update: {
+        ...(toolPolicy && { toolPolicy }),
         status: "connected",
         lastError: null,
       },
@@ -125,7 +154,8 @@ export async function attachGithubResponse(
 
 export async function attachGmailResponse(
   owner: McpOwner,
-  userId: string
+  userId: string,
+  request?: Request
 ): Promise<Response> {
   if (!(await findMcpCredential(userId, GMAIL_CREDENTIAL))) {
     return Response.json(
@@ -143,7 +173,33 @@ export async function attachGmailResponse(
       owner.kind === "chat"
         ? GMAIL_POLICY_PRESETS.readDraft
         : GMAIL_POLICY_PRESETS.readOnly,
-  })
+  }, request)
+}
+
+export async function attachGoogleDriveResponse(
+  owner: McpOwner,
+  userId: string,
+  request?: Request
+): Promise<Response> {
+  const credential = await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL)
+  if (!credential) {
+    return Response.json(
+      { error: "Google Drive not connected for this user" },
+      { status: 409 }
+    )
+  }
+  return attachSentinelResponse(owner, {
+    qualifiedName: GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+    displayName: "Google Drive",
+    mcpUrl: getGoogleDriveMcpUrl(),
+    // Chats start at read + create (nothing existing changes); scheduled jobs
+    // run unattended, and a read-only link can't write at all, so those start
+    // read-only.
+    toolPolicy:
+      owner.kind === "chat" && !isGoogleDriveReadOnlyGrant(credential.scope)
+        ? GOOGLE_DRIVE_POLICY_PRESETS.readCreate
+        : GOOGLE_DRIVE_POLICY_PRESETS.readOnly,
+  }, request)
 }
 
 /** Attach a vendor-hosted MCP server (see MCP_VENDORS) the user has linked. */
@@ -168,21 +224,23 @@ export async function attachVendorResponse(
 }
 
 // =============================================================================
-// Gmail tool policy update
+// Tool policy update (Gmail, Google Drive)
 // =============================================================================
+
+/** Servers we host ourselves, each with its own tool policy schema. */
+const TOOL_POLICY_SCHEMAS: Record<
+  string,
+  typeof gmailToolPolicySchema | typeof googleDriveToolPolicySchema
+> = {
+  [GMAIL_MCP_QUALIFIED_NAME]: gmailToolPolicySchema,
+  [GOOGLE_DRIVE_MCP_QUALIFIED_NAME]: googleDriveToolPolicySchema,
+}
 
 export async function updateToolPolicyResponse(
   owner: McpOwner,
   serverId: string,
   body: unknown
 ): Promise<Response> {
-  const parsed = gmailToolPolicySchema.safeParse(
-    (body as { toolPolicy?: unknown } | null)?.toolPolicy
-  )
-  if (!parsed.success) {
-    return badRequest(`Invalid toolPolicy: ${parsed.error.message}`)
-  }
-
   const server = await prisma.mcpServerConnection.findUnique({
     where: { id: serverId },
     select: { chatId: true, scheduledJobId: true, qualifiedName: true },
@@ -190,8 +248,15 @@ export async function updateToolPolicyResponse(
   if (!server || !rowMatchesOwner(server, owner)) {
     return notFound("Server not found")
   }
-  if (server.qualifiedName !== GMAIL_MCP_QUALIFIED_NAME) {
-    return badRequest("Only Gmail connections have a tool policy")
+  const schema = TOOL_POLICY_SCHEMAS[server.qualifiedName]
+  if (!schema) {
+    return badRequest("Only Gmail and Google Drive connections have a tool policy")
+  }
+  const parsed = schema.safeParse(
+    (body as { toolPolicy?: unknown } | null)?.toolPolicy
+  )
+  if (!parsed.success) {
+    return badRequest(`Invalid toolPolicy: ${parsed.error.message}`)
   }
 
   try {

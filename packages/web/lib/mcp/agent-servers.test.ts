@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   getGitHubToken: vi.fn(),
   signGmailToken: vi.fn(),
+  signDriveToken: vi.fn(),
   getVendorAccessToken: vi.fn(),
 }))
 
@@ -25,6 +26,11 @@ vi.mock("@background-agents/mcp", async (original) => ({
 vi.mock("./gmail", () => ({
   getGmailProvider: () => ({ signConnectionToken: mocks.signGmailToken }),
   getGmailMcpUrl: () => "https://app.test/api/mcp/gmail",
+}))
+
+vi.mock("./google-drive", () => ({
+  getGoogleDriveProvider: () => ({ signConnectionToken: mocks.signDriveToken }),
+  getGoogleDriveMcpUrl: () => "https://app.test/api/mcp/google-drive",
 }))
 
 vi.mock("./vendors", () => ({ getVendorAccessToken: mocks.getVendorAccessToken }))
@@ -91,6 +97,22 @@ describe("loadMcpConnections", () => {
     expect(mocks.update).toHaveBeenCalledWith({
       where: { id: "row-google/gmail" },
       data: { status: "error", lastError: "Google account not connected for this user" },
+    })
+  })
+
+  it("needs Google Drive's own grant, not the Gmail one", async () => {
+    mocks.signDriveToken.mockResolvedValue("drive-token")
+    mocks.rows = [row("google/drive", [{ provider: "google-drive" }])]
+    await expect(loadMcpConnections(owner)).resolves.toEqual([
+      { name: "google-drive", url: "https://app.test/api/mcp/google-drive", bearerToken: "drive-token" },
+    ])
+    expect(mocks.signDriveToken).toHaveBeenCalledWith("row-google/drive")
+
+    mocks.rows = [row("google/drive", [{ provider: "gmail" }])]
+    await expect(loadMcpConnections(owner)).resolves.toEqual([])
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: "row-google/drive" },
+      data: { status: "error", lastError: "Google Drive not connected for this user" },
     })
   })
 
