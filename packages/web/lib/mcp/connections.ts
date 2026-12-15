@@ -12,9 +12,11 @@ import {
   GITHUB_MCP_URL,
   GMAIL_MCP_QUALIFIED_NAME,
   GMAIL_POLICY_PRESETS,
+  type GmailToolPolicy,
   gmailToolPolicySchema,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_POLICY_PRESETS,
+  type GoogleDriveToolPolicy,
   googleDriveToolPolicySchema,
   isGoogleDriveReadOnlyGrant,
   findMcpVendor,
@@ -92,18 +94,33 @@ async function attachSentinelResponse(
   create: Pick<
     Prisma.McpServerConnectionUncheckedCreateInput,
     "qualifiedName" | "displayName" | "mcpUrl" | "toolPolicy"
-  >
+  >,
+  request?: Request
 ): Promise<Response> {
+  let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | undefined
+  if (request?.body) {
+    let body: { toolPolicy?: unknown } | null
+    try {
+      body = await request.json()
+    } catch {
+      return badRequest("Invalid JSON body")
+    }
+    const parsed = TOOL_POLICY_SCHEMAS[create.qualifiedName]?.safeParse(body?.toolPolicy)
+    if (!parsed?.success) return badRequest("Invalid tool policy")
+    toolPolicy = parsed.data
+  }
   try {
     const { id: serverId } = await prisma.mcpServerConnection.upsert({
       where: ownerUniqueWhere(owner, create.qualifiedName),
       create: {
         ...ownerCreateData(owner),
         ...create,
+        ...(toolPolicy && { toolPolicy }),
         iconUrl: null,
         status: "connected",
       },
       update: {
+        ...(toolPolicy && { toolPolicy }),
         status: "connected",
         lastError: null,
       },
@@ -135,7 +152,8 @@ export async function attachGithubResponse(
 
 export async function attachGmailResponse(
   owner: McpOwner,
-  userId: string
+  userId: string,
+  request?: Request
 ): Promise<Response> {
   if (!(await findMcpCredential(userId, GMAIL_CREDENTIAL))) {
     return Response.json(
@@ -153,12 +171,13 @@ export async function attachGmailResponse(
       owner.kind === "chat"
         ? GMAIL_POLICY_PRESETS.readDraft
         : GMAIL_POLICY_PRESETS.readOnly,
-  })
+  }, request)
 }
 
 export async function attachGoogleDriveResponse(
   owner: McpOwner,
-  userId: string
+  userId: string,
+  request?: Request
 ): Promise<Response> {
   const credential = await findMcpCredential(userId, GOOGLE_DRIVE_CREDENTIAL)
   if (!credential) {
@@ -178,7 +197,7 @@ export async function attachGoogleDriveResponse(
       owner.kind === "chat" && !isGoogleDriveReadOnlyGrant(credential.scope)
         ? GOOGLE_DRIVE_POLICY_PRESETS.readCreate
         : GOOGLE_DRIVE_POLICY_PRESETS.readOnly,
-  })
+  }, request)
 }
 
 /** Attach a vendor-hosted MCP server (see MCP_VENDORS) the user has linked. */

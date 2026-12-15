@@ -9,6 +9,8 @@
  */
 
 import type { Chat, Settings } from "./types"
+import type { GmailToolPolicy } from "@background-agents/mcp/gmail/policy"
+import type { GoogleDriveToolPolicy } from "@background-agents/mcp/google-drive/policy"
 
 // =============================================================================
 // Storage Keys
@@ -59,14 +61,14 @@ export interface DraftChatConfig {
 
 /**
  * A single MCP server staged on a draft chat, pending materialization.
- * Applying it is a bare POST to `/mcp-servers/{attachPath}` on the real chat
- * (e.g. "github", "gmail", "google-drive", "vendor/linear").
+ * Applying it is a POST to `/mcp-servers/{attachPath}` on the real chat.
  */
 export interface PendingMcpServer {
   slug: string
   name: string
   iconUrl: string | null
   attachPath: string
+  toolPolicy?: GmailToolPolicy | GoogleDriveToolPolicy
 }
 
 /** Preview state for a chat */

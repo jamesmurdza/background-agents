@@ -258,8 +258,8 @@ describe("serveGoogleDriveMcp", () => {
       expect(writes()).toEqual([])
     })
 
-    it("puts new files in the folder by default", async () => {
-      await callTool(inWork, "create_folder", { name: "Drafts" })
+    it.each([undefined, ""])("uses the single allowed folder when the destination is %s", async (parentId) => {
+      await callTool(inWork, "create_folder", { name: "Drafts", parentId })
       expect(JSON.parse(writes()[0].body!)).toEqual({
         name: "Drafts",
         mimeType: FOLDER,
@@ -279,6 +279,40 @@ describe("serveGoogleDriveMcp", () => {
         files: [{ id: "plan", name: "Plan" }],
         omittedOutsideFolder: 1,
       })
+    })
+  })
+
+  describe("folder allowlist", () => {
+    const policy: GoogleDriveToolPolicy = { ...full, allowedFolderIds: ["work", "team"], includeSharedDrives: true }
+
+    it("keeps search and access within the allowed trees", async () => {
+      respond = () => ({ files: [FILES.plan, FILES.team, FILES.notes] })
+      const search = await callTool(policy, "search_files", {})
+      expect(resultJson(search).files.map(({ id }: { id: string }) => id)).toEqual(["plan", "team"])
+
+      respond = () => ({ files: [FILES.plan, FILES.notes] })
+      const folderSearch = await callTool(policy, "search_files", { folderId: "work" })
+      expect(resultJson(folderSearch).files.map(({ id }: { id: string }) => id)).toEqual(["plan"])
+
+      const read = await callTool(policy, "get_file", { fileId: "notes" })
+      expect(read.isError).toBe(true)
+      expect(read.content?.[0].text).not.toContain("notes.txt")
+      const blockedSharedDrive = await callTool({ ...policy, includeSharedDrives: false }, "get_file", { fileId: "team" })
+      expect(blockedSharedDrive.isError).toBe(true)
+    })
+
+    it("checks write destinations and keeps copies inside the allowlist", async () => {
+      const noDestination = await callTool(policy, "create_folder", { name: "Drafts" })
+      const outsideDestination = await callTool(policy, "move_file", { fileId: "plan", newParentId: "root" })
+      const protectedFolder = await callTool(policy, "trash_file", { fileId: "team" })
+      expect(noDestination.isError).toBe(true)
+      expect(outsideDestination.isError).toBe(true)
+      expect(protectedFolder.isError).toBe(true)
+      expect(writes()).toEqual([])
+
+      await callTool(policy, "create_folder", { name: "Drafts", parentId: "team" })
+      await callTool(policy, "copy_file", { fileId: "plan" })
+      expect(writes().map((call) => JSON.parse(call.body!).parents)).toEqual([["team"], ["work"]])
     })
   })
 

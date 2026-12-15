@@ -87,7 +87,8 @@ const MAX_FOLDER_DEPTH = 50
 const ALL_DRIVES = { supportsAllDrives: "true" }
 
 const DESTINATION_DESCRIPTION =
-  "Folder to create it in. Defaults to the connection's folder if it has one, else the top of My Drive."
+  "Folder to create it in. Required with multiple allowed folders. Defaults to the single " +
+  "allowed folder or the top of My Drive when unrestricted."
 
 const mimeTypeSchema = z
   .string()
@@ -167,51 +168,43 @@ function createGoogleDriveMcpServer({
 
   // ---------- limits ----------
 
-  let scopeRootId: Promise<string> | undefined
-  /** Real id of the policy's folder (resolves aliases like "root"). */
-  function getScopeRootId(folderId: string): Promise<string> {
-    scopeRootId ??= getFile(folderId).then((folder) => {
+  const folderIds = [...new Set(policy.allowedFolderIds ??
+    (policy.restrictToFolderId ? [policy.restrictToFolderId] : []))]
+  let scopeRoots: Promise<Set<string>> | undefined
+
+  function getScopeRoots(): Promise<Set<string>> {
+    scopeRoots ??= Promise.all(folderIds.map(async (folderId) => {
+      const folder = await getFile(folderId)
       if (folder.mimeType !== FOLDER_MIME) {
-        throw new Error("This connection's folder limit doesn't point at a folder")
+        throw new Error("A folder in this connection's allowlist is not a folder")
       }
       return folder.id
-    })
-    return scopeRootId
+    })).then((ids) => new Set(ids))
+    return scopeRoots
   }
 
-  const inScopeCache = new Map<string, Promise<boolean>>()
-  /** Whether a file is the policy's folder or anywhere below it. */
-  function isInFolderScope(fileId: string, depth = 0): Promise<boolean> {
-    const folderId = policy.restrictToFolderId
-    if (!folderId) return Promise.resolve(true)
-    let result = inScopeCache.get(fileId)
-    if (!result) {
-      result = (async () => {
-        const rootId = await getScopeRootId(folderId)
-        if (fileId === rootId) return true
-        if (depth > MAX_FOLDER_DEPTH) return false
-        let file: DriveFile
+  /** Whether a file is an allowed folder or anywhere below one. */
+  async function isInFolderScope(fileId: string): Promise<boolean> {
+    if (folderIds.length === 0) return true
+    const roots = await getScopeRoots()
+    let level = [fileId]
+    const seen = new Set<string>()
+    for (let depth = 0; level.length && depth <= MAX_FOLDER_DEPTH; depth++) {
+      const files = await Promise.all(level.map(async (id) => {
+        seen.add(id)
         try {
-          file = await getFile(fileId)
+          return await getFile(id)
         } catch (error) {
-          // Usually a parent folder the user can't see (e.g. above a file
-          // someone shared with them). Not being able to see it means it
-          // isn't in scope, so deny rather than fail the whole call.
-          console.warn(
-            `[google-drive-mcp] can't check folder ${fileId} for the folder limit:`,
-            error instanceof Error ? error.message : error
-          )
-          return false
+          // An inaccessible parent cannot establish that a file is in scope.
+          console.warn(`[google-drive-mcp] can't check folder ancestry for ${id}:`,
+            error instanceof Error ? error.message : error)
+          return null
         }
-        if (file.id === rootId) return true
-        for (const parent of file.parents ?? []) {
-          if (await isInFolderScope(parent, depth + 1)) return true
-        }
-        return false
-      })()
-      inScopeCache.set(fileId, result)
+      }))
+      if (files.some((file) => file && roots.has(file.id))) return true
+      level = [...new Set(files.flatMap((file) => file?.parents ?? []))].filter((id) => !seen.has(id))
     }
-    return result
+    return false
   }
 
   /**
@@ -222,14 +215,14 @@ function createGoogleDriveMcpServer({
   async function checkFile(fileId: string, action: "read" | "write"): Promise<DriveFile> {
     const file = await getFile(fileId)
     if (file.driveId && !policy.includeSharedDrives) {
-      throw new Error(`"${file.name}" is in a shared drive, which this connection can't reach`)
+      throw new Error("This file is in a shared drive, which this connection can't reach")
     }
     if (!(await isInFolderScope(file.id))) {
-      throw new Error(`"${file.name}" is outside this connection's folder`)
+      throw new Error("This file is outside this connection's folder allowlist")
     }
     if (action === "write") {
-      if (policy.restrictToFolderId && file.id === (await getScopeRootId(policy.restrictToFolderId))) {
-        throw new Error("This connection can't change the folder it's limited to")
+      if (folderIds.length && (await getScopeRoots()).has(file.id)) {
+        throw new Error("This connection can't change an allowlisted folder itself")
       }
       if (policy.onlyOwnedFiles && !file.ownedByMe) {
         throw new Error(
@@ -241,11 +234,14 @@ function createGoogleDriveMcpServer({
   }
 
   /**
-   * Check a destination folder for new or moved files. With a folder limit
-   * and no folder given, defaults to the limit's folder.
+   * Check a destination folder for new or moved files. A single allowed
+   * folder can be used as the default.
    */
   async function checkDestination(folderId: string | undefined): Promise<string[] | undefined> {
-    const target = folderId ?? policy.restrictToFolderId
+    if (!folderId && folderIds.length > 1) {
+      throw new Error("Specify a destination inside one of the allowed folders")
+    }
+    const target = folderId || folderIds[0]
     if (!target) return undefined
     const folder = await checkFile(target, "read")
     if (folder.mimeType !== FOLDER_MIME) throw new Error(`"${folder.name}" is not a folder`)
@@ -294,8 +290,8 @@ function createGoogleDriveMcpServer({
     "search_files",
     "Search Google Drive. Returns file ids, names, types and links. " +
       "Trashed files are excluded unless includeTrashed is set." +
-      (policy.restrictToFolderId
-        ? " Only files inside this connection's folder are returned; pass folderId to browse it."
+      (folderIds.length
+        ? ` Only allowed folders and their contents are returned. Pass folderId to browse: ${folderIds.join(", ")}.`
         : "") +
       (policy.includeSharedDrives ? " Includes shared drives." : " Shared drives are not included."),
     {
@@ -340,11 +336,11 @@ function createGoogleDriveMcpServer({
         nextPageToken?: string
         incompleteSearch?: boolean
       }>("/files", { params })
-      let files = data.files ?? []
+      let files = (data.files ?? []).filter((file) => policy.includeSharedDrives || !file.driveId)
       // Drive search can't filter by "anywhere under a folder", so filter
-      // here. Children of a checked folder are in scope by construction.
+      // here for every scoped search, including queries with a parent filter.
       let omittedOutsideFolder = 0
-      if (policy.restrictToFolderId && !folderId) {
+      if (folderIds.length) {
         const inScope = await Promise.all(files.map((f) => isInFolderScope(f.id)))
         omittedOutsideFolder = inScope.filter((ok) => !ok).length
         files = files.filter((_, i) => inScope[i])
@@ -482,15 +478,16 @@ function createGoogleDriveMcpServer({
     async ({ fileId, name, parentId }) => {
       const source = await checkFile(fileId, "read")
       let parents = parentId ? await checkDestination(parentId) : undefined
-      if (!parents && policy.restrictToFolderId) {
+      if (!parents && folderIds.length) {
         // Drive's default is every parent of the original; keep the copy
         // inside the folder limit instead.
         for (const parent of source.parents ?? []) {
           if (await isInFolderScope(parent)) {
-            parents = [parent]
+            parents = await checkDestination(parent)
             break
           }
         }
+        parents ??= await checkDestination(undefined)
       }
       return api<DriveFile>(`${fileUrl(fileId)}/copy`, {
         method: "POST",

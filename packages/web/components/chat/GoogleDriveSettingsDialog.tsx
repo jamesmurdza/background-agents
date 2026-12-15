@@ -8,7 +8,7 @@
  * /api/mcp/google-drive enforces the saved policy on the agent's next call.
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { AlertCircle, Loader2, Lock, Unlink } from "lucide-react"
 import {
@@ -21,8 +21,8 @@ import {
 } from "@background-agents/mcp/google-drive/policy"
 import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { DialogFooter } from "@/components/ui/dialog-parts"
-import { Input } from "@/components/ui/input"
 import { ModalHeader, focusChatPrompt } from "@/components/ui/modal-header"
+import { Textarea } from "@/components/ui/textarea"
 import { useDragToClose } from "@/lib/hooks/useDragToClose"
 import { cn, MODAL_OVERLAY_CLASS } from "@/lib/utils"
 import {
@@ -85,7 +85,7 @@ const MODIFYING_TOOLS: GoogleDriveToolName[] = [
 interface GoogleDriveSettingsDialogProps {
   open: boolean
   onClose: () => void
-  /** Saved policy of this chat's/job's Drive row; null when Drive isn't attached. */
+  /** Staged or saved policy, or null when Drive isn't selected. */
   policy: GoogleDriveToolPolicy | null
   /** Persists the policy; rejects with a user-facing message on failure. */
   onSave: (policy: GoogleDriveToolPolicy) => Promise<void>
@@ -115,7 +115,7 @@ export function GoogleDriveSettingsDialog({
   isMobile = false,
 }: GoogleDriveSettingsDialogProps) {
   const [tools, setTools] = useState<GoogleDriveToolName[]>([])
-  const [folder, setFolder] = useState("")
+  const [folders, setFolders] = useState("")
   const [sharedDrives, setSharedDrives] = useState(false)
   const [ownedOnly, setOwnedOnly] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -127,26 +127,37 @@ export function GoogleDriveSettingsDialog({
     enabled: isMobile,
   })
 
+  const savedFolderIds = useMemo(() =>
+    policy?.allowedFolderIds ?? (policy?.restrictToFolderId ? [policy.restrictToFolderId] : []),
+    [policy]
+  )
+
   // Reset the draft from the saved policy each time the dialog opens.
   useEffect(() => {
     if (!open) return
     setTools(policy?.allowedTools ?? [])
-    setFolder(policy?.restrictToFolderId ?? "")
+    setFolders(savedFolderIds.join("\n"))
     setSharedDrives(policy?.includeSharedDrives ?? false)
     setOwnedOnly(policy?.onlyOwnedFiles ?? false)
     setError(null)
     setSaving(false)
-  }, [open, policy])
+  }, [open, policy, savedFolderIds])
 
   const readOnlyAccount = accountAccess === "read"
-  const folderId = folder.trim() ? parseDriveFolderId(folder) : null
-  const folderInvalid = !!folder.trim() && !folderId
+  const parsedFolders = folders
+    .split(/[\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map(parseDriveFolderId)
+  const folderIds = [...new Set(parsedFolders.filter((id): id is string => id !== null))]
+  const folderInvalid = parsedFolders.includes(null)
 
   const draft: GoogleDriveToolPolicy | null = policy && {
     ...policy,
     // Keep the canonical tool order regardless of toggle order.
     allowedTools: GOOGLE_DRIVE_TOOL_NAMES.filter((t) => tools.includes(t)),
-    restrictToFolderId: folderId ?? undefined,
+    allowedFolderIds: folderIds.length ? folderIds : undefined,
+    restrictToFolderId: undefined,
     includeSharedDrives: sharedDrives || undefined,
     onlyOwnedFiles: ownedOnly || undefined,
   }
@@ -155,7 +166,7 @@ export function GoogleDriveSettingsDialog({
     !!policy &&
     !!draft &&
     (!sameTools(policy.allowedTools, draft.allowedTools) ||
-      (policy.restrictToFolderId ?? "") !== (draft.restrictToFolderId ?? "") ||
+      !sameTools([...new Set(savedFolderIds)], folderIds) ||
       !!policy.includeSharedDrives !== !!draft.includeSharedDrives ||
       !!policy.onlyOwnedFiles !== !!draft.onlyOwnedFiles)
 
@@ -234,17 +245,22 @@ export function GoogleDriveSettingsDialog({
                   <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
                     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Google Drive is linked read-only, so Google itself blocks every change.
-                      Allow changes below to create, edit, move or trash files.
+                      Google blocks writes for this account. You can still choose which read tools
+                      and folders this {entityLabel} can access.
                     </span>
                   </div>
                 ) : (
-                  <AccessPresetPicker
-                    id="google-drive-access-heading"
-                    presets={PRESET_OPTIONS}
-                    tools={tools}
-                    onSelect={setTools}
-                  />
+                  <div>
+                    <AccessPresetPicker
+                      id="google-drive-access-heading"
+                      presets={PRESET_OPTIONS}
+                      tools={tools}
+                      onSelect={setTools}
+                    />
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      Save to apply these permissions to this {entityLabel}. No Google sign-in needed.
+                    </p>
+                  </div>
                 )}
 
                 <section aria-labelledby="google-drive-tools-heading">
@@ -276,22 +292,23 @@ export function GoogleDriveSettingsDialog({
                   <SectionHeading id="google-drive-limits-heading">Limits</SectionHeading>
                   <Field
                     id="google-drive-folder"
-                    label="Restrict to folder"
+                    label="Allowed folders"
                     hint={
                       folderInvalid ? (
                         <span className="text-destructive">
-                          Paste a Drive folder link or folder id.
+                          Enter a Drive folder link or ID for each entry.
                         </span>
                       ) : (
-                        "Only files in this folder and its subfolders. Paste the folder's link. Leave empty for all of Drive."
+                        "Enter folder links or IDs, one per line. Includes subfolders. Leave blank for all accessible folders."
                       )
                     }
                   >
-                    <Input
+                    <Textarea
                       id="google-drive-folder"
-                      value={folder}
-                      onChange={(e) => setFolder(e.target.value)}
-                      placeholder="All of Drive"
+                      value={folders}
+                      onChange={(e) => setFolders(e.target.value)}
+                      placeholder="All accessible folders"
+                      rows={3}
                       autoComplete="off"
                       spellCheck={false}
                       aria-invalid={folderInvalid}
@@ -300,7 +317,7 @@ export function GoogleDriveSettingsDialog({
                   <div className="rounded-lg border border-border divide-y divide-border">
                     <ToolSwitchRow
                       label="Shared drives"
-                      description="Also reach your team's shared drives, not just My Drive"
+                      description="Include shared drives you can access"
                       checked={sharedDrives}
                       onToggle={() => setSharedDrives((v) => !v)}
                     />
@@ -333,12 +350,12 @@ export function GoogleDriveSettingsDialog({
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div id="google-drive-account-heading" className="font-medium">
-                      Google Drive account
+                      Google account access
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {readOnlyAccount
                         ? "Linked read-only, for every chat and scheduled job."
-                        : "Linked with read and write access. Each chat's tools above narrow it."}
+                        : "Google allows reads and writes. This account setting applies to every chat and scheduled job."}
                     </div>
                   </div>
                   {onDisconnectAccount && (
@@ -361,8 +378,8 @@ export function GoogleDriveSettingsDialog({
                   >
                     {relinking && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
                     {readOnlyAccount
-                      ? "Allow changes (asks Google again)"
-                      : "Switch to read-only (asks Google again)"}
+                      ? "Authorize account-wide writes with Google"
+                      : "Authorize account-wide read-only access with Google"}
                   </button>
                 )}
               </section>

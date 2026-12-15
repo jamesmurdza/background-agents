@@ -281,7 +281,8 @@ There is no tool to permanently delete a file, empty the trash, or change sharin
 | Field | Effect |
 |--|--|
 | `allowedTools` | Only these tools are registered; others don't exist for the agent |
-| `restrictToFolderId` | Only files in this folder and its subfolders can be read or changed, and new files go there by default. The folder itself can't be renamed, moved or trashed. `parseDriveFolderId` gets the id from a folder link |
+| `allowedFolderIds` | Allows these folders and their descendants. The listed folders themselves are protected from direct changes. Creation defaults to the single allowed folder or requires a destination when several are listed. A copy stays in an allowed source folder when possible. `parseDriveFolderId` gets the id from a folder link |
+| `restrictToFolderId` | Legacy single-folder limit, used when `allowedFolderIds` is absent |
 | `includeSharedDrives` | Also reach shared drives. Off (the default) means My Drive and files shared with the user |
 | `onlyOwnedFiles` | Edit, rename, move and trash only files the user owns |
 | `maxResults` | Caps search page size |
@@ -290,7 +291,7 @@ Presets: `GOOGLE_DRIVE_POLICY_PRESETS.readOnly` (the default for a missing or in
 
 ### Read-only links
 
-The policy is enforced by our server. For a limit Google enforces too, link the account with `GOOGLE_DRIVE_READONLY_OAUTH_SCOPE` (`drive.readonly`) instead: Google then refuses every write, and passing `readOnly: true` to `serveGoogleDriveMcp` hides the write tools. The grant is per account, not per connection, so switching between read-only and full access means asking Google again.
+Saving the **Read only** preset limits the agent's tools for that chat or scheduled job using the existing Google connection. To make Google enforce read-only access across all chats and scheduled jobs, authorize `GOOGLE_DRIVE_READONLY_OAUTH_SCOPE` (`drive.readonly`). This changes the account-wide OAuth scope and uses Google's consent screen. Passing `readOnly: true` to `serveGoogleDriveMcp` hides write tools for that grant.
 
 Gmail and Drive share one OAuth client, and revoking a token can remove the user's whole grant to it. Only call `revokeToken` on disconnect when the user doesn't still have the other service linked.
 

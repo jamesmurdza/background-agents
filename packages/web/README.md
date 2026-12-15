@@ -121,6 +121,8 @@ Deploys to Vercel via `packages/web/vercel.json`. The `prebuild` script (`script
 To enable MCP servers (vendor-hosted ones like Linear and Notion, GitHub and
 Gmail, Google Drive), set the variables listed in the [`mcp` README](../mcp/README.md#in-backgrounder).
 
+Use the Gmail or Google Drive settings button in the MCP picker to configure a selected server before sending the first message. Your settings are applied when the chat is created. Google Drive supports access presets, individual tools, and an allowlist of folders and their subfolders. Add one folder link or ID per line. The **Read only** preset applies to the chat or scheduled job with the current Google connection. Changing **Google account access** applies to every chat and scheduled job and opens Google consent.
+
 To let users connect Netlify (Settings → Integrations), create an OAuth application at [app.netlify.com/applications](https://app.netlify.com/applications) with the redirect URI `<NEXTAUTH_URL>/api/netlify/callback`, then set:
 
 ```bash

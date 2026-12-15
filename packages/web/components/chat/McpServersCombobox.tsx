@@ -23,11 +23,13 @@ import {
 import { type ComponentType, useCallback, useEffect, useMemo, useState } from "react"
 import {
   GMAIL_MCP_QUALIFIED_NAME,
+  GMAIL_POLICY_PRESETS,
   type GmailToolPolicy,
   parseGmailToolPolicy,
 } from "@background-agents/mcp/gmail/policy"
 import {
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_POLICY_PRESETS,
   type GoogleDriveToolPolicy,
   parseGoogleDriveToolPolicy,
 } from "@background-agents/mcp/google-drive/policy"
@@ -268,16 +270,26 @@ export function McpServersCombobox({
     return m
   }, [connected])
 
-  const gmailServer = connectedByName.get(GMAIL_MCP_QUALIFIED_NAME) ?? null
+  const gmailServer = isDraft ? undefined : connectedByName.get(GMAIL_MCP_QUALIFIED_NAME)
+  const pendingGmail = isDraft ? pendingServers?.find((s) => s.slug === GMAIL_MCP_QUALIFIED_NAME) : undefined
   // Keyed on the policy's content so a refetch of the same rows doesn't reset
   // unsaved edits in the open settings dialog.
-  const gmailPolicyJson = gmailServer ? JSON.stringify(gmailServer.toolPolicy ?? null) : null
+  const gmailPolicyJson = pendingGmail
+    ? JSON.stringify(pendingGmail.toolPolicy ?? GMAIL_POLICY_PRESETS.readDraft)
+    : gmailServer ? JSON.stringify(gmailServer.toolPolicy ?? null) : null
   const gmailPolicy = useMemo(
     () => (gmailPolicyJson === null ? null : parseGmailToolPolicy(JSON.parse(gmailPolicyJson))),
     [gmailPolicyJson]
   )
-  const driveServer = connectedByName.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME) ?? null
-  const drivePolicyJson = driveServer ? JSON.stringify(driveServer.toolPolicy ?? null) : null
+  const driveServer = isDraft ? undefined : connectedByName.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME)
+  const pendingDrive = isDraft ? pendingServers?.find((s) => s.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME) : undefined
+  const driveAccountAccess = accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.access
+  const defaultDraftDrivePolicy = GOOGLE_DRIVE_POLICY_PRESETS[
+    driveAccountAccess === "read" ? "readOnly" : "readCreate"
+  ]
+  const drivePolicyJson = pendingDrive
+    ? JSON.stringify(pendingDrive.toolPolicy ?? defaultDraftDrivePolicy)
+    : driveServer ? JSON.stringify(driveServer.toolPolicy ?? null) : null
   const drivePolicy = useMemo(
     () =>
       drivePolicyJson === null ? null : parseGoogleDriveToolPolicy(JSON.parse(drivePolicyJson)),
@@ -392,9 +404,14 @@ export function McpServersCombobox({
       // chat is the only part that needs a real entity id — on a draft, just
       // stage it instead of forcing materialization.
       if (isDraft) {
+        const toolPolicy = server.slug === GMAIL_MCP_QUALIFIED_NAME
+          ? GMAIL_POLICY_PRESETS.readDraft
+          : server.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME
+            ? GOOGLE_DRIVE_POLICY_PRESETS[status.access === "read" ? "readOnly" : "readCreate"]
+            : undefined
         updatePendingServers((prev) => [
           ...prev,
-          { slug: server.slug, name: server.name, iconUrl: server.iconUrl, attachPath: server.attachPath },
+          { slug: server.slug, name: server.name, iconUrl: server.iconUrl, attachPath: server.attachPath, toolPolicy },
         ])
         return
       }
@@ -419,6 +436,7 @@ export function McpServersCombobox({
     try {
       const res = await fetch(server.connectApi, { method: "DELETE" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (isDraft) updatePendingServers((prev) => prev.filter((item) => item.slug !== server.slug))
       await Promise.all([loadAccountStatus(), loadConnected()])
     } catch (err) {
       console.error(`[McpServersCombobox] ${server.name} unlink failed:`, err)
@@ -429,6 +447,21 @@ export function McpServersCombobox({
   }
 
   /** Throws a user-facing message so the settings dialog can show it. */
+  async function saveToolPolicy(
+    slug: string,
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+  ) {
+    if (isDraft && pendingSlugs.has(slug) && onPendingServersChange) {
+      updatePendingServers((prev) => prev.map((server) =>
+        server.slug === slug ? { ...server, toolPolicy } : server
+      ))
+      return
+    }
+    const server = isDraft ? undefined : connectedByName.get(slug)
+    if (!server) throw new Error("This MCP server is no longer attached")
+    await handleUpdateToolPolicy(server, toolPolicy)
+  }
+
   async function handleUpdateToolPolicy(
     server: ConnectedServer,
     toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
@@ -643,7 +676,7 @@ export function McpServersCombobox({
                       </RowSettingsMenu>
                     )}
                     {s.slug === GMAIL_MCP_QUALIFIED_NAME &&
-                      (connectedServer || accountStatus[s.slug]?.connected) && (
+                      (isConn || accountStatus[s.slug]?.connected) && (
                         <RowSettingsButton
                           label="Gmail settings"
                           disabled={isBusy}
@@ -651,7 +684,7 @@ export function McpServersCombobox({
                         />
                       )}
                     {s.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME &&
-                      (connectedServer || accountStatus[s.slug]?.connected) && (
+                      (isConn || accountStatus[s.slug]?.connected) && (
                         <RowSettingsButton
                           label="Google Drive settings"
                           disabled={isBusy}
@@ -687,11 +720,7 @@ export function McpServersCombobox({
       open={gmailSettingsOpen}
       onClose={() => setGmailSettingsOpen(false)}
       policy={gmailPolicy}
-      onSave={(policy) =>
-        gmailServer
-          ? handleUpdateToolPolicy(gmailServer, policy)
-          : Promise.reject(new Error("Gmail is no longer attached"))
-      }
+      onSave={(policy) => saveToolPolicy(GMAIL_MCP_QUALIFIED_NAME, policy)}
       onDisconnectAccount={
         accountStatus[GMAIL_MCP_QUALIFIED_NAME]?.connected
           ? () =>
@@ -711,12 +740,8 @@ export function McpServersCombobox({
       open={driveSettingsOpen}
       onClose={() => setDriveSettingsOpen(false)}
       policy={drivePolicy}
-      onSave={(policy) =>
-        driveServer
-          ? handleUpdateToolPolicy(driveServer, policy)
-          : Promise.reject(new Error("Google Drive is no longer attached"))
-      }
-      accountAccess={accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.access}
+      onSave={(policy) => saveToolPolicy(GOOGLE_DRIVE_MCP_QUALIFIED_NAME, policy)}
+      accountAccess={driveAccountAccess}
       onChangeAccountAccess={handleChangeDriveAccess}
       onDisconnectAccount={
         accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.connected

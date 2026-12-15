@@ -68,7 +68,7 @@ function parseRecipients(text: string): string[] {
 interface GmailSettingsDialogProps {
   open: boolean
   onClose: () => void
-  /** Saved policy of this chat's/job's Gmail row; null when Gmail isn't attached. */
+  /** Staged or saved policy, or null when Gmail isn't selected. */
   policy: GmailToolPolicy | null
   /** Persists the policy; rejects with a user-facing message on failure. */
   onSave: (policy: GmailToolPolicy) => Promise<void>

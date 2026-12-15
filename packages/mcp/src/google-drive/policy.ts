@@ -33,11 +33,9 @@ export const googleDriveToolPolicySchema = z.object({
   allowedTools: z.array(z.enum(GOOGLE_DRIVE_TOOL_NAMES)),
   /** Upper bound on search page size. */
   maxResults: z.number().int().min(1).max(100).optional(),
-  /**
-   * When set, the agent can only see and change files inside this folder (at
-   * any depth). New files go into it by default. Use parseDriveFolderId to
-   * get the id from a folder URL.
-   */
+  /** Folder allowlist, including each folder's descendants. */
+  allowedFolderIds: z.array(z.string().regex(/^[\w-]+$/)).min(1).optional(),
+  /** Legacy single-folder policy, used when allowedFolderIds is absent. */
   restrictToFolderId: z.string().regex(/^[\w-]+$/).optional(),
   /** Reach shared drives too. Off means My Drive and files shared with you. */
   includeSharedDrives: z.boolean().optional(),
