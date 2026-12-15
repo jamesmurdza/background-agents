@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import {
+  GMAIL_MCP_QUALIFIED_NAME,
+  GMAIL_POLICY_PRESETS,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_OAUTH_SCOPE,
+  GOOGLE_DRIVE_POLICY_PRESETS,
   GOOGLE_DRIVE_READONLY_OAUTH_SCOPE,
   type GoogleDriveToolPolicy,
 } from "@background-agents/mcp"
 import { getGoogleDriveProvider } from "@/lib/mcp/google-drive"
+import { POST as attachGmail } from "../../chats/[chatId]/mcp-servers/gmail/route"
 import { POST as attach } from "../../chats/[chatId]/mcp-servers/google-drive/route"
 import { PATCH as update } from "../../chats/[chatId]/mcp-servers/[serverId]/route"
 import { GET as accountStatus } from "../connect/google-drive/route"
@@ -90,6 +94,36 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+describe("Google MCP attachment to an existing chat", () => {
+  it.each([
+    ["gmail", attachGmail, GMAIL_MCP_QUALIFIED_NAME, GMAIL_POLICY_PRESETS.readDraft],
+    ["google-drive", attach, GOOGLE_DRIVE_MCP_QUALIFIED_NAME, GOOGLE_DRIVE_POLICY_PRESETS.readCreate],
+  ] as const)("attaches %s with an empty request stream", async (path, post, qualifiedName, toolPolicy) => {
+    const request = new NextRequest(`${CONNECTIONS_URL}/${path}`, {
+      method: "POST",
+      body: new Uint8Array(0),
+    })
+    // Next.js can expose a stream even when the client sent no payload.
+    expect(request.body).not.toBeNull()
+    const res = await post(request, { params: Promise.resolve({ chatId: "chat-1" }) })
+
+    expect(res.status).toBe(200)
+    expect(db.mcpServerConnection.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ qualifiedName, toolPolicy }),
+      update: expect.not.objectContaining({ toolPolicy: expect.anything() }),
+    }))
+  })
+
+  it("rejects a nonempty, malformed policy body", async () => {
+    const request = new NextRequest(`${CONNECTIONS_URL}/gmail`, { method: "POST", body: "{" })
+    const res = await attachGmail(request, { params: Promise.resolve({ chatId: "chat-1" }) })
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: "Invalid JSON body" })
+    expect(db.mcpServerConnection.upsert).not.toHaveBeenCalled()
+  })
 })
 
 describe("Google Drive permissions", () => {

@@ -98,13 +98,15 @@ async function attachSentinelResponse(
   request?: Request
 ): Promise<Response> {
   let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | undefined
-  if (request?.body) {
-    let body: { toolPolicy?: unknown } | null
-    try {
-      body = await request.json()
-    } catch {
-      return badRequest("Invalid JSON body")
-    }
+  let body: { toolPolicy?: unknown } | null | undefined
+  try {
+    // Next.js can provide a body stream for an empty attach POST.
+    const raw = await request?.text()
+    if (raw?.trim()) body = JSON.parse(raw)
+  } catch {
+    return badRequest("Invalid JSON body")
+  }
+  if (body !== undefined) {
     const parsed = TOOL_POLICY_SCHEMAS[create.qualifiedName]?.safeParse(body?.toolPolicy)
     if (!parsed?.success) return badRequest("Invalid tool policy")
     toolPolicy = parsed.data
