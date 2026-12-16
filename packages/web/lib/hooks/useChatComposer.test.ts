@@ -168,8 +168,20 @@ describe("composer submission while Stop is being confirmed", () => {
 })
 
 describe("composer after a failed turn", () => {
-  it.each(["error", "disconnected"] as const)("does not present a %s chat with waiting prompts as running", (status) => {
-    const composer = renderComposer({ status, queuePaused: false, backgroundSessionId: undefined,
+  it.each([false, true])("sends a new message ahead of the prompts waiting behind it (queuePaused=%s)", (queuePaused) => {
+    const composer = renderComposer({ status: "error", queuePaused, queuedMessages: [{ id: "later", content: "Keep this queued" }] })
+
+    expect(composer.isRunning).toBe(false)
+    expect(composer.canSend).toBe(true)
+    composer.handleSend()
+    expect(mocks.send).toHaveBeenCalledTimes(1)
+    expect(mocks.send).toHaveBeenCalledWith("Keep this draft", composer.currentAgent, composer.currentModel, undefined, undefined, "default")
+    expect(mocks.enqueue).not.toHaveBeenCalled()
+    expect(mocks.resume).not.toHaveBeenCalled()
+  })
+
+  it("holds a new message while disconnected with prompts waiting, since the run may still be going", () => {
+    const composer = renderComposer({ status: "disconnected", queuePaused: false, backgroundSessionId: undefined,
       activeAssistantMessageId: undefined, queuedMessages: [{ id: "later", content: "Keep this queued" }] })
 
     expect(composer.isRunning).toBe(false)

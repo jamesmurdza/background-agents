@@ -200,7 +200,7 @@ describe("chat execution presentation", () => {
     expect(html).toContain("Wait for me")
     expect(html).not.toContain("private-provider-detail")
     expect(html).not.toContain(">Retry</button>")
-    expect(html).not.toContain(">Continue queued prompts</button>")
+    expect(html).not.toContain(">Skip to queued prompts</button>")
   })
   it.each([[1, false], [2, true]])("offers Retry for a send refused for its secrets, and Report after %i failures: %s", (count, report) => {
     const html = renderWarning(0, false, {
@@ -309,11 +309,12 @@ describe("chat execution presentation", () => {
     expect(later).toContain("The agent reached the 25-minute limit.")
     expect(later).not.toContain("text-red-500")
 
-    // Prompts already waiting keep their own way forward.
+    // With prompts waiting, the stopped run can be finished first or skipped.
     const queued = renderWarning(0, false, { status: "error", messages: stopped, recoverableAssistantMessageId: "reply",
       queuedMessages: [{ id: "later", content: "Later prompt" }] } as Partial<Chat>)
-    expect(queued).toContain(">Continue queued prompts</button>")
-    expect(queued).not.toContain(">Continue</button>")
+    expect(queued).toContain(">Continue</button>")
+    expect(queued).toContain(">Skip to queued prompts</button>")
+    expect(html).not.toContain("Skip to queued prompts")
   })
   it("shows the error banner above warning banners", () => {
     const html = renderWarning(2, true, { status: "error", errorMessage: "Agent process exited without completing" })
@@ -329,13 +330,13 @@ describe("chat execution presentation", () => {
     expect(html).toContain("The last run stopped before it finished.")
     expect(html).toContain(content ? ">Reload</button>" : ">Retry</button>")
   })
-  it("offers explicit continuation only for a server-confirmed terminal error", () => {
+  it("offers to skip to queued prompts only for a server-confirmed terminal error", () => {
     const failed = { status: "error", recoverableAssistantMessageId: "failed-reply",
       queuedMessages: [{ id: "later", content: "Later prompt" }],
     } as Partial<Chat>
-    expect(renderWarning(0, false, failed)).toContain(">Continue queued prompts</button>")
-    expect(renderWarning(0, false, { ...failed, recoverableAssistantMessageId: undefined })).not.toContain("Continue queued prompts")
-    expect(renderWarning(0, false, { ...failed, status: "disconnected" })).not.toContain("Continue queued prompts")
+    expect(renderWarning(0, false, failed)).toContain(">Skip to queued prompts</button>")
+    expect(renderWarning(0, false, { ...failed, recoverableAssistantMessageId: undefined })).not.toContain("Skip to queued prompts")
+    expect(renderWarning(0, false, { ...failed, status: "disconnected" })).not.toContain("Skip to queued prompts")
   })
   it("shows persisted failure without client-only error text and keeps later prompts waiting", () => {
     const html = renderWarning(0, false, { status: "error", queuePaused: false,
@@ -348,6 +349,15 @@ describe("chat execution presentation", () => {
     expect(html).toContain("Later prompt")
     expect(html).not.toContain("Starting")
     expect(html).not.toContain("animate-pulse")
+  })
+  it("offers Retry, not Reload, for a message that failed to send ahead of the queue", () => {
+    const html = renderWarning(0, false, { status: "error", errorMessage: "Failed to fetch", failedSendMessageId: "unsent",
+      messages: [{ id: "unsent", role: "user", content: "Use blue", timestamp: 1 }],
+      queuedMessages: [{ id: "later", content: "Later prompt" }],
+    })
+    expect(html).toContain("Failed to fetch")
+    expect(html).toContain(">Retry</button>")
+    expect(html).not.toContain(">Reload</button>")
   })
   it("keeps the error in its queue row with room to scroll past it", () => {
     const html = renderWarning(0, false, { queuePaused: true,

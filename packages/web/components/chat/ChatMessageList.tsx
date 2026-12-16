@@ -293,9 +293,12 @@ export function ChatMessageList({
             // resumed, so offer Continue. Retry would repeat the whole prompt,
             // and Reload finds nothing new: the chat already syncs on its own.
             // With no output there is nothing to resume, so fall back to Retry.
+            // Either one runs before any waiting prompts, which then follow on
+            // their own; skipping straight to those is a separate action.
             //
             // Without a saved reason we can't tell what stopped (the run may
-            // never have started), so that case keeps Reload.
+            // never have started), so that case keeps Reload. Not for a message
+            // that failed to send, though: Reload would drop it.
             //
             // "incomplete" means the turn ended with no terminal event: the agent
             // may still be running in the background, so always Reload (refresh
@@ -304,26 +307,26 @@ export function ChatMessageList({
               : [...chat.messages].reverse().find((m) => m.role === "assistant" && !m.isError)
             const recoveredOutput =
               !!lastAssistant?.content?.trim() || (lastAssistant?.toolCalls?.length ?? 0) > 0
-            const continueRun = waiting.length === 0 && recoveredOutput && (!!providerFailure || chat.errorKind === "crash")
+            const continueRun = recoveredOutput && (!!providerFailure || chat.errorKind === "crash")
               ? () => onSendMessage("Continue", currentAgent, currentModel, undefined, planModeEnabled, currentReasoningEffort)
               : undefined
             const useReload =
               !!onReload &&
-              ((!failureMessage && recoveredOutput) || waiting.length > 0 || chat.errorKind === "incomplete")
-            const canContinue = waiting.length > 0 && !!chat.recoverableAssistantMessageId && !!onResumeQueue
+              ((!failureMessage && recoveredOutput) || chat.errorKind === "incomplete" ||
+                (waiting.length > 0 && !providerFailure && !chat.failedSendMessageId))
+            const skipToQueue = !unsupportedModel && waiting.length > 0 && chat.recoverableAssistantMessageId ? onResumeQueue : undefined
 
             return (
               <ErrorBanner
                 key={chat.id}
-                message={failureMessage || (canContinue
-                  ? "The last run stopped before it finished. Queued prompts have not been sent."
-                  : useReload ? "The last run stopped before it finished. Reload to check its saved output."
+                message={failureMessage || (useReload ? "The last run stopped before it finished. Reload to check its saved output."
                   : "The last run stopped before it finished.")}
                 tone={timeLimit ? "warning" : "error"}
                 isMobile={isMobile}
-                onRetry={unsupportedModel ? onChooseModel : canContinue ? onResumeQueue : continueRun ?? (useReload ? () => onReload!(chat.id) : resend)}
-                actionLabel={unsupportedModel ? "Choose model" : canContinue ? "Continue queued prompts" : continueRun ? "Continue" : useReload ? "Reload" : "Retry"}
-                actionPendingLabel={unsupportedModel ? "Choose model" : canContinue || continueRun ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
+                onRetry={unsupportedModel ? onChooseModel : continueRun ?? (useReload ? () => onReload!(chat.id) : resend)}
+                actionLabel={unsupportedModel ? "Choose model" : continueRun ? "Continue" : useReload ? "Reload" : "Retry"}
+                actionPendingLabel={unsupportedModel ? "Choose model" : continueRun ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
+                onSkipToQueue={skipToQueue}
               />
             )
           })()}

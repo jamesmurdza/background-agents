@@ -180,7 +180,7 @@ export function useChatComposer({
   // so the UI doesn't flicker between ready and running as the queue drains.
   const hasQueued = (chat?.queuedMessages?.length ?? 0) > 0
   const needsRecovery = chat?.status === "error" || chat?.status === "disconnected"
-  const isPaused = !!(chat?.queuePaused && hasQueued)
+  const isPaused = !!(chat?.queuePaused && hasQueued && chat.status !== "error")
   const isRunning = chat?.status === "running" || hasActiveQueue(chat)
   // Include isSending for instant feedback before server responds
   const isCreating = chat?.status === "creating" || isSending
@@ -199,9 +199,10 @@ export function useChatComposer({
   const canQueue = !chat?.stopPending && !needsRecovery && !queueNotice && !!onEnqueueMessage && !!outgoing && pendingFiles.length === 0
   // Paused queue: always show the send button (either to enqueue a new prompt
   // at the end or to resume draining with nothing typed).
-  // A new direct send must not skip prompts waiting behind a failed turn.
-  // Reload first to reconcile that turn; it never implicitly resumes the queue.
-  const canSend = !chat?.stopPending && !queueNotice && !(needsRecovery && hasQueued) && (
+  // After a failed run, a new message is about that run ("continue"), so it is
+  // sent first and the waiting prompts follow once it finishes. While
+  // disconnected the run may still be going, so sending waits for a resync.
+  const canSend = !chat?.stopPending && !queueNotice && !(chat?.status === "disconnected" && hasQueued) && (
     (hasContent && !isRunning && !isCreating && !isPaused) ||
     (isRunning && canQueue) ||
     isPaused)
