@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto"
 import { Daytona } from "@daytonaio/sdk"
+import { inspectSandboxFailure } from "@/lib/sandbox-health"
+import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { PATHS } from "@/lib/constants"
 import {
   cancelBackgroundAgent,
@@ -134,8 +137,16 @@ export async function GET(req: Request) {
       }
 
       try {
-        const daytona = new Daytona({ apiKey: daytonaApiKey })
-        const sandbox = await daytona.get(sandboxId)
+        const daytona = new Daytona({ apiKey: daytonaApiKey, requestTimeoutMs: 15_000 })
+        const sandbox = await getSandboxOrExpired(daytona, sandboxId)
+        if (sandbox instanceof Response) {
+          const failure = { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+          if (await finalizeSandboxFailure({ daytona, turn, failure })) {
+            sendEvent("complete", { status: "error", error: failure.reason, cursor })
+          }
+          closeStream()
+          return
+        }
         const sessionOpts = {
           repoPath: `${PATHS.SANDBOX_HOME}/${repoName}`,
           previewUrlPattern: previewUrlPattern || undefined,
@@ -159,6 +170,23 @@ export async function GET(req: Request) {
             sessionOpts,
             lastSnap
           )
+
+          if (snap.sandboxFailure) {
+            sendEvent("phase", { phase: "cleaning" })
+            if (await finalizeSandboxFailure({ daytona, turn, sandbox, failure: snap.sandboxFailure, snapshot: snap })) {
+              if (snap.content || snap.toolCalls.length || snap.contentBlocks.length) {
+                cursor += 1
+                sendEvent("update", {
+                  status: "error", content: snap.content, toolCalls: snap.toolCalls,
+                  contentBlocks: snap.contentBlocks, sessionId: snap.sessionId,
+                  error: snap.sandboxFailure.reason, cursor,
+                })
+              }
+              sendEvent("complete", { status: "error", error: snap.sandboxFailure.reason, cursor })
+            }
+            closeStream()
+            return
+          }
 
           if (snap.transientReadFailure) {
             consecutiveSnapshotFailures += 1
@@ -239,10 +267,21 @@ export async function GET(req: Request) {
             if (lastSnap.status === "error") {
               const failureReason = lastSnap.error ?? "Unknown error"
               if (!await recordTurnFailure(turn, finalizationClaimId, failureReason, false)) throw new Error("Turn changed before cancellation")
-              await cancelBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, true)
-              const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, sessionOpts)
-              if (after.transientReadFailure || after.status === "running") throw new Error("Cannot confirm failed agent output")
-              lastSnap = { ...after, status: "error", error: failureReason, errorKind: lastSnap.errorKind }
+              try {
+                await cancelBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, true)
+                const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, sessionOpts)
+                if (after.sandboxFailure || after.transientReadFailure || after.status === "running") throw new Error("Cannot confirm failed agent output")
+                lastSnap = { ...after, status: "error", error: failureReason, errorKind: lastSnap.errorKind }
+              } catch (error) {
+                const failure = await inspectSandboxFailure(sandbox)
+                if (!failure) throw error
+                if (!await finalizeSandboxFailure({ daytona, turn, sandbox, failure, snapshot: lastSnap, claimId: finalizationClaimId })) {
+                  throw new Error("Could not save the sandbox failure")
+                }
+                sendEvent("complete", { status: "error", error: failure.reason, cursor })
+                closeStream()
+                return
+              }
 
               // Record the provider failure so it's visible in aggregate — we
               // otherwise have no view over which models/providers are failing.

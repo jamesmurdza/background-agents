@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ persist: vi.fn(), update: vi.fn(), upsert: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), failure: vi.fn(), record: vi.fn(), cancel: vi.fn(), snapshot: vi.fn(), stop: vi.fn(), autoPush: vi.fn(), refreshUncommitted: vi.fn() }))
+const mocks = vi.hoisted(() => ({ sandboxFailure: vi.fn(), persist: vi.fn(), update: vi.fn(), upsert: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), failure: vi.fn(), record: vi.fn(), cancel: vi.fn(), snapshot: vi.fn(), stop: vi.fn(), autoPush: vi.fn(), refreshUncommitted: vi.fn() }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { message: { update: mocks.update, upsert: mocks.upsert } } }))
 vi.mock("@/lib/agent-session", () => ({ finalizeTurn: vi.fn(), cancelBackgroundAgent: mocks.cancel, snapshotBackgroundAgent: mocks.snapshot }))
 vi.mock("@/lib/server/turn-ownership", () => ({ claimTurnFinalization: mocks.claim, releaseTurn: mocks.release, abandonFinalization: mocks.abandon }))
@@ -10,6 +10,7 @@ vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("./meter-turn", () => ({ meterTurnNow: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: mocks.autoPush }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: mocks.refreshUncommitted }))
+vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
 import { finalizeInteractiveChat, markChatError, stopInteractiveChat } from "./interactive"
 
 const chat = { id: "chat", userId: "user", repo: "__new__", branch: null, sandboxId: "sandbox", backgroundSessionId: "session", activeAssistantMessageId: "assistant", messages: [{ id: "assistant" }] } as never
@@ -27,6 +28,15 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks() })
 describe("cron finalization durability", () => {
+  it("finalizes confirmed sandbox failures without replacing saved output with an empty snapshot", async () => {
+    const failure = { kind: "disk-full" as const, reason: "Sandbox disk is full" }
+    mocks.sandboxFailure.mockResolvedValue(true)
+    expect(await markChatError(chat, failure.reason, daytona, { ...snapshot, status: "error", content: "", sandboxFailure: failure })).toBe(true)
+    expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ failure }))
+    expect(mocks.persist).not.toHaveBeenCalled()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+  })
+
   it("keeps the active turn recoverable after a failed write", async () => {
     mocks.update.mockRejectedValue(new Error("Transaction expired"))
     mocks.persist.mockResolvedValue({ persisted: false })

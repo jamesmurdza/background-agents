@@ -48,6 +48,22 @@ beforeEach(() => {
 })
 
 describe("monitorAgent", () => {
+  it("dispatches a confirmed sandbox failure without trying to write a cancel marker", async () => {
+    const failure = { kind: "disk-full" as const, reason: "Sandbox disk is full" }
+    snapshot = { ...snapshot, sandboxFailure: failure, error: failure.reason }
+    const onError = vi.fn()
+    await monitorAgent("sandbox", BACKGROUND_SESSION_ID, daytona, { onComplete: vi.fn(), onError, strictCancellation: true })
+    expect(onError).toHaveBeenCalledWith(failure.reason, undefined, snapshot)
+    expect(cancelBackgroundAgent).not.toHaveBeenCalled()
+  })
+  it("ends a confirmed missing sandbox through the failure handler", async () => {
+    const missing = { get: vi.fn().mockRejectedValue(Object.assign(new Error("Missing"), { statusCode: 404 })) } as never
+    const onError = vi.fn()
+    await monitorAgent("sandbox", BACKGROUND_SESSION_ID, missing, { onComplete: vi.fn(), onError })
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining("no longer exists"), undefined, expect.objectContaining({ sandboxFailure: { kind: "unavailable", reason: expect.any(String) } }))
+    expect(cancelBackgroundAgent).not.toHaveBeenCalled()
+  })
+
   it("hands the failure handler the snapshot, so it can bill the dying turn", async () => {
     const onError = vi.fn(async () => {})
     await monitorAgent(BACKGROUND_SESSION_ID, BACKGROUND_SESSION_ID, daytona, {

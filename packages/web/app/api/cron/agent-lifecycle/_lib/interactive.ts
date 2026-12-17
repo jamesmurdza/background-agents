@@ -2,6 +2,9 @@ import { Daytona } from "@daytonaio/sdk"
 
 import { prisma } from "@/lib/db/prisma"
 import { stripNullBytes } from "@/lib/db/pg-sanitize"
+import { inspectSandboxFailure } from "@/lib/sandbox-health"
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
+import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
 import { PATHS } from "@/lib/constants"
 import { cancelBackgroundAgent, snapshotBackgroundAgent, finalizeTurn, type AgentSnapshot } from "@/lib/agent-session"
 import { meterAssistantTurn } from "@/lib/server/token-metering"
@@ -140,20 +143,39 @@ export async function markChatError(
 ) {
   const turn = activeTurn(chat)
   if (!turn || !daytona || !chat.sandboxId) return false
+  if (snapshot.sandboxFailure) {
+    const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
+    return finalizeSandboxFailure({
+      daytona, turn, sandbox: sandbox instanceof Response ? undefined : sandbox,
+      failure: snapshot.sandboxFailure, snapshot, claimId: existingClaimId,
+    })
+  }
   const claimId = existingClaimId ?? await claimTurnFinalization(turn)
   if (!claimId) return false
   let released = false
   try {
   reason = stripNullBytes((await readTurnFailure(turn))?.reason ?? reason)
   if (!await recordTurnFailure(turn, claimId, reason, false)) return false
+  let sandbox: Awaited<ReturnType<typeof getSandboxOrExpired>> | undefined
   try {
-    const sandbox = await daytona.get(chat.sandboxId)
+    sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
+    if (sandbox instanceof Response) throw new Error("Sandbox no longer exists")
     const options = { repoPath: `${PATHS.SANDBOX_HOME}/project` }
     await cancelBackgroundAgent(sandbox, turn.backgroundSessionId, options, true)
     const after = await snapshotBackgroundAgent(sandbox, turn.backgroundSessionId, options)
     if (after.transientReadFailure || after.status === "running") throw new Error("Cannot confirm failed agent output")
     snapshot = after
   } catch (err) {
+    const failure = sandbox instanceof Response
+      ? { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+      : sandbox ? await inspectSandboxFailure(sandbox) : null
+    if (failure) {
+      released = await finalizeSandboxFailure({
+        daytona, turn, sandbox: sandbox instanceof Response ? undefined : sandbox,
+        failure, snapshot, claimId,
+      })
+      return released
+    }
     // The sandbox may be gone for good (deleted, expired, crashed beyond
     // recovery) rather than just transiently unreachable — closing the turn
     // out with whatever snapshot the caller already has beats refusing to

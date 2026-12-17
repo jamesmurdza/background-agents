@@ -1,5 +1,6 @@
 import { Daytona } from "@daytonaio/sdk"
 
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { PATHS } from "@/lib/constants"
 import {
   snapshotBackgroundAgent,
@@ -45,8 +46,22 @@ export async function monitorAgent(
   }
 ): Promise<AgentSnapshot | undefined> {
   try {
-    const sandbox = await daytona.get(sandboxId)
-    await sandbox.refreshActivity() // Keep alive
+    const sandbox = await getSandboxOrExpired(daytona, sandboxId)
+    if (sandbox instanceof Response) {
+      const failure = { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+      const snapshot: AgentSnapshot = {
+        status: "error", content: "", toolCalls: [], contentBlocks: [],
+        error: failure.reason, sandboxFailure: failure,
+      }
+      await handlers.onError(failure.reason, undefined, snapshot)
+      return snapshot
+    }
+    try {
+      await sandbox.refreshActivity() // Keep alive
+    } catch (error) {
+      // A failed keepalive must not prevent diagnosing an unhealthy sandbox.
+      console.warn(`[agent-lifecycle] Keepalive failed for sandbox ${sandboxId}:`, error instanceof Error ? error.name : "Unknown error")
+    }
 
     const snapshot = await snapshotBackgroundAgent(sandbox, backgroundSessionId, {
       repoPath: `${PATHS.SANDBOX_HOME}/project`,
@@ -67,7 +82,7 @@ export async function monitorAgent(
       // retrying a rate/usage-limited model call with unbounded backoff. Reap
       // it so it doesn't keep running after we've recorded the failure.
       // Best-effort and idempotent: a no-op when the process already exited.
-      if (handlers.cancelOnError !== false) await cancelBackgroundAgent(sandbox, backgroundSessionId, {
+      if (!snapshot.sandboxFailure && handlers.cancelOnError !== false) await cancelBackgroundAgent(sandbox, backgroundSessionId, {
         repoPath: `${PATHS.SANDBOX_HOME}/project`,
       }, handlers.strictCancellation)
       await handlers.onError(

@@ -43,6 +43,15 @@ longer exists (HTTP 404). Lookup, start, and recovery failures preserve its ID,
 working files, branch, and agent session. Recoverable Daytona error states are
 recovered in place when the sandbox is explicitly started again.
 
+After an agent output read or turn fails, the server checks Daytona state and,
+when reachable, available disk blocks and inodes. For interactive chats,
+confirmed failures end the turn with a saved explanation and pause queued prompts. A full sandbox is
+stopped through Daytona's control plane if necessary; its filesystem and
+session pointers are retained. Free space in the terminal or ask an admin to
+increase disk space using **Sandbox resources**, then retry. Temporary network
+or health-check failures retain the execution for reconnection. These checks
+run on failure, without an additional storage polling loop.
+
 ## Architecture
 
 - **Frontend**: Next.js 16 with React 19, Tailwind CSS 4, and Radix UI primitives

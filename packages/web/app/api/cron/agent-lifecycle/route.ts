@@ -44,7 +44,7 @@ export async function GET(req: Request) {
   }
 
   const now = new Date()
-  const daytona = new Daytona({ apiKey: daytonaApiKey })
+  const daytona = new Daytona({ apiKey: daytonaApiKey, requestTimeoutMs: 15_000 })
 
   const results = {
     dispatchedJobs: 0,

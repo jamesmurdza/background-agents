@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), chat: vi.fn(), pause: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(),
-  sandbox: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), cancel: vi.fn(),
+  record: vi.fn(), sandboxFailure: vi.fn(), sandbox: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), cancel: vi.fn(),
 }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class { get = mocks.sandbox } }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: mocks.chat, updateMany: mocks.pause } } }))
@@ -19,6 +19,7 @@ vi.mock("@/lib/agent-session", () => ({ snapshotBackgroundAgent: mocks.snapshot,
 vi.mock("../stream/_lib/persist-snapshot", () => ({ persistAgentSnapshot: mocks.persist }))
 vi.mock("@/lib/server/turn-secrets", () => ({ releaseTurnSecrets: vi.fn().mockResolvedValue(undefined) }))
 
+vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
 import { POST } from "./route"
 
 const turn = { chatId: "chat", backgroundSessionId: "session", assistantMessageId: "assistant" }
@@ -34,7 +35,7 @@ beforeEach(() => {
   mocks.pause.mockResolvedValue({ count: 1 })
   mocks.claim.mockResolvedValue("claim")
   mocks.release.mockResolvedValue(true)
-  mocks.sandbox.mockResolvedValue({ id: "sandbox" })
+  mocks.sandbox.mockResolvedValue({ id: "sandbox", state: "started", refreshData: async () => {} })
   mocks.snapshot.mockResolvedValue(output)
   mocks.persist.mockResolvedValue({ persisted: true })
   mocks.cancel.mockResolvedValue(undefined)
@@ -42,6 +43,30 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe("explicit Stop preserves output before releasing the owned turn", () => {
+  it("keeps transitional sandbox states retryable", async () => {
+    mocks.sandbox.mockResolvedValue({ state: "starting", refreshData: async () => {} })
+    expect((await POST(request())).status).toBe(500)
+    expect(mocks.release).not.toHaveBeenCalled()
+    expect(mocks.sandboxFailure).not.toHaveBeenCalled()
+  })
+  it("saves a confirmed missing sandbox failure before reporting Stop success", async () => {
+    mocks.sandbox.mockRejectedValue(Object.assign(new Error("Missing"), { statusCode: 404 }))
+    mocks.sandboxFailure.mockResolvedValue(true)
+    expect((await POST(request())).status).toBe(200)
+    expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ turn, sandbox: undefined, claimId: "claim" }))
+    expect(mocks.snapshot).not.toHaveBeenCalled()
+  })
+  it("closes a confirmed sandbox failure without requiring a session cancel write", async () => {
+    const failure = { kind: "disk-full", reason: "Sandbox disk is full" }
+    mocks.snapshot.mockResolvedValue({ ...output, sandboxFailure: failure })
+    mocks.sandboxFailure.mockResolvedValue(true)
+    const response = await POST(request())
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, warning: failure.reason })
+    expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ turn, failure, claimId: "claim" }))
+    expect(mocks.cancel).not.toHaveBeenCalled()
+  })
+
   it("fences a prepared launch before saving its confirmed stopped state", async () => {
     mocks.snapshot.mockResolvedValueOnce({ ...output, status: "running", content: "", startupPending: true })
     mocks.persist.mockImplementation(async () => {
