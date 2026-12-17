@@ -119,10 +119,12 @@ export async function sendMessageToApi(
 
     return {
       ok: false,
+      // `error` can be a code (CLAUDE_CREDENTIALS_EXPIRED); `message`, when sent,
+      // is the sentence written for the user.
       // Surface the HTTP status when the server didn't return a JSON error
       // message, so failures like 500/502/504 are identifiable instead of
       // collapsing into a bare "Failed to send message".
-      error: err.error || `Failed to send message (HTTP ${response.status})`,
+      error: err.message || err.error || `Failed to send message (HTTP ${response.status})`,
       isDailyLimit: err.error === "DAILY_LIMIT_EXCEEDED",
       isChatBusy: response.status === 409 && err.error === "Chat is busy",
       isSecretsUnavailable: err.code === SECRETS_UNAVAILABLE_CODE,

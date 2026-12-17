@@ -70,6 +70,7 @@ export async function runPreRunPull(params: {
         return Response.json(
           {
             error: "PULL_CONFLICT",
+            message: "The latest changes on GitHub conflict with this chat. Resume to let the agent resolve them, or abort the merge.",
             conflictedFiles: pull.conflictedFiles,
             branch,
           },

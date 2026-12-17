@@ -19,8 +19,10 @@ describe("queued prompt startup errors", () => {
     { status: 503, code: SECRETS_UNAVAILABLE_CODE, error: "Upstream details", reason: TURN_SECRETS_UNAVAILABLE_MESSAGE },
     { status: 503, code: undefined, error: "Upstream details", reason: "Couldn't start queued prompt (HTTP 503)" },
     { status: 400, code: undefined, error: "Model unavailable", reason: "Model unavailable" },
-  ])("pauses the claimed prompt and stores the safe message for HTTP $status ($code)", async ({ status, code, error, reason }) => {
-    mocks.send.mockResolvedValue(Response.json({ code, error }, { status }))
+    { status: 429, code: undefined, error: "DAILY_LIMIT_EXCEEDED", message: "You're out of credits.", reason: "You're out of credits." },
+    { status: 503, code: undefined, error: "SHARED_CREDS_UNAVAILABLE", message: "Shared Claude is temporarily unavailable.", reason: "Shared Claude is temporarily unavailable." },
+  ])("pauses the claimed prompt and stores the safe message for HTTP $status ($error)", async ({ status, code, error, message, reason }) => {
+    mocks.send.mockResolvedValue(Response.json({ code, error, message }, { status }))
 
     await expect(dispatchQueuedPrompt("chat-1", "owner-1")).resolves.toBe("paused")
     expect(mocks.release.mock.calls).toEqual([["queued-1", reason]])
