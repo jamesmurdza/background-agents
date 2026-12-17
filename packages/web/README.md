@@ -59,7 +59,7 @@ necessary; its filesystem and
 session pointers are retained. Free space in the terminal or ask an admin to
 increase disk space using **Sandbox resources**, then retry. Temporary network
 or health-check failures retain the execution for reconnection. These checks
-run on failure, without an additional storage polling loop.
+run on failure. The proactive warning below uses a separate bounded check.
 
 Storage error banners include **Free disk space**. After confirmation, this
 owner-only action starts or recovers the same idle sandbox and removes only
@@ -71,6 +71,22 @@ retry. If no eligible caches exist or space remains low, use the terminal or
 ask an admin to increase **Sandbox resources**. Cleanup reserves the chat
 against concurrent sends and queue dispatch, leaves queued prompts paused,
 and never sends another agent prompt automatically.
+
+When disk usage reaches **80%** on either monitored filesystem, the selected
+chat shows an amber warning with the percentage used and free space. The
+warning offers **Free disk space**, **Refresh usage**, and, for admins,
+**Increase resources**. A running agent must be stopped explicitly before
+cleanup or resizing; reaching the warning threshold does not interrupt it.
+
+The authenticated, owner-only storage probe reads existing running sandboxes
+without starting or recovering them. Usage is checked every 30 seconds while
+the selected agent is running, with polling paused in background tabs and
+while the cleanup dialog is open. Idle chats check on opening or focus rather
+than polling: toolbox requests count as activity and must not prevent idle
+auto-stop. **Refresh usage** checks again after manual cleanup or resizing.
+A verified cleanup result updates the warning after its dialog closes. The
+warning clears below 80%; failed probes and stopped sandboxes do not fabricate
+usage or change the agent's state.
 
 ## Architecture
 

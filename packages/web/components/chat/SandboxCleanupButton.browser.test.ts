@@ -69,7 +69,7 @@ describe("explicit disk cleanup dialog", () => {
     await page.getByRole("button", { name: "Remove caches", exact: true }).click()
     await page.getByRole("status").waitFor()
     expect(await page.getByRole("status").textContent()).toContain("200 MiB free")
-    expect(await page.getByRole("status").textContent()).toContain("enough free space to retry")
+    expect(await page.getByRole("status").textContent()).toContain("enough free space to continue")
     expect(requests()).toBe(1)
     await page.getByRole("button", { name: "Back to chat", exact: true }).click()
     expect(await page.getByRole("dialog").count()).toBe(0)

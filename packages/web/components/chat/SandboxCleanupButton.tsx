@@ -8,16 +8,25 @@ import type { cleanSandboxCaches } from "@/lib/sandbox-cleanup"
 
 type CleanupResult = Awaited<ReturnType<typeof cleanSandboxCaches>>
 
-export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled }: {
+export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled, onOpenChange, onCleaned }: {
   chatId: string
   sandboxId: string
   isMobile?: boolean
   disabled?: boolean
+  onOpenChange?: (open: boolean) => void
+  onCleaned?: (capacity: CleanupResult["after"]) => void
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<CleanupResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const close = () => {
+    if (pending) return
+    setOpen(false)
+    onOpenChange?.(false)
+    if (result) onCleaned?.(result.after)
+  }
 
   const clean = async () => {
     if (pending) return
@@ -50,11 +59,11 @@ export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled }: 
         type="button"
         disabled={disabled || pending}
         className="underline underline-offset-2 hover:no-underline cursor-pointer disabled:opacity-70 disabled:cursor-default"
-        onClick={() => { setResult(null); setError(null); setOpen(true) }}
+        onClick={() => { setResult(null); setError(null); setOpen(true); onOpenChange?.(true) }}
       >
         Free disk space
       </button>
-      <BaseDialog open={open} onClose={() => { if (!pending) setOpen(false) }}
+      <BaseDialog open={open} onClose={close}
         title="Free disk space" icon={<HardDrive className="h-4 w-4" />} isMobile={isMobile}>
         <div className="space-y-4 text-sm text-foreground">
           <p className="text-muted-foreground">
@@ -66,14 +75,14 @@ export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled }: 
             <div role="status" className="space-y-2">
               <p>{result.removedCaches.length ? "Caches removed." : "No caches removed."} {availableMiB} MiB free.</p>
               <p>{result.readyToRetry
-                ? "There is enough free space to retry. Close this dialog and retry the agent."
+                ? "There is enough free space to continue. Close this dialog to return to the chat."
                 : "Space or available inodes are still too low. Free more space in the terminal or ask an admin to increase Sandbox resources."}</p>
               {(result.failedCaches.length > 0 || result.skippedCaches.length > 0) && <p>Some caches could not be removed.</p>}
             </div>
           )}
           {error && <p role="alert" className="text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
-            <button type="button" disabled={pending} onClick={() => setOpen(false)}
+            <button type="button" disabled={pending} onClick={close}
               className="rounded-md px-3 py-1.5 hover:bg-accent disabled:opacity-50">
               {result ? "Back to chat" : "Cancel"}
             </button>

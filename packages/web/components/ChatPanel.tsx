@@ -15,6 +15,7 @@ import type { Chat, Settings, CredentialFlags } from "@/lib/types"
 import type { PendingMcpServer } from "@/lib/storage"
 import { NEW_REPOSITORY, agentSupportsPlanMode } from "@/lib/types"
 import type { SlashCommandType } from "./SlashCommandMenu"
+import { SandboxStorageWarning } from "./chat/SandboxStorageWarning"
 import { useChatComposer } from "@/lib/hooks/useChatComposer"
 
 interface ChatPanelProps {
@@ -276,6 +277,11 @@ export function ChatPanel({ chat, settings, credentialFlags, showCreditDialog, o
           onOpenSandboxResize={onOpenSandboxResize}
           onSelectChat={onSelectChat}
         />
+      )}
+
+      {isAuthenticated && chat.sandboxId && (
+        <SandboxStorageWarning key={`${chat.id}:${chat.sandboxId}`} chat={chat} sandboxId={chat.sandboxId}
+          isMobile={isMobile} isAdmin={isAdmin} onOpenResources={onOpenSandboxResize} onStopAgent={onStopAgent} />
       )}
 
       {/* Messages */}
