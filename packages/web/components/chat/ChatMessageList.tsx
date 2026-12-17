@@ -4,11 +4,12 @@ import { cn } from "@/lib/utils"
 import type { Chat, Agent } from "@/lib/types"
 import type { GitContextValue } from "@/lib/contexts/GitContext"
 import { ErrorBanner } from "./ErrorBanner"
+import { SandboxCleanupButton } from "./SandboxCleanupButton"
 import { BranchDivider } from "./BranchDivider"
 import { MessageBubble } from "../MessageBubble"
 import { getPendingSubmission } from "@/lib/chat-state"
 import { useTurnPhaseLabel } from "@/lib/hooks/useTurnPhaseLabel"
-import { latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, timeLimitMessage, unsupportedModelFailure } from "@/lib/turn-error-presentation"
+import { isSandboxStorageFailure, latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, timeLimitMessage, unsupportedModelFailure } from "@/lib/turn-error-presentation"
 import { TURN_SECRETS_UNAVAILABLE_MESSAGE } from "@/lib/secrets-failure"
 import { useToastStore } from "@/lib/stores/toast-store"
 import {
@@ -327,6 +328,10 @@ export function ChatMessageList({
                 actionLabel={unsupportedModel ? "Choose model" : continueRun ? "Continue" : useReload ? "Reload" : "Retry"}
                 actionPendingLabel={unsupportedModel ? "Choose model" : continueRun ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
                 onSkipToQueue={skipToQueue}
+                extraAction={chat.sandboxId && isSandboxStorageFailure(failureMessage) ? (
+                  <SandboxCleanupButton chatId={chat.id} sandboxId={chat.sandboxId} isMobile={isMobile}
+                    disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId} />
+                ) : undefined}
               />
             )
           })()}

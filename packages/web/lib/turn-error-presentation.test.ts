@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { persistedProviderFailure, secretsReportUrl } from "./turn-error-presentation"
+import { persistedProviderFailure, secretsReportUrl, isSandboxStorageFailure } from "./turn-error-presentation"
 import type { Chat } from "./types"
 
 function failed(reason = "ProviderHeaderTimeoutError: Provider response headers timed out after 300000ms"): Chat {
@@ -86,5 +86,17 @@ describe("secretsReportUrl", () => {
     expect(url.searchParams.get("template")).toBe("bug_report.md")
     expect(url.searchParams.get("body")).toContain("Chat ID: chat-123")
     expect(url.searchParams.get("body")).toContain("2026-11-22T00:00:00.000Z")
+  })
+})
+
+
+describe("storage recovery controls", () => {
+  it.each(["Sandbox disk is full.", "Sandbox has too little free disk space.", "Could not verify sandbox disk capacity."])(
+    "recognizes the actionable storage message: %s", reason => {
+      expect(isSandboxStorageFailure(reason)).toBe(true)
+    },
+  )
+  it.each([undefined, "Provider timed out", "Model not supported"])("leaves unrelated failures unchanged: %s", reason => {
+    expect(isSandboxStorageFailure(reason)).toBe(false)
   })
 })

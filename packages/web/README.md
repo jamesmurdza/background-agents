@@ -41,16 +41,36 @@ key as admin grants to prevent repeat or concurrent claims.
 An existing sandbox is replaced only after Daytona confirms that its ID no
 longer exists (HTTP 404). Lookup, start, and recovery failures preserve its ID,
 working files, branch, and agent session. Recoverable Daytona error states are
-recovered in place when the sandbox is explicitly started again.
+recovered in place when the sandbox is explicitly started again. If starting
+a stopped sandbox puts it into a recoverable error state, the same request
+refreshes its state and attempts recovery once; a second Retry is not needed.
+
+Before reusing an existing sandbox for an agent turn, the server verifies free
+blocks and inodes for both the workspace and session storage. At least 100 MiB
+and available inodes are required on each filesystem. This also prevents a
+later Retry from bypassing a failed post-recovery capacity check. Terminal
+access and explicit cleanup remain available when space is too low to run.
 
 After an agent output read or turn fails, the server checks Daytona state and,
 when reachable, available disk blocks and inodes. For interactive chats,
-confirmed failures end the turn with a saved explanation and pause queued prompts. A full sandbox is
-stopped through Daytona's control plane if necessary; its filesystem and
+confirmed failures end the turn with a saved explanation and pause queued
+prompts. A full sandbox is stopped through Daytona's control plane if
+necessary; its filesystem and
 session pointers are retained. Free space in the terminal or ask an admin to
 increase disk space using **Sandbox resources**, then retry. Temporary network
 or health-check failures retain the execution for reconnection. These checks
 run on failure, without an additional storage polling loop.
+
+Storage error banners include **Free disk space**. After confirmation, this
+owner-only action starts or recovers the same idle sandbox and removes only
+npm and pip download caches, `.next/cache`, and `node_modules/.cache`. It skips
+symlinked cache paths and preserves code, installed dependencies, credentials,
+agent sessions, and logs. It does not clear `/tmp` or install missing tools.
+The dialog reports free space after cleanup and whether it is sufficient to
+retry. If no eligible caches exist or space remains low, use the terminal or
+ask an admin to increase **Sandbox resources**. Cleanup reserves the chat
+against concurrent sends and queue dispatch, leaves queued prompts paused,
+and never sends another agent prompt automatically.
 
 ## Architecture
 

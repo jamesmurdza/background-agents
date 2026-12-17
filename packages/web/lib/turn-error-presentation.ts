@@ -86,3 +86,10 @@ export function secretsReportUrl(chatId: string, now: Date = new Date()): string
   })
   return `${GITHUB_REPO_URL}/issues/new?${params.toString()}`
 }
+
+
+/** Only selects a recovery control for known user-facing storage messages;
+ * sandbox health decisions use control-plane state and filesystem statistics. */
+export function isSandboxStorageFailure(reason: string | undefined): boolean {
+  return !!reason && /sandbox disk is full|sandbox has too little free disk space|could not verify sandbox disk capacity|no space left on device/i.test(reason)
+}

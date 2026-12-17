@@ -1,16 +1,84 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Daytona, Sandbox } from "@daytonaio/sdk"
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn() }))
+const mocks = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn(), verifyStorage: vi.fn() }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { update: mocks.update } } }))
 vi.mock("@background-agents/sandbox-secrets", () => ({ createSandbox: mocks.create }))
 vi.mock("@background-agents/sandbox-image", () => ({ TOKSCALE_VERSION: "test", getActiveSnapshotName: async () => "snapshot" }))
+vi.mock("./sandbox-storage", () => ({ verifySandboxStorage: mocks.verifyStorage }))
 import { ensureSandboxRunning, ensureSandboxStarted } from "./sandbox"
 
 const chat = { id: "chat", repo: "__new__", baseBranch: "main", branch: "agent/existing", sandboxId: "existing" }
 beforeEach(() => { vi.clearAllMocks() })
 
 describe("existing sandbox reuse", () => {
+  it("attempts recovery only once when recovery fails after a failed start", async () => {
+    const error = new Error("Recovery failed")
+    const sandbox = {
+      state: "stopped", recoverable: false,
+      start: vi.fn().mockRejectedValue(new Error("Start failed")),
+      refreshData: vi.fn(async () => { sandbox.state = "error"; sandbox.recoverable = true }),
+      recover: vi.fn().mockRejectedValue(error),
+    }
+    await expect(ensureSandboxStarted(sandbox as unknown as Sandbox)).rejects.toBe(error)
+    expect(sandbox.start).toHaveBeenCalledOnce()
+    expect(sandbox.recover).toHaveBeenCalledOnce()
+  })
+
+  it("does not install tools during explicit recovery for cleanup", async () => {
+    const executeCommand = vi.fn()
+    const sandbox = {
+      state: "error", recoverable: true,
+      recover: vi.fn(async () => { sandbox.state = "started" }),
+      process: { executeCommand },
+    }
+    await ensureSandboxStarted(sandbox as unknown as Sandbox, 30, { installTools: false })
+    expect(sandbox.recover).toHaveBeenCalledWith(30)
+    expect(executeCommand).not.toHaveBeenCalled()
+  })
+
+  it("recovers a failed start during the same request and verifies capacity before reuse", async () => {
+    const startError = new Error("Start failed")
+    const sandbox = {
+      id: "recover-in-one-retry", state: "stopped", recoverable: false,
+      start: vi.fn().mockRejectedValue(startError),
+      refreshData: vi.fn(async () => { sandbox.state = "error"; sandbox.recoverable = true }),
+      recover: vi.fn(async () => { sandbox.state = "started" }),
+      process: { executeCommand: vi.fn(async () => ({ exitCode: 0 })) },
+    }
+    const daytona = { get: vi.fn().mockResolvedValue(sandbox) } as unknown as Daytona
+    const result = await ensureSandboxRunning({ daytona, chat, userId: "user", githubToken: null })
+    expect(result).toMatchObject({ createdSandbox: false })
+    expect(sandbox.start).toHaveBeenCalledOnce()
+    expect(sandbox.recover).toHaveBeenCalledOnce()
+    expect(mocks.verifyStorage).toHaveBeenCalledWith(sandbox)
+    expect(sandbox.recover.mock.invocationCallOrder[0]).toBeLessThan(mocks.verifyStorage.mock.invocationCallOrder[0])
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it("preserves the original start error if state cannot be refreshed", async () => {
+    const error = new Error("Start failed")
+    const sandbox = {
+      state: "stopped", start: vi.fn().mockRejectedValue(error),
+      refreshData: vi.fn().mockRejectedValue(new Error("Network unavailable")),
+      recover: vi.fn(),
+    } as unknown as Sandbox
+    await expect(ensureSandboxStarted(sandbox)).rejects.toBe(error)
+    expect(sandbox.recover).not.toHaveBeenCalled()
+  })
+
+  it("refuses to reuse a running sandbox when the capacity check fails", async () => {
+    const error = new Error("Insufficient free space")
+    mocks.verifyStorage.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    const sandbox = { id: "low-storage", state: "started", process: { executeCommand: async () => ({ exitCode: 0 }) } }
+    const daytona = { get: vi.fn().mockResolvedValue(sandbox) } as unknown as Daytona
+    await expect(ensureSandboxRunning({ daytona, chat, userId: "user", githubToken: null })).rejects.toBe(error)
+    await expect(ensureSandboxRunning({ daytona, chat, userId: "user", githubToken: null })).rejects.toBe(error)
+    expect(mocks.verifyStorage).toHaveBeenCalledTimes(2)
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
   it("recreates only a confirmed missing sandbox and clears its stale session", async () => {
     const error = Object.assign(new Error("Not found"), { statusCode: 404 })
     const daytona = { get: vi.fn().mockRejectedValue(error) } as unknown as Daytona

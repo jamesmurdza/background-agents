@@ -18,6 +18,7 @@ import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import { sleep } from "@/lib/utils"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
+import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { turnSecretsCreateParams, type ReadyTurnSecret } from "@/lib/server/turn-secrets"
 
 /**
@@ -90,7 +91,8 @@ async function ensureTokscaleInstalled(sandbox: Sandbox): Promise<void> {
  */
 export async function ensureSandboxStarted(
   sandbox: Sandbox,
-  timeoutSeconds = 120
+  timeoutSeconds = 120,
+  options: { installTools?: boolean } = {},
 ): Promise<void> {
   if (sandbox.state === "error") {
     if (!sandbox.recoverable) {
@@ -103,7 +105,7 @@ export async function ensureSandboxStarted(
   if (sandbox.state === "started") {
     // Already warm — still make sure tokscale is present (covers sandboxes
     // created before tokscale was added to the snapshot). Cached per sandbox.
-    await ensureTokscaleInstalled(sandbox)
+    if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
     return
   }
 
@@ -113,7 +115,7 @@ export async function ensureSandboxStarted(
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       await sandbox.start(timeoutSeconds)
-      await ensureTokscaleInstalled(sandbox)
+      if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
       return
     } catch (err: unknown) {
       // Handle race condition: another request is already starting this sandbox
@@ -122,7 +124,29 @@ export async function ensureSandboxStarted(
         ((err as { statusCode?: number }).statusCode === 409 ||
           err.message.includes("state change in progress"))
 
-      if (!isConflict) throw err
+      if (!isConflict) {
+        // start() can be the operation that puts a full sandbox into a
+        // recoverable error state. Refresh now so one Retry can recover it.
+        try {
+          await sandbox.refreshData()
+        } catch (refreshError) {
+          // Failed observation is not proof of recoverability; preserve the
+          // original start failure and the existing sandbox for another try.
+          console.warn(`[sandbox] Could not refresh state after start failed for ${sandbox.id}:`,
+            refreshError instanceof Error ? refreshError.name : "Unknown error")
+          throw err
+        }
+        if (sandbox.state === "error" && sandbox.recoverable) {
+          await sandbox.recover(timeoutSeconds)
+          if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
+          return
+        }
+        if (String(sandbox.state) === "started") {
+          if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
+          return
+        }
+        throw err
+      }
 
       // Last attempt - give up
       if (attempt === maxAttempts - 1) {
@@ -418,6 +442,9 @@ export async function ensureSandboxRunning(
     const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
     if (!(sandbox instanceof Response)) {
       await ensureSandboxStarted(sandbox)
+      // Check every reuse so a failed post-recovery capacity check cannot be
+      // bypassed by retrying against the now-started sandbox.
+      await verifySandboxStorage(sandbox)
       return {
         sandbox,
         sandboxId: chat.sandboxId,
