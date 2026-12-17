@@ -1,0 +1,77 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { build } from "esbuild"
+import { chromium, type Browser, type Page } from "playwright"
+import { fileURLToPath } from "node:url"
+import { createRequire } from "node:module"
+import { dirname } from "node:path"
+let browser: Browser
+let bundle: string
+const pages: Page[] = []
+const root = fileURLToPath(new URL("../../../../", import.meta.url))
+const requireFromWeb = createRequire(new URL("../../package.json", import.meta.url))
+beforeAll(async () => {
+  const result = await build({ stdin: { resolveDir: root, loader: "tsx", contents: `
+    import * as React from "react";
+    import { createRoot } from "react-dom/client";
+    import { SandboxRecoveryButton } from "./packages/web/components/chat/SandboxRecoveryButton";
+    window.reloads = 0;
+    createRoot(document.getElementById("root")).render(<SandboxRecoveryButton chatId="chat" sandboxId="old" onReload={()=>{window.reloads++}} />);
+  ` }, bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic",
+    alias: { "@": `${root}/packages/web`, react: dirname(requireFromWeb.resolve("react/package.json")), "react-dom": dirname(requireFromWeb.resolve("react-dom/package.json")) } })
+  bundle = result.outputFiles[0].text
+  browser = await chromium.launch({ headless: true })
+}, 60_000)
+afterEach(async () => { await Promise.all(pages.splice(0).map((page) => page.close())) })
+afterAll(async () => { await browser?.close() })
+async function mount(recoverable: boolean | null, failed = false) {
+  const actions: string[] = []
+  const page = await browser.newPage()
+  pages.push(page)
+  await page.route("https://recovery.test/**", async (route) => {
+    if (route.request().url().includes("/sandbox/recovery")) {
+      if (failed) return route.fulfill({ status: 503, contentType: "text/html", body: "<html>Unavailable</html>" })
+      if (route.request().method() === "GET") return route.fulfill({ json: { state: "error", recoverable } })
+      const body = route.request().postDataJSON()
+      actions.push(body.action)
+      if (body.action === "replace") expect(body.confirmDataLoss).toBe(true)
+      return route.fulfill({ json: body.action === "replace" ? { replaced: true } : { recovered: true } })
+    }
+    return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' })
+  })
+  await page.goto("https://recovery.test/")
+  await page.addScriptTag({ content: bundle })
+  await page.getByRole("button", { name: "Check sandbox", exact: true }).click()
+  await page.getByRole("button", { name: "Check again", exact: true }).waitFor()
+  return { page, actions }
+}
+describe("recovery-first sandbox dialog", () => {
+  it("offers recovery in place and never replaces a recoverable sandbox", async () => {
+    const { page, actions } = await mount(true)
+    await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).waitFor()
+    expect(actions).toEqual([])
+    expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
+    await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).click()
+    await page.getByText("The sandbox is ready and its capacity has been checked.", { exact: false }).waitFor()
+    expect(actions).toEqual(["recover"])
+  })
+  it("makes support and backups the first choice, requiring acknowledgement for replacement", async () => {
+    const { page, actions } = await mount(false)
+    const replace = page.getByRole("button", { name: "Replace sandbox", exact: true })
+    await replace.waitFor()
+    expect(await replace.isDisabled()).toBe(true)
+    expect(await page.getByRole("dialog").textContent()).toContain("existing backup first")
+    expect(actions).toEqual([])
+    await page.getByRole("checkbox").check()
+    await replace.click()
+    await page.getByRole("dialog").waitFor({ state: "hidden" })
+    expect(actions).toEqual(["replace"])
+    expect(await page.evaluate(() => Reflect.get(window, "reloads"))).toBe(1)
+  })
+  it.each([null, "unreachable"])("never offers replacement for unknown state: %s", async (state) => {
+    const { page, actions } = await mount(null, state === "unreachable")
+    if (state === "unreachable") await page.getByRole("alert").waitFor()
+    else await page.getByRole("status").waitFor()
+    expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
+    expect(actions).toEqual([])
+  })
+})

@@ -54,11 +54,11 @@ export function SandboxStorageWarning({ chat, sandboxId, isMobile, isAdmin, onOp
     !!chat.backgroundSessionId || !!chat.pendingSend || !!chat.stopPending
 
   return (
-    <div data-testid="sandbox-storage-warning" role="status"
+    <div data-testid="sandbox-storage-warning"
       className="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
       <div className="min-w-0 flex-1 space-y-1">
-        <p>{warning
+        <p role="status">{warning
           ? `Sandbox disk is ${warning.usedPercent}% full (${warning.availableMiB} MiB free). Free space soon to avoid interrupting your agent.`
           : "Sandbox storage has been checked."}</p>
         <p className="text-muted-foreground">
