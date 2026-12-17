@@ -356,6 +356,7 @@ export async function cancelBackgroundAgent(
   backgroundSessionId: string,
   options: AgentSessionOptions,
   strict = false,
+  writeMetadata = true,
 ): Promise<void> {
   try {
     const bgSession = await getBackgroundSession(
@@ -364,7 +365,7 @@ export async function cancelBackgroundAgent(
       options
     )
 
-    await bgSession.cancel()
+    await bgSession.cancel(writeMetadata ? undefined : { writeMetadata: false })
   } catch (err) {
     console.error("[cancelBackgroundAgent] Error:", err)
     if (strict) throw err

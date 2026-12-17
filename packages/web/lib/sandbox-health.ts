@@ -1,4 +1,10 @@
 import type { Sandbox } from "@daytonaio/sdk"
+import { hasExhaustedInodes, readSandboxStorage } from "./sandbox-storage"
+
+export const MISSING_SANDBOX_FAILURE = {
+  kind: "unavailable" as const,
+  reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox.",
+}
 
 export interface SandboxFailure {
   kind: "unavailable" | "disk-full"
@@ -21,12 +27,8 @@ export async function inspectSandboxFailure(sandbox: Sandbox): Promise<SandboxFa
       }
     }
     if (sandbox.state !== "started") return null
-    const result = await sandbox.process.executeCommand("df -Pk /home/daytona /tmp; df -Pi /home/daytona /tmp", undefined, undefined, 10)
-    if (result.exitCode !== 0) return null
-    const full = result.result.split("\n").some((line) => {
-      const columns = line.trim().split(/\s+/)
-      return columns.length >= 6 && /^\d+$/.test(columns[3]) && Number(columns[3]) === 0
-    })
+    const capacity = await readSandboxStorage(sandbox)
+    const full = capacity.filesystems.some((fs) => fs.availableBytes === 0 || hasExhaustedInodes(fs))
     return full ? {
       kind: "disk-full",
       reason: "Sandbox disk is full. The agent was stopped to preserve its files and conversation. Free space in the terminal or ask an admin to increase disk space in Sandbox resources, then try again.",

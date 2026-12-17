@@ -6,6 +6,7 @@ export interface SandboxFilesystemCapacity {
   path: string
   totalBytes: number
   availableBytes: number
+  totalInodes?: number
   availableInodes: number
 }
 
@@ -20,15 +21,16 @@ export class SandboxStorageError extends Error {
   }
 }
 
-function parseDf(output: string): Array<{ total: number; available: number }> {
+function parseDf(output: string, inodeStats = false): Array<{ total: number; available: number }> {
   const rows = output.trim().split("\n").slice(1).filter((line) => line.trim())
   if (rows.length !== 2) throw new Error("Incomplete filesystem statistics")
   return rows.map((row) => {
     const columns = row.trim().split(/\s+/)
+    if (inodeStats && columns.length >= 6 && columns[1] === "-" && columns[3] === "-") return { total: 0, available: 0 }
     const total = Number(columns[1])
     const available = Number(columns[3])
     if (columns.length < 6 || !/^\d+$/.test(columns[1]) || !/^\d+$/.test(columns[3]) ||
-        !Number.isSafeInteger(total) || total <= 0 ||
+        !Number.isSafeInteger(total) || total < 0 || (!inodeStats && total === 0) ||
         !Number.isSafeInteger(available) || available < 0 || available > total) {
       throw new Error("Invalid filesystem statistics")
     }
@@ -39,15 +41,19 @@ function parseDf(output: string): Array<{ total: number; available: number }> {
 /** Read-only capacity check for both the workspace and agent session storage. */
 export async function readSandboxStorage(sandbox: Sandbox): Promise<SandboxStorageCapacity> {
   try {
-    const blocks = await sandbox.process.executeCommand("df -Pk /home/daytona /tmp", undefined, undefined, 10)
-    const inodes = await sandbox.process.executeCommand("df -Pi /home/daytona /tmp", undefined, undefined, 10)
-    if (blocks.exitCode !== 0 || inodes.exitCode !== 0) throw new Error("Filesystem statistics unavailable")
-    const sizes = parseDf(blocks.result)
-    const files = parseDf(inodes.result)
+    const result = await sandbox.process.executeCommand(
+      "LC_ALL=C df -Pk /home/daytona /tmp && printf '\\nSB-STORAGE-INODES\\n' && LC_ALL=C df -Pi /home/daytona /tmp",
+      undefined, undefined, 10,
+    )
+    if (result.exitCode !== 0) throw new Error("Filesystem statistics unavailable")
+    const sections = result.result.split("\nSB-STORAGE-INODES\n")
+    if (sections.length !== 2) throw new Error("Incomplete filesystem statistics")
+    const sizes = parseDf(sections[0])
+    const files = parseDf(sections[1], true)
     return {
       filesystems: ["/home/daytona", "/tmp"].map((path, index) => ({
         path, totalBytes: sizes[index].total * 1024,
-        availableBytes: sizes[index].available * 1024, availableInodes: files[index].available,
+        availableBytes: sizes[index].available * 1024, totalInodes: files[index].total, availableInodes: files[index].available,
       })),
     }
   } catch (error) {
@@ -57,9 +63,14 @@ export async function readSandboxStorage(sandbox: Sandbox): Promise<SandboxStora
   }
 }
 
+/** Some filesystems report no fixed inode limit (total = 0). */
+export function hasExhaustedInodes(fs: SandboxFilesystemCapacity): boolean {
+  return (fs.totalInodes ?? 0) > 0 && fs.availableInodes === 0
+}
+
 export function hasAgentStorageCapacity(capacity: SandboxStorageCapacity): boolean {
   return capacity.filesystems.length === 2 &&
-    capacity.filesystems.every((fs) => fs.availableBytes >= MIN_AGENT_FREE_BYTES && fs.availableInodes > 0)
+    capacity.filesystems.every((fs) => fs.availableBytes >= MIN_AGENT_FREE_BYTES && !hasExhaustedInodes(fs))
 }
 
 /** Gate sends rather than terminal access, so users can still free space manually. */

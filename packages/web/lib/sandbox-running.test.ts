@@ -12,6 +12,21 @@ const chat = { id: "chat", repo: "__new__", baseBranch: "main", branch: "agent/e
 beforeEach(() => { vi.clearAllMocks() })
 
 describe("existing sandbox reuse", () => {
+  it("shares the startup deadline with recovery", async () => {
+    let now = 1000
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
+    const sandbox = {
+      state: "stopped", recoverable: true,
+      start: vi.fn(async () => { now += 90_000; throw new Error("Start failed") }),
+      refreshData: vi.fn(async () => { sandbox.state = "error" }),
+      recover: vi.fn(async () => { sandbox.state = "started" }),
+    }
+    try {
+      await ensureSandboxStarted(sandbox as unknown as Sandbox, 120, { installTools: false })
+      expect(sandbox.start).toHaveBeenCalledWith(120)
+      expect(sandbox.recover).toHaveBeenCalledWith(30)
+    } finally { clock.mockRestore() }
+  })
   it("attempts recovery only once when recovery fails after a failed start", async () => {
     const error = new Error("Recovery failed")
     const sandbox = {

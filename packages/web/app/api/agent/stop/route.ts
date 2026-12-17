@@ -1,3 +1,4 @@
+import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
 import { inspectSandboxFailure } from "@/lib/sandbox-health"
 import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
     const sandboxOrExpired = await getSandboxOrExpired(daytona, chat.sandboxId)
     if (sandboxOrExpired instanceof Response || sandboxOrExpired.state !== "started") {
       const failure = sandboxOrExpired instanceof Response
-        ? { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+        ? MISSING_SANDBOX_FAILURE
         : await inspectSandboxFailure(sandboxOrExpired)
       if (!failure) throw new Error("Sandbox is changing state; retry Stop")
       if (!await finalizeSandboxFailure({

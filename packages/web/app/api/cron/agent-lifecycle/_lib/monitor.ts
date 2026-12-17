@@ -1,3 +1,4 @@
+import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
 
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
@@ -48,7 +49,7 @@ export async function monitorAgent(
   try {
     const sandbox = await getSandboxOrExpired(daytona, sandboxId)
     if (sandbox instanceof Response) {
-      const failure = { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+      const failure = MISSING_SANDBOX_FAILURE
       const snapshot: AgentSnapshot = {
         status: "error", content: "", toolCalls: [], contentBlocks: [],
         error: failure.reason, sandboxFailure: failure,

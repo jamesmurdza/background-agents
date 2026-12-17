@@ -1,3 +1,4 @@
+import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
 
 import { prisma } from "@/lib/db/prisma"
@@ -167,7 +168,7 @@ export async function markChatError(
     snapshot = after
   } catch (err) {
     const failure = sandbox instanceof Response
-      ? { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+      ? MISSING_SANDBOX_FAILURE
       : sandbox ? await inspectSandboxFailure(sandbox) : null
     if (failure) {
       released = await finalizeSandboxFailure({

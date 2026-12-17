@@ -94,11 +94,19 @@ export async function ensureSandboxStarted(
   timeoutSeconds = 120,
   options: { installTools?: boolean } = {},
 ): Promise<void> {
+  // Shared by explicit terminal, preview, cleanup, and send starts. Passive
+  // reads never call this helper. One deadline covers start/recovery/retries.
+  const deadline = Date.now() + timeoutSeconds * 1000
+  const remaining = () => {
+    const seconds = Math.ceil((deadline - Date.now()) / 1000)
+    if (seconds < 1) throw new Error("Sandbox start timed out. Check its state and try again.")
+    return seconds
+  }
   if (sandbox.state === "error") {
     if (!sandbox.recoverable) {
       throw new Error("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.")
     }
-    await sandbox.recover(timeoutSeconds)
+    await sandbox.recover(remaining())
     console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id}; files and session preserved`)
   }
 
@@ -114,7 +122,7 @@ export async function ensureSandboxStarted(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      await sandbox.start(timeoutSeconds)
+      await sandbox.start(remaining())
       if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
       return
     } catch (err: unknown) {
@@ -137,11 +145,14 @@ export async function ensureSandboxStarted(
           throw err
         }
         if (sandbox.state === "error" && sandbox.recoverable) {
-          await sandbox.recover(timeoutSeconds)
+          await sandbox.recover(remaining())
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
         }
-        if (String(sandbox.state) === "started") {
+        // refreshData mutates the SDK object; read through a function so TS
+        // does not retain the state narrowing from before that await.
+        const refreshedState = (() : string | undefined => sandbox.state)()
+        if (refreshedState === "started") {
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
         }

@@ -42,7 +42,7 @@ describe("snapshotBackgroundAgent", () => {
     vi.mocked(getSession).mockRejectedValueOnce(new Error("Metadata could not be read"))
     const full = {
       state: "started", refreshData: async () => {},
-      process: { executeCommand: async () => ({ exitCode: 0, result: "/dev/root 5242880 5242880 0 100% /" }) },
+      process: { executeCommand: async () => ({ exitCode: 0, result: "Filesystem Blocks Used Available Capacity Mounted on\n/root 5242880 5242880 0 100% /\n/tmp 5242880 5242880 0 100% /tmp\n\nSB-STORAGE-INODES\nFilesystem Inodes Used Available Capacity Mounted on\n/root 2000 0 1000 0% /\n/tmp 2000 0 1000 0% /tmp" }) },
     } as unknown as import("@daytonaio/sdk").Sandbox
     const snap = await snapshotBackgroundAgent(full, "full", { repoPath: "/repo" })
     expect(snap.sandboxFailure?.kind).toBe("disk-full")

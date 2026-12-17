@@ -1,3 +1,4 @@
+import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { createHash } from "node:crypto"
 import { Daytona } from "@daytonaio/sdk"
 import { inspectSandboxFailure } from "@/lib/sandbox-health"
@@ -140,7 +141,7 @@ export async function GET(req: Request) {
         const daytona = new Daytona({ apiKey: daytonaApiKey, requestTimeoutMs: 15_000 })
         const sandbox = await getSandboxOrExpired(daytona, sandboxId)
         if (sandbox instanceof Response) {
-          const failure = { kind: "unavailable" as const, reason: "The sandbox no longer exists. Its last saved output has been kept. Try again to create a new sandbox." }
+          const failure = MISSING_SANDBOX_FAILURE
           if (await finalizeSandboxFailure({ daytona, turn, failure })) {
             sendEvent("complete", { status: "error", error: failure.reason, cursor })
           }
