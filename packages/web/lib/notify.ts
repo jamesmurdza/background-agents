@@ -105,6 +105,39 @@ export function notify({ title, body, chatId, sound }: NotifyOptions): void {
     return
   }
 
+  // Browser, tab hidden, permission already granted: a native OS
+  // notification can reach the user even though there's no visible toast
+  // host to render into.
+  if (
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    Notification.permission === "granted" &&
+    typeof document !== "undefined" &&
+    document.visibilityState === "hidden"
+  ) {
+    try {
+      const notification = new Notification(title, {
+        body,
+        tag: chatId ? `chat-${chatId}` : undefined,
+      })
+      notification.onclick = () => {
+        window.focus()
+        notification.close()
+        if (chatId) {
+          window.dispatchEvent(
+            new CustomEvent<NavigateToChatEventDetail>(NAVIGATE_TO_CHAT_EVENT, {
+              detail: { chatId },
+            })
+          )
+        }
+      }
+      return
+    } catch (err) {
+      console.warn("[notify] browser notification failed, falling back to toast", err)
+      // Fall through to the toast below.
+    }
+  }
+
   // Browser: in-app toast
   useToastStore.getState().addToast({ title, body, chatId })
 }
