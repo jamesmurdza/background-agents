@@ -44,6 +44,23 @@ describe("sendMessageToApi", () => {
     })
   })
 
+  it("shows the sentence written for the user, not the error code next to it", async () => {
+    const message = "Your Claude subscription login has expired. Paste fresh credentials in Settings."
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      Response.json({ error: "CLAUDE_CREDENTIALS_EXPIRED", message }, { status: 400 })
+    ))
+
+    const result = await sendMessageToApi("chat-1", {
+      message: "Continue",
+      agent: "claude-code",
+      model: "sonnet",
+      userMessageId: "user-1",
+      assistantMessageId: "assistant-1",
+    })
+
+    expect(result).toMatchObject({ ok: false, error: message })
+  })
+
   it("flags a send refused because its secrets couldn't be set up", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
       Response.json({ error: "Couldn't set up the secure key proxy", code: SECRETS_UNAVAILABLE_CODE }, { status: 503 })

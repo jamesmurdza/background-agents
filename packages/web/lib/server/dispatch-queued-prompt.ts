@@ -26,11 +26,12 @@ export async function dispatchQueuedPrompt(chatId: string, userId: string): Prom
     })
     if (response.ok) return "started"
 
-    const body = await response.json().catch(() => null) as { code?: string; error?: string } | null
+    const body = await response.json().catch(() => null) as { code?: string; error?: string; message?: string } | null
     const fallback = `Couldn't start queued prompt (HTTP ${response.status})`
     const safeReason = response.status === 503 && body?.code === SECRETS_UNAVAILABLE_CODE
       ? TURN_SECRETS_UNAVAILABLE_MESSAGE
-      : response.status >= 500 ? fallback : body?.error || fallback
+      // Only responses worded for the user carry a message, so it's safe on a 5xx too.
+      : body?.message || (response.status >= 500 ? fallback : body?.error || fallback)
     await releaseFailedPrompt(claimed.id, safeReason)
     return "paused"
   } catch (error) {
