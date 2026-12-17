@@ -17,6 +17,7 @@ import { PATHS, SANDBOX_CONFIG } from "@/lib/constants"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import { sleep } from "@/lib/utils"
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { turnSecretsCreateParams, type ReadyTurnSecret } from "@/lib/server/turn-secrets"
 
 /**
@@ -91,6 +92,14 @@ export async function ensureSandboxStarted(
   sandbox: Sandbox,
   timeoutSeconds = 120
 ): Promise<void> {
+  if (sandbox.state === "error") {
+    if (!sandbox.recoverable) {
+      throw new Error("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.")
+    }
+    await sandbox.recover(timeoutSeconds)
+    console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id}; files and session preserved`)
+  }
+
   if (sandbox.state === "started") {
     // Already warm — still make sure tokscale is present (covers sandboxes
     // created before tokscale was added to the snapshot). Cached per sandbox.
@@ -404,8 +413,10 @@ export async function ensureSandboxRunning(
 
   // Reuse the chat's existing sandbox if it's still there.
   if (chat.sandboxId) {
-    try {
-      const sandbox = await daytona.get(chat.sandboxId)
+    // Only a lookup 404 proves deletion. A failed start or recovery must
+    // preserve the original sandbox and its session, even if it returns 404.
+    const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
+    if (!(sandbox instanceof Response)) {
       await ensureSandboxStarted(sandbox)
       return {
         sandbox,
@@ -415,12 +426,8 @@ export async function ensureSandboxRunning(
         repoName: "project",
         createdSandbox: false,
       }
-    } catch {
-      // The recorded sandbox is gone (deleted out from under us, or Daytona
-      // auto-deleted it). Fall through and create a fresh one below,
-      // restoring the branch if we have one.
-      console.log(`[sandbox] Sandbox ${chat.sandboxId} not found for chat ${chat.id}; creating a new one`)
     }
+    console.warn(`[sandbox] Sandbox ${chat.sandboxId} confirmed missing for chat ${chat.id}; creating a new one`)
   }
 
   const isNewRepo = chat.repo === NEW_REPOSITORY || chat.repo === "__new__"

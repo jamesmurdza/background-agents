@@ -36,6 +36,13 @@ check leaves it disabled; reopening the dialog retries the check. The POST
 endpoint checks the ledger before granting and uses the same unique reward
 key as admin grants to prevent repeat or concurrent claims.
 
+### Sandbox recovery
+
+An existing sandbox is replaced only after Daytona confirms that its ID no
+longer exists (HTTP 404). Lookup, start, and recovery failures preserve its ID,
+working files, branch, and agent session. Recoverable Daytona error states are
+recovered in place when the sandbox is explicitly started again.
+
 ## Architecture
 
 - **Frontend**: Next.js 16 with React 19, Tailwind CSS 4, and Radix UI primitives
