@@ -6,6 +6,28 @@ import type { CodeAgentSandbox } from "../src/types/provider"
 import type { JobHandle, SandboxJobs } from "@background-agents/sandbox-jobs"
 
 describe("background snapshots", () => {
+  it("resumes from the prior log when no observer persisted the native identity", async () => {
+    const buildCommand = vi.fn(() => ({ cmd: "true", args: [] }))
+    const agent = {
+      name: "test", toolMappings: {}, buildCommand,
+      parse: () => ({ type: "session" as const, id: "native-from-log" }),
+    } satisfies AgentDefinition
+    const prior = { currentTurn: 0, provider: "test", jobId: "old", sessionId: null }
+    const sandbox = {
+      executeCommand: async (command: string) => ({
+        exitCode: 0, output: command.startsWith("cat ") ? JSON.stringify(prior) : "",
+      }),
+      jobs: {
+        attach: async () => ({ jobId: "old" }),
+        read: async () => ({ raw: "session\n", cursor: 8, status: { state: "exited", alive: false, exitCode: 0 } }),
+        status: async () => ({ alive: false }),
+        start: async (options: { jobId: string }) => ({ jobId: options.jobId, pgid: 1 }),
+      },
+    } as unknown as CodeAgentSandbox
+    await createBackgroundSession(agent, sandbox, "/tmp/codeagent-resume").start("next")
+    expect(buildCommand).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "native-from-log" }))
+  })
+
   it.each(["claude", "codex", "kimi"])("reattaches to %s without installation or credential writes", async (provider) => {
     const ensureProvider = vi.fn(async () => { throw new Error("Disk is read-only") })
     const executeCommand = vi.fn(async (command: string) => {
