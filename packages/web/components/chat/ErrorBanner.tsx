@@ -17,6 +17,8 @@ interface ErrorBannerProps {
   actionLabel?: string
   /** Label shown while the action is running. Defaults to "Retrying…". */
   actionPendingLabel?: string
+  /** Starts the prompts waiting behind the failed run, leaving it unfinished. */
+  onSkipToQueue?: () => Promise<void> | void
   /** Where a "Report issue" link points (opens in a new tab), for failures a
    *  retry didn't fix. No link when omitted. */
   reportHref?: string
@@ -29,11 +31,12 @@ export function ErrorBanner({
   onRetry,
   actionLabel = "Retry",
   actionPendingLabel = "Retrying…",
+  onSkipToQueue,
   reportHref,
 }: ErrorBannerProps) {
   const [expanded, setExpanded] = useState(false)
   const [overflow, setOverflow] = useState(false)
-  const [isRetrying, setIsRetrying] = useState(false)
+  const [pending, setPending] = useState<"retry" | "skip" | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -42,10 +45,10 @@ export function ErrorBanner({
     setOverflow(el.scrollHeight > el.clientHeight + 1)
   }, [message, expanded])
 
-  const handleRetry = async () => {
-    if (!onRetry || isRetrying) return
-    setIsRetrying(true)
-    try { await onRetry() } finally { setIsRetrying(false) }
+  const run = async (kind: "retry" | "skip", action: () => Promise<void> | void) => {
+    if (pending) return
+    setPending(kind)
+    try { await action() } finally { setPending(null) }
   }
 
   return (
@@ -86,11 +89,22 @@ export function ErrorBanner({
             <button
               type="button"
               data-testid="chat-error-retry"
-              onClick={handleRetry}
-              disabled={isRetrying}
+              onClick={() => run("retry", onRetry)}
+              disabled={!!pending}
               className="underline underline-offset-2 hover:no-underline cursor-pointer disabled:cursor-default disabled:no-underline disabled:opacity-70"
             >
-              {isRetrying ? actionPendingLabel : actionLabel}
+              {pending === "retry" ? actionPendingLabel : actionLabel}
+            </button>
+          )}
+          {onSkipToQueue && (
+            <button
+              type="button"
+              data-testid="chat-error-skip"
+              onClick={() => run("skip", onSkipToQueue)}
+              disabled={!!pending}
+              className="underline underline-offset-2 hover:no-underline cursor-pointer disabled:cursor-default disabled:no-underline disabled:opacity-70"
+            >
+              {pending === "skip" ? "Skipping…" : "Skip to queued prompts"}
             </button>
           )}
           {reportHref && (
