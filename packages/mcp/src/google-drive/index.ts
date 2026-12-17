@@ -24,4 +24,5 @@ export {
   GoogleDriveMcpProvider,
   type GoogleDriveMcpConfig,
 } from "./provider"
-export { serveGoogleDriveMcp, type ServeGoogleDriveMcpOptions } from "./server"
+export { serveGoogleDriveMcp, serveGoogleDriveTransfer, type ServeGoogleDriveMcpOptions } from "./server"
+export type { GoogleDriveTransfer } from "./transfer"

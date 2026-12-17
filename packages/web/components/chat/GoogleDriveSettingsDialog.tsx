@@ -59,6 +59,8 @@ const TOOL_INFO: Record<GoogleDriveToolName, { label: string; description: strin
   search_files: { label: "Search files", description: "Find files and list folders" },
   get_file: { label: "File details", description: "See a file's name, type, folder and owners" },
   read_file: { label: "Read files", description: "Read Docs, Sheets, Slides and text files" },
+  download_file: { label: "Download files", description: "Save files to the agent's workspace (up to 20 MB)" },
+  upload_file: { label: "Upload files", description: "Upload workspace files to Drive (up to 4 MB)" },
   create_folder: { label: "Create folders", description: "Add new folders" },
   create_file: { label: "Create files", description: "Add new files, Docs and Sheets" },
   copy_file: { label: "Copy files", description: "Duplicate files; the original is unchanged" },

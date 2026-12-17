@@ -15,10 +15,11 @@ import { POST as attach } from "../../chats/[chatId]/mcp-servers/google-drive/ro
 import { PATCH as update } from "../../chats/[chatId]/mcp-servers/[serverId]/route"
 import { GET as accountStatus } from "../connect/google-drive/route"
 import { GET as oauthCallback } from "../connect/google-drive/callback/route"
-import { POST as mcp } from "./route"
+import { POST as mcp, GET as download, PUT as upload } from "./route"
 
 const { db, state } = vi.hoisted(() => {
   const state = {
+    connected: true,
     toolPolicy: null as import("@background-agents/mcp").GoogleDriveToolPolicy | null,
     credential: { refreshTokenEncrypted: "fixture", scope: "" },
   }
@@ -37,7 +38,7 @@ const { db, state } = vi.hoisted(() => {
       findUnique: vi.fn(async () => ({
         chatId: "chat-1",
         qualifiedName: "google/drive",
-        status: "connected",
+        status: state.connected ? "connected" : "disconnected",
         toolPolicy: state.toolPolicy,
         chat: { user: { id: "user-1", mcpCredentials: [state.credential] } },
       })),
@@ -88,6 +89,7 @@ beforeEach(() => {
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-client-fixture")
   vi.stubEnv("GOOGLE_DRIVE_MCP_JWT_SECRET", "test-signing-fixture")
   state.toolPolicy = null
+  state.connected = true
   state.credential = { refreshTokenEncrypted: "fixture", scope: GOOGLE_DRIVE_OAUTH_SCOPE }
 })
 
@@ -127,6 +129,83 @@ describe("Google MCP attachment to an existing chat", () => {
 })
 
 describe("Google Drive permissions", () => {
+  it("enforces saved transfer toggles with the same connection token", async () => {
+    const bearer = await getGoogleDriveProvider()!.signConnectionToken("drive-1")
+    for (const allowedTools of [
+      ["download_file"], ["upload_file"], ["download_file", "upload_file"], ["read_file"],
+    ] as const) {
+      expect((await save({ allowedTools: [...allowedTools] })).status).toBe(200)
+      expect(await listTools(bearer)).toEqual(allowedTools)
+    }
+    state.credential.scope = GOOGLE_DRIVE_READONLY_OAUTH_SCOPE
+    expect((await save({ allowedTools: ["download_file", "upload_file"] })).status).toBe(200)
+    expect(await listTools(bearer)).toEqual(["download_file"])
+  })
+
+  it("issues scoped transfer URLs and rechecks policy and connection status when used", async () => {
+    vi.stubEnv("GOOGLE_DRIVE_MCP_BASE_URL", "https://drive-tunnel.test")
+    const drive = vi.fn(async (url: string) => {
+      const request = new URL(url)
+      if (request.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "fixture", expires_in: 3600 })
+      if (request.searchParams.get("alt") === "media") return new Response(new Uint8Array([0, 255, 128]))
+      return Response.json({ id: "scan", name: "scan.pdf", mimeType: "application/pdf" })
+    })
+    vi.stubGlobal("fetch", drive)
+    state.toolPolicy = { allowedTools: ["download_file", "upload_file"] }
+    const bearer = await getGoogleDriveProvider()!.signConnectionToken("drive-1")
+    const result = await rpc(bearer, "tools/call", { name: "download_file", arguments: { fileId: "scan" } })
+    const { url } = JSON.parse(result.content[0].text)
+    expect(new URL(url).origin).toBe("https://drive-tunnel.test")
+    const res = await download(new Request(url))
+    expect(res.status).toBe(200)
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([0, 255, 128]))
+
+    drive.mockClear()
+    state.toolPolicy = { allowedTools: ["upload_file"] }
+    expect((await download(new Request(url))).status).toBe(403)
+    expect(drive).not.toHaveBeenCalled()
+    state.toolPolicy = { allowedTools: ["download_file"] }
+    state.connected = false
+    expect((await download(new Request(url))).status).toBe(401)
+    const invalid = new URL(url)
+    invalid.searchParams.set("transfer", bearer)
+    expect((await download(new Request(invalid))).status).toBe(401)
+  })
+
+  it("rechecks the current Google grant before accepting an already-issued upload URL", async () => {
+    state.toolPolicy = { allowedTools: ["upload_file"] }
+    const bearer = await getGoogleDriveProvider()!.signConnectionToken("drive-1")
+    const result = await rpc(bearer, "tools/call", { name: "upload_file", arguments: { name: "scan.pdf", mimeType: "application/pdf" } })
+    const { url } = JSON.parse(result.content[0].text)
+    state.credential.scope = GOOGLE_DRIVE_READONLY_OAUTH_SCOPE
+    expect((await upload(new Request(url, { method: "PUT", body: "raw bytes" }))).status).toBe(403)
+  })
+
+  it("uploads local bytes through a signed URL with its fixed name and destination", async () => {
+    const received: RequestInit[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const request = new URL(url)
+      if (request.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "fixture", expires_in: 3600 })
+      if (request.pathname === "/upload/drive/v3/files") {
+        received.push(init!)
+        return Response.json({ id: "uploaded", name: "scan.pdf" })
+      }
+      return Response.json({ id: "root-id", name: "My Drive", mimeType: "application/vnd.google-apps.folder" })
+    }))
+    state.toolPolicy = { allowedTools: ["upload_file"] }
+    const bearer = await getGoogleDriveProvider()!.signConnectionToken("drive-1")
+    const result = await rpc(bearer, "tools/call", { name: "upload_file", arguments: { name: "scan.pdf", mimeType: "application/pdf" } })
+    const { url } = JSON.parse(result.content[0].text)
+    const res = await upload(new Request(url, { method: "PUT", body: new Uint8Array([0, 255, 128]) }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ id: "uploaded" })
+    expect(received).toHaveLength(1)
+    const body = Buffer.from(received[0].body as Uint8Array).toString("latin1")
+    expect(body).toContain('"name":"scan.pdf"')
+    expect(body).toContain('"parents":["root-id"]')
+    expect(body).toContain("\x00\xff\x80")
+  })
+
   it("attaches a draft with its exact policy and picks up subsequent edits with the same bearer", async () => {
     const policy: GoogleDriveToolPolicy = { allowedTools: [...READ], allowedFolderIds: ["work", "team"] }
     const sendAttach = (toolPolicy: GoogleDriveToolPolicy) => attach(new Request(`${CONNECTIONS_URL}/google-drive`, {
