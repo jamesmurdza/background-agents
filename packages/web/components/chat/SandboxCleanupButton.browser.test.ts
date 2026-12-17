@@ -36,7 +36,7 @@ beforeAll(async () => {
 afterEach(async () => { await Promise.all(pages.splice(0).map((page) => page.close())) })
 afterAll(async () => { await browser?.close() })
 
-async function mount(readyToRetry = true, error?: string) {
+async function mount(readyToRetry = true, error?: string, htmlError = false) {
   let requests = 0
   const page = await browser.newPage()
   pages.push(page)
@@ -45,6 +45,7 @@ async function mount(readyToRetry = true, error?: string) {
       requests += 1
       expect(route.request().url()).toBe("https://cleanup.test/api/chats/chat/sandbox/cleanup")
       expect(route.request().postDataJSON()).toEqual({ sandboxId: "sandbox" })
+      if (htmlError) return route.fulfill({ status: 504, contentType: "text/html", body: "<html>Gateway timeout</html>" })
       return route.fulfill({
         status: error ? 409 : 200,
         json: error ? { error } : {
@@ -89,6 +90,13 @@ describe("explicit disk cleanup dialog", () => {
     await page.getByRole("alert").waitFor()
     expect(await page.getByRole("alert").textContent()).toBe("The chat is busy")
     expect(await page.getByRole("button", { name: "Remove caches", exact: true }).isEnabled()).toBe(true)
+  })
+  it("shows an actionable timeout for HTML proxy errors", async () => {
+    const { page } = await mount(false, undefined, true)
+    await page.getByRole("button", { name: "Free disk space", exact: true }).click()
+    await page.getByRole("button", { name: "Remove caches", exact: true }).click()
+    await page.getByRole("alert").waitFor()
+    expect(await page.getByRole("alert").textContent()).toBe("Cleanup timed out. Check usage before trying again.")
   })
   it("leaves caches alone when the user cancels", async () => {
     const { page, requests } = await mount()

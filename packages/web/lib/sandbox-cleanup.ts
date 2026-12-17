@@ -35,7 +35,7 @@ for (const target of ${JSON.stringify(CACHE_PATHS)}) {
     failedCaches.push(target);
   }
 }
-process.stdout.write(JSON.stringify({ removedCaches, skippedCaches, failedCaches }));
+process.stdout.write("\\nSB-CLEANUP-RESULT:" + JSON.stringify({ removedCaches, skippedCaches, failedCaches }) + "\\n");
 `
 
 function parseCacheList(value: unknown): string[] {
@@ -55,7 +55,9 @@ export async function cleanSandboxCaches(sandbox: Sandbox) {
   if (result.exitCode !== 0) throw new Error("Could not free sandbox disk space. Try again or ask an admin to increase storage.")
   let parsed: unknown
   try {
-    parsed = JSON.parse(result.result)
+    const records = result.result.split("\n").filter((line) => line.startsWith("SB-CLEANUP-RESULT:"))
+    if (records.length !== 1) throw new Error("Ambiguous cleanup result")
+    parsed = JSON.parse(records[0].slice("SB-CLEANUP-RESULT:".length))
   } catch {
     // Do not expose unexpected sandbox output through a JSON parser error.
     throw new Error("Could not confirm sandbox cleanup")

@@ -185,5 +185,16 @@ export async function recoverStaleClaims(before: Date): Promise<number> {
       recovered++
     })
   }
-  return recovered
+  // Cleanup requests are capped at three minutes and replacement requests at
+  // five. They do not have QueuedPrompt rows, so recover their leases directly.
+  const reservations = await prisma.chat.updateMany({
+    where: {
+      OR: [{ queueDispatchId: { startsWith: "cleanup:" } }, { queueDispatchId: { startsWith: "replace:" } }],
+      lastActiveAt: { lt: before },
+      status: { in: ["pending", "ready", "error"] },
+      backgroundSessionId: null, activeAssistantMessageId: null,
+    },
+    data: { queueDispatchId: null },
+  })
+  return recovered + reservations.count
 }

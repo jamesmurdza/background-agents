@@ -31,6 +31,22 @@ databaseDescribe("explicit terminal queue recovery on a real database", () => {
     const observed = await prisma.chat.findUniqueOrThrow({ where: { id: chat.id } })
     return { ...observed, assistantMessageId, first, second }
   }
+  it("releases expired cleanup leases while preserving live reservations and queue settings", async () => {
+    const old = new Date(Date.now() - 8 * 60_000)
+    const create = (lease: string, lastActiveAt: Date, queuePaused: boolean) => prisma.chat.create({
+      data: { userId, repo: "__new__", status: "ready", queueDispatchId: lease, lastActiveAt, queuePaused },
+    })
+    const stale = await create("cleanup:dead", old, false)
+    const paused = await create("replace:dead", old, true)
+    const live = await create("cleanup:live", new Date(), false)
+    await queue.recoverStaleClaims(new Date(Date.now() - 7 * 60_000))
+    const [a, b, c] = await Promise.all([stale, paused, live].map((chat) => prisma.chat.findUniqueOrThrow({ where: { id: chat.id } })))
+    expect(a.queueDispatchId).toBeNull()
+    expect(a.queuePaused).toBe(false)
+    expect(b.queueDispatchId).toBeNull()
+    expect(b.queuePaused).toBe(true)
+    expect(c.queueDispatchId).toBe("cleanup:live")
+  })
   it("continues only remaining FIFO items and ignores repeated/stale clicks", async () => {
     const chat = await failedChat()
     const intent = { updatedAt: chat.updatedAt.getTime(), assistantMessageId: chat.assistantMessageId }

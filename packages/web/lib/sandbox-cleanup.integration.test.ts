@@ -13,7 +13,7 @@ vi.mock("./sandbox-storage", async (importOriginal) => {
     ...actual,
     readSandboxStorage: vi.fn(async () => ({
       filesystems: ["/home/daytona", "/tmp"].map((path) => ({
-        path, totalBytes: 5 * 1024 ** 3, availableBytes: 200 * 1024 ** 2, availableInodes: 10000,
+        path, totalBytes: 5 * 1024 ** 3, availableBytes: 200 * 1024 ** 2, totalInodes: 20000, availableInodes: 10000,
       })),
     })),
   }
@@ -36,7 +36,7 @@ function sandbox() {
       // Exercise the real Node cleanup script against disposable test files.
       const result = await execute("bash", ["-c", command.replaceAll("/home/daytona", fixture)])
       // Restore logical paths in the script report for the server allowlist.
-      return { exitCode: 0, result: result.stdout.replaceAll(fixture, "/home/daytona") }
+      return { exitCode: 0, result: "node startup warning\n" + result.stdout.replaceAll(fixture, "/home/daytona") + "\ntrailing warning" }
     } },
   } as unknown as Sandbox
 }
@@ -45,7 +45,7 @@ describe("explicit sandbox cache cleanup", () => {
   it("reports insufficient capacity after cleanup instead of starting another agent", async () => {
     const capacity = {
       filesystems: ["/home/daytona", "/tmp"].map((path) => ({
-        path, totalBytes: 5 * 1024 ** 3, availableBytes: 2 * 1024 ** 2, availableInodes: 1000,
+        path, totalBytes: 5 * 1024 ** 3, availableBytes: 2 * 1024 ** 2, totalInodes: 2000, availableInodes: 1000,
       })),
     }
     vi.mocked(readSandboxStorage).mockResolvedValueOnce(capacity).mockResolvedValueOnce(capacity)

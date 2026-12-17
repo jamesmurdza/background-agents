@@ -10,6 +10,7 @@ export const maxDuration = 180
 
 /** Explicit, owner-only cleanup. Never recreates a missing sandbox. */
 export async function POST(req: Request, { params }: { params: Promise<{ chatId: string }> }) {
+  const deadline = Date.now() + maxDuration * 1000
   const auth = await requireAuth()
   if (isAuthError(auth)) return auth
   const { chatId } = await params
@@ -36,23 +37,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
         { queueDispatchId: { startsWith: "cleanup:" }, lastActiveAt: { lt: new Date(Date.now() - 4 * 60_000) } },
       ],
     },
-    data: { queueDispatchId: claimId, queuePaused: true, lastActiveAt: new Date() },
+    data: { queueDispatchId: claimId, lastActiveAt: new Date() },
   })
   if (reserved.count !== 1) return Response.json({ error: "The chat is busy. Stop the agent before freeing disk space." }, { status: 409 })
+  let readyToRetry = false
   try {
     const daytona = new Daytona({ apiKey, requestTimeoutMs: 15_000 })
     const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
     if (sandbox instanceof Response) return sandbox
     // Cleanup must remain available even when capacity is too low to send.
-    await ensureSandboxStarted(sandbox, 30, { installTools: false })
-    return Response.json(await cleanSandboxCaches(sandbox))
+    // Leave 60 seconds for two capacity checks, cache removal and DB release.
+    const startupBudget = Math.min(120, Math.ceil((deadline - Date.now()) / 1000) - 60)
+    if (startupBudget < 1) throw new Error("Cleanup startup timed out. Check sandbox state and try again.")
+    await ensureSandboxStarted(sandbox, startupBudget, { installTools: false })
+    const result = await cleanSandboxCaches(sandbox)
+    readyToRetry = result.readyToRetry
+    return Response.json(result)
   } catch (error) {
     console.error(`[sandbox-cleanup] Failed for chat ${chatId}:`, error instanceof Error ? error.name : "Unknown error")
     return internalError(error)
   } finally {
     await prisma.chat.updateMany({
       where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId },
-      data: { queueDispatchId: null, queuePaused: true },
+      data: { queueDispatchId: null, ...(readyToRetry ? {} : { queuePaused: true }) },
     })
   }
 }

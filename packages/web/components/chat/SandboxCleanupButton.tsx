@@ -38,8 +38,24 @@ export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled, on
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sandboxId }),
       })
-      const data = await response.json() as CleanupResult & { error?: string }
-      if (!response.ok) throw new Error(data.error || "Could not free disk space. Try again.")
+      if (!response.ok) {
+        const text = await response.text()
+        let explanation = response.status === 504
+          ? "Cleanup timed out. Check usage before trying again."
+          : "Could not free disk space. Try again."
+        try {
+          const body: unknown = JSON.parse(text)
+          if (body && typeof body === "object" && "error" in body && typeof body.error === "string") explanation = body.error
+        } catch {
+          // Proxy errors may be HTML. Keep a stable explanation, never parser output.
+          console.warn("[sandbox-cleanup] Non-JSON error response:", response.status)
+        }
+        throw new Error(explanation)
+      }
+      const data = await response.json().catch(() => {
+        // A successful HTTP response still needs a readable cleanup report.
+        throw new Error("Could not confirm cleanup. Check usage before trying again.")
+      }) as CleanupResult
       setResult(data)
     } catch (failure) {
       // Keep the dialog open with an explanation so cleanup can be retried.

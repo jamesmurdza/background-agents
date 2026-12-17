@@ -35,14 +35,23 @@ describe("owner-requested sandbox cleanup", () => {
     expect(response.status).toBe(200)
     expect(mocks.reserve.mock.calls[0][0]).toMatchObject({
       where: { userId: "owner", sandboxId: "sandbox", backgroundSessionId: null, activeAssistantMessageId: null },
-      data: { queueDispatchId: expect.stringMatching(/^cleanup:/), queuePaused: true },
+      data: { queueDispatchId: expect.stringMatching(/^cleanup:/) },
     })
-    expect(mocks.start).toHaveBeenCalledWith({ id: "sandbox" }, 30, { installTools: false })
+    expect(mocks.start).toHaveBeenCalledWith({ id: "sandbox" }, expect.any(Number), { installTools: false })
+    expect(mocks.start.mock.calls[0][1]).toBeGreaterThan(30)
+    expect(mocks.start.mock.calls[0][1]).toBeLessThanOrEqual(120)
+    expect(mocks.reserve.mock.calls[0][0].data).not.toHaveProperty("queuePaused")
+    expect(mocks.reserve.mock.calls[1][0].data).not.toHaveProperty("queuePaused")
     expect(mocks.clean).toHaveBeenCalledWith({ id: "sandbox" })
     expect(mocks.reserve.mock.calls[1][0]).toMatchObject({
       where: { queueDispatchId: mocks.reserve.mock.calls[0][0].data.queueDispatchId },
-      data: { queueDispatchId: null, queuePaused: true },
+      data: { queueDispatchId: null },
     })
+  })
+  it("keeps unsafe capacity from resuming queued prompts", async () => {
+    mocks.clean.mockResolvedValue({ readyToRetry: false })
+    expect((await POST(request(), context)).status).toBe(200)
+    expect(mocks.reserve.mock.calls[1][0].data).toEqual({ queueDispatchId: null, queuePaused: true })
   })
   it("rejects another user's chat before accessing Daytona", async () => {
     mocks.chat.mockResolvedValue({ userId: "other", sandboxId: "sandbox" })
