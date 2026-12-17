@@ -78,7 +78,7 @@ export interface BackgroundSession {
   getPid(): Promise<number | null>
 
   /** Cancel the current turn */
-  cancel(): Promise<void>
+  cancel(options?: { writeMetadata?: boolean }): Promise<void>
 }
 
 /**
@@ -283,7 +283,16 @@ class BackgroundSessionImpl implements BackgroundSession {
     return handle?.pgid ?? null
   }
 
-  async cancel(): Promise<void> {
+  async cancel(options: { writeMetadata?: boolean } = {}): Promise<void> {
+    if (options.writeMetadata === false) {
+      const handle = await this.reattach()
+      // Without an acknowledged execution we cannot fence a delayed launch on
+      // a full disk. The host must fall back to stopping the whole sandbox.
+      if (!handle) throw new Error("Cannot confirm a launched job for disk-full cancellation")
+      await this.jobs.cancel(handle, { writeMetadata: false })
+      this.cancelled = true
+      return
+    }
     const meta = await this.readMeta()
     if (meta?.launchProtocol === 1 && meta.jobId) {
       await this.jobs.abort(meta.jobId, this.sessionDir)
