@@ -37,15 +37,15 @@ beforeEach(() => {
 describe("POST /api/user/push-subscriptions", () => {
   it("upserts a web subscription keyed on endpoint", async () => {
     const res = await post({
-      endpoint: "https://push.example/abc",
+      endpoint: "https://fcm.googleapis.com/fcm/send/abc",
       keys: { p256dh: "p1", auth: "a1" },
     })
 
     expect(res.status).toBe(200)
     expect(prisma.pushSubscription.upsert).toHaveBeenCalledWith({
-      where: { endpoint: "https://push.example/abc" },
+      where: { endpoint: "https://fcm.googleapis.com/fcm/send/abc" },
       update: { userId: "user-1", kind: "web", p256dh: "p1", auth: "a1" },
-      create: { userId: "user-1", kind: "web", endpoint: "https://push.example/abc", p256dh: "p1", auth: "a1" },
+      create: { userId: "user-1", kind: "web", endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "p1", auth: "a1" },
     })
   })
 
@@ -56,15 +56,38 @@ describe("POST /api/user/push-subscriptions", () => {
   })
 
   it("rejects a web subscription missing keys", async () => {
-    const res = await post({ endpoint: "https://push.example/abc" })
+    const res = await post({ endpoint: "https://fcm.googleapis.com/fcm/send/abc" })
     expect(res.status).toBe(400)
     expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
   })
 
   it("401s when not signed in", async () => {
     vi.mocked(requireAuth).mockResolvedValue(Response.json({ error: "Unauthorized" }, { status: 401 }))
-    const res = await post({ endpoint: "https://push.example/abc", keys: { p256dh: "p1", auth: "a1" } })
+    const res = await post({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "p1", auth: "a1" } })
     expect(res.status).toBe(401)
+  })
+
+  it.each([
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/abc",
+    "https://wns2-par02p.notify.windows.com/w/?token=abc",
+  ])("accepts a known push service endpoint: %s", async (endpoint) => {
+    const res = await post({ endpoint, keys: { p256dh: "p1", auth: "a1" } })
+    expect(res.status).toBe(200)
+  })
+
+  it.each([
+    ["plain http", "http://fcm.googleapis.com/fcm/send/abc"],
+    ["an unknown host", "https://push.example/abc"],
+    ["an internal address", "https://169.254.169.254/latest/meta-data"],
+    ["a lookalike suffix", "https://evil-push.apple.com.attacker.io/abc"],
+    ["a bare suffix domain", "https://push.apple.com.evil/abc"],
+    ["a non-URL", "not a url"],
+  ])("rejects %s", async (_label, endpoint) => {
+    const res = await post({ endpoint, keys: { p256dh: "p1", auth: "a1" } })
+    expect(res.status).toBe(400)
+    expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
   })
 })
 

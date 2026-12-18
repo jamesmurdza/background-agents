@@ -32,6 +32,35 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0
 }
 
+/** Exact hosts of the browser push services we deliver to. */
+const PUSH_SERVICE_HOSTS = ["fcm.googleapis.com"]
+/** Host suffixes for push services that shard across subdomains. */
+const PUSH_SERVICE_HOST_SUFFIXES = [
+  ".push.services.mozilla.com",
+  ".push.apple.com",
+  ".notify.windows.com",
+]
+
+/**
+ * The server POSTs to whatever endpoint is stored here, so only accept https
+ * URLs on a known browser push service — otherwise a user could register an
+ * arbitrary URL (an internal address, say) and make the server request it.
+ */
+function isAllowedPushEndpoint(endpoint: string): boolean {
+  let url: URL
+  try {
+    url = new URL(endpoint)
+  } catch {
+    return false
+  }
+  if (url.protocol !== "https:") return false
+  const host = url.hostname.toLowerCase()
+  return (
+    PUSH_SERVICE_HOSTS.includes(host) ||
+    PUSH_SERVICE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
+  )
+}
+
 export async function POST(req: NextRequest): Promise<Response> {
   const authResult = await requireAuth()
   if (isAuthError(authResult)) return authResult
@@ -46,6 +75,9 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   if (!isNonEmptyString(body.endpoint)) {
     return badRequest("endpoint is required")
+  }
+  if (!isAllowedPushEndpoint(body.endpoint)) {
+    return badRequest("endpoint must be an https URL on a supported push service")
   }
   const kind: AllowedKind = isNonEmptyString(body.kind) && ALLOWED_KINDS.includes(body.kind as AllowedKind)
     ? (body.kind as AllowedKind)
