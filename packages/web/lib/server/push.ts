@@ -9,7 +9,8 @@
  * deployments that haven't configured push.
  */
 import "server-only"
-import webpush from "web-push"
+// Named imports: web-push 4 is an ES module with no default export.
+import { sendNotification, setVapidDetails } from "web-push"
 import { prisma } from "@/lib/db/prisma"
 
 export interface WebPushPayload {
@@ -38,7 +39,7 @@ function ensureVapidConfigured(): boolean {
   // VAPID requires a contact URI; a generic mailto is fine when the operator
   // hasn't set one, since push services only use it to reach them about abuse.
   const subject = process.env.VAPID_SUBJECT ?? "mailto:support@example.com"
-  webpush.setVapidDetails(subject, publicKey, privateKey)
+  setVapidDetails(subject, publicKey, privateKey)
   vapidConfigured = true
   return true
 }
@@ -74,7 +75,7 @@ export async function sendWebPushToUser(userId: string, payload: WebPushPayload)
   await Promise.all(
     subscriptions.map(async (sub) => {
       try {
-        await webpush.sendNotification(
+        await sendNotification(
           {
             endpoint: sub.endpoint,
             keys: { p256dh: sub.p256dh ?? "", auth: sub.auth ?? "" },
