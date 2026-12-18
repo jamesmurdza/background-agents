@@ -125,11 +125,12 @@ Use the Gmail or Google Drive settings button in the MCP picker to configure a s
 
 Drive's **Download files** and **Upload files** switches independently control transfers between Drive and the agent's workspace. Downloads support binary files (up to 20 MB) and Google document exports; uploads create new files (up to 4 MB). Transfers use five-minute URLs, with permissions checked again when used. Upload requires a Google account linked with write access. Existing saved tool selections are preserved; choose a preset or enable the switches to add transfers.
 
-To email users when a scheduled agent run finishes, set a [Tinysend](https://tinysend.com/developers/transactional) mailbox-scoped key. Without it, nothing is sent. Create the key on a Tinysend **Mailbox**, not a Newsletter: a newsletter's sender can't send transactional email, and Tinysend rejects it with `422 mailbox_not_found`. Emails come from the mailbox's address, or from its verified custom domain address if you've set one up:
+To email users when a scheduled agent run finishes, set a [Tinysend](https://tinysend.com/developers/transactional) mailbox-scoped key. Without it, nothing is sent. Create the key on a Tinysend **Mailbox**, not a Newsletter: a newsletter's sender can't send transactional email, and Tinysend rejects it with `422 mailbox_not_found`. By default emails go from `backgrounder-notifications@tinysend.com`; set `TINYSEND_FROM` to override that:
 
 ```bash
 TINYSEND_API_KEY="sk_mbx_..."
-# Only needed with an account-wide sk_ key, to choose which mailbox sends:
+# Only needed with an account-wide sk_ key, to choose which mailbox sends.
+# Unset, emails go from backgrounder-notifications@tinysend.com:
 # TINYSEND_FROM="notifications@backgrounder.dev"
 ```
 

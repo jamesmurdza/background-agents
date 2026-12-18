@@ -8,9 +8,11 @@
  *                     Must belong to a Tinysend *Mailbox*; a Newsletter's
  *                     sender can't send transactional mail (422
  *                     mailbox_not_found).
- *   TINYSEND_FROM     optional. With a mailbox key, Tinysend sends from that
- *                     mailbox's address (its verified custom domain if it has
- *                     one), so leave this unset. Only needed with an
+ *   TINYSEND_FROM     optional sender address. Defaults to
+ *                     backgrounder-notifications@tinysend.com when unset. With
+ *                     a mailbox key, Tinysend sends from that mailbox's
+ *                     address (its verified custom domain if it has one), so
+ *                     normally leave this unset. Only needed with an
  *                     account-wide sk_ key, to pick the mailbox.
  *
  * With no API key the send is skipped (logged, not thrown), so local dev and
@@ -20,6 +22,8 @@
 const TINYSEND_EMAILS_URL = "https://api.tinysend.com/v1/emails"
 /** Don't let a slow email provider stall the lifecycle cron. */
 const SEND_TIMEOUT_MS = 10_000
+/** Sender used when TINYSEND_FROM is not set. */
+const DEFAULT_FROM = "backgrounder-notifications@tinysend.com"
 
 export interface TransactionalEmail {
   to: string
@@ -58,7 +62,7 @@ export async function sendEmail(email: TransactionalEmail): Promise<SendEmailRes
     method: "POST",
     headers,
     body: JSON.stringify({
-      ...(process.env.TINYSEND_FROM ? { from: process.env.TINYSEND_FROM } : {}),
+      from: process.env.TINYSEND_FROM || DEFAULT_FROM,
       to: email.to,
       subject: email.subject,
       html: email.html,
