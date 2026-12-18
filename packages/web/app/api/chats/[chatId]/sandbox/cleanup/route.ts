@@ -42,7 +42,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
     data: { queueDispatchId: claimId, lastActiveAt: new Date() },
   })
   if (reserved.count !== 1) return Response.json({ error: "The chat is busy. Stop the agent before freeing disk space." }, { status: 409 })
-  let readyToRetry = false
   let operation = "lookup sandbox"
   try {
     const daytona = new Daytona({ apiKey, requestTimeoutMs: 15_000 })
@@ -56,7 +55,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
     await ensureSandboxStarted(sandbox, startupBudget, { installTools: false })
     operation = "remove caches and verify storage"
     const result = await cleanSandboxCaches(sandbox)
-    readyToRetry = result.readyToRetry
     return Response.json(result)
   } catch (error) {
     console.error(`[sandbox-cleanup] Failed for chat ${chatId}:`, { sandboxId: chat.sandboxId, operation, ...sandboxErrorDetails(error) })
@@ -65,7 +63,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
   } finally {
     await prisma.chat.updateMany({
       where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId },
-      data: { queueDispatchId: null, ...(readyToRetry ? {} : { queuePaused: true }) },
+      data: { queueDispatchId: null },
     })
   }
 }

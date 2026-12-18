@@ -48,10 +48,24 @@ describe("owner-requested sandbox cleanup", () => {
       data: { queueDispatchId: null },
     })
   })
-  it("keeps unsafe capacity from resuming queued prompts", async () => {
+  it("preserves queue settings when capacity remains low", async () => {
     mocks.clean.mockResolvedValue({ readyToRetry: false })
     expect((await POST(request(), context)).status).toBe(200)
-    expect(mocks.reserve.mock.calls[1][0].data).toEqual({ queueDispatchId: null, queuePaused: true })
+    expect(mocks.reserve.mock.calls[1][0].data).toEqual({ queueDispatchId: null })
+  })
+  it.each([true, false])("preserves a concurrent pause/resume choice from an initially paused=%s queue", async (initiallyPaused) => {
+    let queuePaused = initiallyPaused
+    mocks.reserve.mockImplementation(async ({ data }) => {
+      if ("queuePaused" in data) queuePaused = data.queuePaused
+      return { count: 1 }
+    })
+    mocks.clean.mockImplementationOnce(async () => {
+      queuePaused = !initiallyPaused
+      throw new Error("Cleanup interrupted")
+    })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    expect((await POST(request(), context)).status).toBe(503)
+    expect(queuePaused).toBe(!initiallyPaused)
   })
   it("rejects another user's chat before accessing Daytona", async () => {
     mocks.chat.mockResolvedValue({ userId: "other", sandboxId: "sandbox" })
@@ -74,6 +88,7 @@ describe("owner-requested sandbox cleanup", () => {
     expect((await POST(request(), context)).status).toBe(410)
     expect(mocks.clean).not.toHaveBeenCalled()
     expect(mocks.reserve).toHaveBeenCalledTimes(2)
+    expect(mocks.reserve.mock.calls[1][0].data).toEqual({ queueDispatchId: null })
   })
   it.each(["startup", "cleanup"])("releases the reservation when %s fails", async (stage) => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {})
@@ -81,6 +96,7 @@ describe("owner-requested sandbox cleanup", () => {
     else mocks.clean.mockRejectedValue(new Error("Cleanup failed"))
     expect((await POST(request(), context)).status).toBe(503)
     expect(mocks.reserve).toHaveBeenCalledTimes(2)
+    expect(mocks.reserve.mock.calls[1][0].data).toEqual({ queueDispatchId: null })
   })
   it("does not expose SDK error messages", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {})

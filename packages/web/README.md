@@ -114,9 +114,10 @@ The dialog reports free space after cleanup and whether it is sufficient to
 retry. If no eligible caches exist or space remains low, use the terminal or
 ask an admin to increase **Sandbox resources**. Cleanup reserves the chat
 against concurrent sends and queue dispatch without changing its queue pause
-setting. It never sends another agent prompt directly. Success with sufficient
-capacity preserves the pause setting, so a previously unpaused queue may resume
-through its worker. Failure or insufficient capacity pauses the queue. The
+setting, including pause/resume choices made while cleanup is running. Success,
+failure, and insufficient capacity only release the cleanup reservation.
+Cleanup never sends another agent prompt directly; an unpaused queue may resume
+through its worker, with confirmed low capacity still blocking agent sends. The
 error-banner cleanup action refreshes chat/queue state after every attempt.
 Maintenance clears abandoned cleanup/replacement reservations after their
 workers can no longer be running. New lease IDs contain a server timestamp;
