@@ -149,7 +149,9 @@ export interface SandboxJobs {
    * fallback. Resolves only after liveness checks confirm termination; rejects
    * on command/verification failure. The cgroup is removed when empty.
    */
-  cancel(handle: JobHandle): Promise<void>
+  // writeMetadata:false is for already-launched jobs on full disks. It does
+  // not fence future launches; callers must hold exclusive execution ownership.
+  cancel(handle: JobHandle, options?: { writeMetadata?: boolean }): Promise<void>
   /** Fence a known attempt against late launch, then confirm any job stopped.
    * Safe even if start never happened or its response was lost. */
   abort(jobId: string, root?: string): Promise<void>
