@@ -8,8 +8,9 @@ import { meterAssistantTurn } from "@/lib/server/token-metering"
 import { releaseTurnSecrets } from "@/lib/server/turn-secrets"
 import { meterTurnNow } from "./meter-turn"
 
-import { autoPushChat } from "@/lib/git/auto-push"
+import { autoPushChat, type PushInfo } from "@/lib/git/auto-push"
 import { refreshUncommittedFilesWarning } from "@/lib/server/uncommitted-files-warning"
+import { notifyTurnCompletion } from "@/lib/server/turn-completion-notifier"
 import type { ChatWithMessages } from "./types"
 import { abandonFinalization, claimTurnFinalization, releaseTurn, type ActiveTurn } from "@/lib/server/turn-ownership"
 import { persistAgentSnapshot } from "@/app/api/agent/stream/_lib/persist-snapshot"
@@ -34,6 +35,13 @@ type DyingChat = {
   sessionId: string | null
   backgroundSessionId: string | null
   activeAssistantMessageId: string | null
+  /** Optional: names the chat in the "Agent failed" push when present. */
+  displayName?: string | null
+}
+
+/** The chat's repo as the completion notification shows it ("__new__" has no remote). */
+function notifyRepo(repo: string | null | undefined): string | undefined {
+  return repo && repo !== "__new__" ? repo : undefined
 }
 
 function activeTurn(chat: DyingChat): ActiveTurn | null {
@@ -65,6 +73,7 @@ export async function finalizeInteractiveChat(
   if (!saved.persisted) {
     return false
   }
+  let pushInfo: PushInfo | undefined
   // 2. Finalize the turn
   if (chat.sandboxId && chat.backgroundSessionId) {
     try {
@@ -96,13 +105,13 @@ export async function finalizeInteractiveChat(
       //    backend routine the SSE stream calls — conflict guard, deduped
       //    failure message, stale-failure cleanup all live in autoPushChat.
       if (chat.branch && chat.repo && chat.repo !== "__new__") {
-        await autoPushChat({
+        pushInfo = (await autoPushChat({
           sandbox,
           repoPath: `${PATHS.SANDBOX_HOME}/project`,
           chatId: chat.id,
           userId: chat.userId,
           branch: chat.branch,
-        })
+        })) ?? undefined
       }
 
       // Independent of auto-push: a new-repo chat has no remote to push to,
@@ -121,6 +130,18 @@ export async function finalizeInteractiveChat(
 
   // 4. Update chat status
   released = await releaseTurn(turn, claimId, "ready", snapshot.sessionId)
+  // 5. Web push for a turn that finished with no client attached. Only after
+  //    a successful release, so a lost claim never notifies (whoever owns the
+  //    turn does). Never throws.
+  if (released) {
+    await notifyTurnCompletion({
+      userId: chat.userId,
+      chatId: chat.id,
+      chatName: chat.displayName ?? undefined,
+      status: "completed",
+      push: pushInfo ? { ...pushInfo, repo: notifyRepo(chat.repo) } : undefined,
+    })
+  }
   return released
   } finally {
     if (!released) await abandonFinalization(turn, claimId)
@@ -207,6 +228,16 @@ export async function markChatError(
     update: {},
   })
   released = await releaseTurn(turn, claimId, "error", snapshot.sessionId)
+  // "Agent failed" push, only once this call has released the turn (see
+  // finalizeInteractiveChat). Never throws.
+  if (released) {
+    await notifyTurnCompletion({
+      userId: chat.userId,
+      chatId: chat.id,
+      chatName: chat.displayName ?? undefined,
+      status: "error",
+    })
+  }
   return released
   } finally {
     // A failed write/release leaves the execution pointer available for retry.

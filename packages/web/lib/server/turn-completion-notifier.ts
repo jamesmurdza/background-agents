@@ -7,10 +7,12 @@
  * buildCompletionNotificationText does for the client, so two pushes never
  * land back-to-back for the same turn.
  *
- * Called today from the interactive stream route, right after auto-push
- * (app/api/agent/stream/route.ts). Written to be reusable from the
- * agent-lifecycle cron too, for turns that finish with no client attached —
- * not wired up there yet; scheduled job runs are out of scope for now.
+ * Called for interactive chats from whichever path finalizes the turn: the
+ * stream route (app/api/agent/stream/route.ts) when a client is attached, or
+ * the agent-lifecycle cron (app/api/cron/agent-lifecycle/_lib/interactive.ts)
+ * when none is. Both call it only after they've released the turn, so the
+ * finalization claim guarantees one notification per turn. Scheduled job
+ * runs don't notify yet.
  */
 import "server-only"
 import { prisma } from "@/lib/db/prisma"

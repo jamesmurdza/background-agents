@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ persist: vi.fn(), update: vi.fn(), upsert: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), failure: vi.fn(), record: vi.fn(), cancel: vi.fn(), snapshot: vi.fn(), stop: vi.fn(), autoPush: vi.fn(), refreshUncommitted: vi.fn() }))
+const mocks = vi.hoisted(() => ({ persist: vi.fn(), update: vi.fn(), upsert: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), failure: vi.fn(), record: vi.fn(), cancel: vi.fn(), snapshot: vi.fn(), stop: vi.fn(), autoPush: vi.fn(), refreshUncommitted: vi.fn(), notify: vi.fn() }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { message: { update: mocks.update, upsert: mocks.upsert } } }))
 vi.mock("@/lib/agent-session", () => ({ finalizeTurn: vi.fn(), cancelBackgroundAgent: mocks.cancel, snapshotBackgroundAgent: mocks.snapshot }))
 vi.mock("@/lib/server/turn-ownership", () => ({ claimTurnFinalization: mocks.claim, releaseTurn: mocks.release, abandonFinalization: mocks.abandon }))
@@ -10,6 +10,7 @@ vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("./meter-turn", () => ({ meterTurnNow: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: mocks.autoPush }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: mocks.refreshUncommitted }))
+vi.mock("@/lib/server/turn-completion-notifier", () => ({ notifyTurnCompletion: mocks.notify }))
 import { finalizeInteractiveChat, markChatError, stopInteractiveChat } from "./interactive"
 
 const chat = { id: "chat", userId: "user", repo: "__new__", branch: null, sandboxId: "sandbox", backgroundSessionId: "session", activeAssistantMessageId: "assistant", messages: [{ id: "assistant" }] } as never
@@ -110,5 +111,63 @@ describe("cron finalization durability", () => {
     expect(mocks.record.mock.calls[0][3]).toBe(false)
     expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({ snapshot }))
     expect(mocks.release).toHaveBeenCalledWith(expect.anything(), expect.anything(), "error", undefined)
+  })
+})
+
+describe("cron completion notifications", () => {
+  const repoChat = { ...(chat as object), repo: "acme/widgets", branch: "feature", displayName: "Fix bug" } as never
+
+  it("sends exactly one push for a finalized completed turn, with the push info", async () => {
+    mocks.autoPush.mockResolvedValue({ branch: "feature", commits: 2, commitSha: "abc123" })
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(true)
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify).toHaveBeenCalledWith({
+      userId: "user",
+      chatId: "chat",
+      chatName: "Fix bug",
+      status: "completed",
+      push: { branch: "feature", commits: 2, commitSha: "abc123", repo: "acme/widgets" },
+    })
+    expect(mocks.release.mock.invocationCallOrder[0]).toBeLessThan(mocks.notify.mock.invocationCallOrder[0])
+  })
+
+  it("omits push info when auto-push didn't advance the remote", async () => {
+    mocks.autoPush.mockResolvedValue(null)
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(true)
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify.mock.calls[0][0].push).toBeUndefined()
+  })
+
+  it("sends exactly one 'error' push for a finalized failed turn", async () => {
+    expect(await markChatError(repoChat, "failure", daytona, { ...snapshot, status: "error" })).toBe(true)
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify).toHaveBeenCalledWith({ userId: "user", chatId: "chat", chatName: "Fix bug", status: "error" })
+  })
+
+  it("sends one push, not two, when finalize hands a recorded failure to markChatError", async () => {
+    mocks.failure.mockResolvedValue({ reason: "time limit", executionStopped: true })
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(true)
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify.mock.calls[0][0].status).toBe("error")
+  })
+
+  it("sends nothing when the finalization claim is lost", async () => {
+    mocks.claim.mockResolvedValue(null)
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(false)
+    expect(await markChatError(repoChat, "failure", daytona, { ...snapshot, status: "error" })).toBe(false)
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when release no longer owns the turn", async () => {
+    mocks.release.mockResolvedValue(false)
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(false)
+    expect(await markChatError(repoChat, "failure", daytona, { ...snapshot, status: "error" })).toBe(false)
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when the final snapshot can't be saved", async () => {
+    mocks.persist.mockResolvedValue({ persisted: false })
+    expect(await finalizeInteractiveChat(repoChat, snapshot, daytona)).toBe(false)
+    expect(mocks.notify).not.toHaveBeenCalled()
   })
 })
