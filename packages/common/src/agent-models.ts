@@ -73,7 +73,7 @@ export const SHARED_GEMINI_POOL_PRO_MODELS = new Set<string>([
 /**
  * Claude Code models the server-shared Claude pool must NOT unlock. Unlike every
  * other anthropic model on claude-code, these run only on the user's OWN key or
- * subscription token — never the free shared pool. Fable ($10/M) is too costly to
+ * subscription token — never the free shared pool. Fable is too costly to
  * serve for free, so it's BYOK-only. This also retroactively gates existing chats
  * still pointed at such a model: with no personal Anthropic credential the picker
  * shows a lock and the send path (hasRequiredCredentials) blocks the turn.
@@ -83,12 +83,12 @@ export const SHARED_CLAUDE_POOL_EXCLUDED_MODELS = new Set<string>(["fable"])
 export const agentModels: Record<Agent, ModelOption[]> = {
   "claude-code": [
     { value: "sonnet", label: "Sonnet", requiresKey: "anthropic", priceUsdPerM: 2 },
-    { value: "opus", label: "Opus", requiresKey: "anthropic", priceUsdPerM: 5 },
-    { value: "haiku", label: "Haiku", requiresKey: "anthropic", priceUsdPerM: 1 },
+    { value: "opus", label: "Opus", requiresKey: "anthropic", priceUsdPerM: 4 },
+    { value: "haiku", label: "Haiku", requiresKey: "anthropic", priceUsdPerM: 0.1 },
     // BYOK-only: excluded from the shared Claude pool (see
     // SHARED_CLAUDE_POOL_EXCLUDED_MODELS). priceUsdPerM is shown as an indicative
     // list rate even though the user runs it on their own key.
-    { value: "fable", label: "Fable", requiresKey: "anthropic", priceUsdPerM: 10 },
+    { value: "fable", label: "Fable", requiresKey: "anthropic", priceUsdPerM: 8 },
     { value: "default", label: "Auto", requiresKey: "anthropic" },
     { value: "best", label: "Best", requiresKey: "anthropic" },
   ],
@@ -188,6 +188,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // OpenAI direct models — route to OpenAI on the user's own OpenAI key.
     // The GPT-3.5/4/4o/4.1, GPT-5/5.1 and o-series ids are shut down or
     // deprecated (see developers.openai.com/api/docs/deprecations).
+    { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
@@ -263,14 +264,15 @@ export const agentModels: Record<Agent, ModelOption[]> = {
   ],
   "codex": [
     // GPT-5.5 retired from Codex/ChatGPT sign-in (Oct 14, 2026) — see
-    // https://learn.chatgpt.com/docs/models. GPT-6.2 Astra/Sol are the
-    // current generation (Astra for demanding projects, Sol for everyday
-    // tasks); GPT-6.1 Sol/Terra and GPT-6 Astra/Luna are still offered.
+    // https://learn.chatgpt.com/docs/models. GPT-6.2 Astra has been
+    // superseded by GPT-6.3 Astra for demanding projects; Sol handles everyday
+    // tasks. GPT-6.1 Sol/Terra and GPT-6 Astra/Luna are still offered.
     // GPT-6 Sol exists upstream but has no Codex model card, so it's not listed.
     // priceUsdPerM is the input $/M-token rate from OpenAI's published API
     // pricing (developers.openai.com/api/docs/pricing) — codex is a
     // SHARED_POOL_AGENTS entry (see shared-pool.ts), so these models need a
     // price the same way the Claude shared pool does.
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai", priceUsdPerM: 8 },
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai", priceUsdPerM: 8 },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai", priceUsdPerM: 2 },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai", priceUsdPerM: 2 },
@@ -342,6 +344,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // gpt-4o/gpt-4-turbo and claude-sonnet-4-5/claude-opus-4-5 are shut down or
     // deprecated upstream.
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
@@ -440,6 +443,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // ── BYOK: OpenAI ──
     // gpt-5, gpt-5-mini, gpt-4.1, gpt-4o, o3 and o4-mini are shut down or
     // deprecated (developers.openai.com/api/docs/deprecations).
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
@@ -505,6 +509,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
     // OpenAI models. gpt-4o(-mini), o3, o3-mini and gpt-5 are shut down or
     // deprecated upstream.
+    { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },

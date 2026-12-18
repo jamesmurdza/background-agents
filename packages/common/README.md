@@ -76,9 +76,8 @@ import {
 
 ### Codex Model Defaults
 
-Codex defaults to `gpt-6.1-sol` (`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`,
-`gpt-6-astra`, and `gpt-6-luna` are also offered; there is no "GPT-6 Sol" — the
-Sol tier only ships as 6.1+). GPT-5.5 was retired from ChatGPT sign-in
+Codex defaults to `gpt-6.1-sol` (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`,
+`gpt-6-astra`, and `gpt-6-luna` are also offered). GPT-5.5 was retired from ChatGPT sign-in
 on Oct 14, 2026, not from the API — it's still offered, but gated to an
 OpenAI API key (`requiresKey: "openai"`, labeled "GPT-5.5 (API key only)").
 When a ChatGPT subscription is connected it takes precedence over an API key,
@@ -89,6 +88,22 @@ subscription is connected; custom-endpoint choices are preserved. This
 resolution does not send prompts or rewrite chat history. Credential checks
 do not prove account/plan access to a particular model; a provider rejection
 still needs the explicit model-selection recovery flow.
+
+### Provider model catalog
+
+The direct OpenAI lists include `gpt-6.3-astra`, the current flagship in the
+[official OpenAI documentation](https://developers.openai.com/api/docs/models).
+Third-party gateways maintain separate catalogs and may offer different models.
+
+Claude Code's `sonnet`, `opus`, and `haiku` aliases resolve to Sonnet 5.5,
+Opus 5.5, and Haiku 5.5 on the Anthropic API; `fable` resolves to Fable 5.2
+except in Claude apps gateway sessions, where it resolves to Fable 5. See
+[Claude Code model configuration](https://code.claude.com/docs/en/model-config).
+The picker displays base input rates of $2, $4, $0.10, and $8 per million tokens,
+respectively, from the [Claude model catalog](https://platform.claude.com/docs/en/models/overview).
+Haiku 5.5 charges higher rates for prompts over 100K tokens. Alias overrides,
+gateways, and older CLI versions can resolve to different model versions and prices.
+Fable remains excluded from the shared Claude pool.
 
 ### GitHub API Helpers
 
