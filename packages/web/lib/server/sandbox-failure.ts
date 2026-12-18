@@ -1,3 +1,4 @@
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import type { Daytona, Sandbox } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
 import { cancelBackgroundAgent, type AgentSnapshot } from "@/lib/agent-session"
@@ -45,7 +46,7 @@ export async function finalizeSandboxFailure(params: {
       } catch (error) {
         // Billing is best effort when toolbox access is broken; it must not
         // strand the turn. Cursors make retries safe from double charging.
-        console.warn("[sandbox-failure] Could not meter failed turn:", error instanceof Error ? error.name : "Unknown error")
+        console.warn("[sandbox-failure] Could not meter failed turn:", sandboxErrorDetails(error))
       }
     }
     if (sandbox) {
@@ -60,7 +61,7 @@ export async function finalizeSandboxFailure(params: {
           } catch (error) {
             // No reliable process handle or toolbox: stop via the control plane
             // rather than releasing a turn whose agent might still be running.
-            console.warn("[sandbox-failure] Scoped cancellation failed; stopping sandbox:", error instanceof Error ? error.name : "Unknown error")
+            console.warn("[sandbox-failure] Scoped cancellation failed; stopping sandbox:", sandboxErrorDetails(error))
           }
         }
         if (agentStopped) await meter() // Capture final tokens produced during termination.

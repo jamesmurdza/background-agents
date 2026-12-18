@@ -1,5 +1,6 @@
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
+import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { ensureSandboxRunning } from "@/lib/sandbox"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
 import type { ReadyTurnSecret } from "@/lib/server/turn-secrets"
@@ -131,6 +132,10 @@ export async function ensureSandboxForChat(params: {
     // "creating" until persistTurn marks the turn running.
     await prisma.chat.update({ where: { id: chatId }, data: { status: "creating" } })
   }
+
+  // Capacity gates agent sends only. Terminal/preview/git ensure calls must
+  // remain available so users can repair a full sandbox.
+  await verifySandboxStorage(sandbox)
 
   return {
     sandbox,

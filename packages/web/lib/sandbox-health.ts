@@ -1,3 +1,4 @@
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import type { Sandbox } from "@daytonaio/sdk"
 import { hasExhaustedInodes, readSandboxStorage } from "./sandbox-storage"
 
@@ -36,7 +37,7 @@ export async function inspectSandboxFailure(sandbox: Sandbox): Promise<SandboxFa
   } catch (error) {
     // A failed health probe cannot establish that the sandbox is broken.
     // Preserve the execution and let the existing transient retry path run.
-    console.warn(`[sandbox-health] Could not inspect sandbox ${sandbox.id}:`, error instanceof Error ? error.name : "Unknown error")
+    console.warn(`[sandbox-health] Could not inspect sandbox ${sandbox.id}:`, sandboxErrorDetails(error))
     return null
   }
 }

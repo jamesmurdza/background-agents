@@ -34,7 +34,7 @@ databaseDescribe("explicit terminal queue recovery on a real database", () => {
   it("releases expired cleanup leases while preserving live reservations and queue settings", async () => {
     const old = new Date(Date.now() - 8 * 60_000)
     const create = (lease: string, lastActiveAt: Date, queuePaused: boolean) => prisma.chat.create({
-      data: { userId, repo: "__new__", status: "ready", queueDispatchId: lease, lastActiveAt, queuePaused },
+      data: { userId, repo: "__new__", status: "ready", queueDispatchId: lease, lastActiveAt, updatedAt: lastActiveAt, queuePaused },
     })
     const stale = await create("cleanup:dead", old, false)
     const paused = await create("replace:dead", old, true)
@@ -46,6 +46,15 @@ databaseDescribe("explicit terminal queue recovery on a real database", () => {
     expect(b.queueDispatchId).toBeNull()
     expect(b.queuePaused).toBe(true)
     expect(c.queueDispatchId).toBe("cleanup:live")
+  })
+  it("uses the embedded server lease clock even if PATCH activity moves to the past or future", async () => {
+    const oldStamp = Date.now() - 8 * 60_000
+    const freshStamp = Date.now()
+    const stale = await prisma.chat.create({ data: { userId, repo: "__new__", status: "ready", queueDispatchId: `cleanup:v1:${oldStamp}:old`, lastActiveAt: new Date(Date.now() + 86_400_000) } })
+    const live = await prisma.chat.create({ data: { userId, repo: "__new__", status: "ready", queueDispatchId: `cleanup:v1:${freshStamp}:live`, lastActiveAt: new Date(0) } })
+    await queue.recoverStaleClaims(new Date(Date.now() - 7 * 60_000))
+    expect((await prisma.chat.findUniqueOrThrow({ where: { id: stale.id } })).queueDispatchId).toBeNull()
+    expect((await prisma.chat.findUniqueOrThrow({ where: { id: live.id } })).queueDispatchId).toBe(`cleanup:v1:${freshStamp}:live`)
   })
   it("continues only remaining FIFO items and ignores repeated/stale clicks", async () => {
     const chat = await failedChat()

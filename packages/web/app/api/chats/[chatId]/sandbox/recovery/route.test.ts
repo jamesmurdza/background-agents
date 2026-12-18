@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), chat: vi.fn(), update: vi.fn(), get: vi.fn(), start: vi.fn(), capacity: vi.fn(), create: vi.fn(), token: vi.fn(), message: vi.fn(), remove: vi.fn() }))
+const mocks = vi.hoisted(() => ({ auth: vi.fn(), chat: vi.fn(), update: vi.fn(), get: vi.fn(), start: vi.fn(), capacity: vi.fn(), create: vi.fn(), token: vi.fn(), message: vi.fn(), remove: vi.fn(), skills: vi.fn() }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class { get = mocks.get } }))
 vi.mock("@/lib/db/api-helpers", () => ({ requireAuth: mocks.auth, isAuthError: (v: unknown) => v instanceof Response,
   getGitHubToken: mocks.token, badRequest: (error: string) => Response.json({ error }, { status: 400 }),
@@ -8,7 +8,7 @@ vi.mock("@/lib/db/prisma", () => {
   const tx = { chat: { findUnique: mocks.chat, updateMany: mocks.update }, message: { create: mocks.message } }
   return { prisma: { ...tx, $transaction: (fn: (value: typeof tx) => unknown) => fn(tx) } }
 })
-vi.mock("@/lib/sandbox", () => ({ ensureSandboxStarted: mocks.start, createSandboxForChat: mocks.create, deleteSandboxQuietly: mocks.remove }))
+vi.mock("@/lib/sandbox", () => ({ ensureSandboxStarted: mocks.start, createSandboxForChat: mocks.create, deleteSandboxQuietly: mocks.remove, installSkillsForRepo: mocks.skills }))
 vi.mock("@/lib/sandbox-storage", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/sandbox-storage")>(), verifySandboxStorage: mocks.capacity,
 }))
@@ -26,7 +26,7 @@ beforeEach(() => {
   mocks.update.mockResolvedValue({ count: 1 })
   mocks.get.mockResolvedValue({ state: "error", recoverable: true })
   mocks.token.mockResolvedValue("test-only")
-  mocks.create.mockResolvedValue({ sandboxId: "new", branch: "agent/work", branchRestored: true })
+  mocks.create.mockResolvedValue({ sandboxId: "new", sandbox: { id: "new" }, branch: "agent/work", branchRestored: true })
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 describe("recovery-first sandbox actions", () => {
@@ -83,15 +83,17 @@ describe("recovery-first sandbox actions", () => {
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ newBranch: "agent/work", restoreExistingBranch: true }))
     expect(mocks.update.mock.calls[1][0]).toMatchObject({ where: { sandboxId: "old", queueDispatchId: expect.stringMatching(/^replace:/) },
       data: { sandboxId: "new", sessionId: null, backgroundSessionId: null, activeAssistantMessageId: null, queuePaused: true, status: "ready" } })
+    expect(mocks.skills).toHaveBeenCalledWith({ id: "new" }, "owner", "owner/repo")
     expect(mocks.message).toHaveBeenCalledOnce()
     expect(remove).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()
   })
-  it.each(["attachment", "message"])("deletes only the new sandbox when the replacement %s fails", async (stage) => {
+  it.each(["skills", "attachment", "message"])("deletes only the new sandbox when the replacement %s fails", async (stage) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     const removeOld = vi.fn()
     mocks.get.mockResolvedValue({ state: "error", recoverable: false, delete: removeOld })
     if (stage === "attachment") mocks.update.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
+    else if (stage === "skills") mocks.skills.mockRejectedValueOnce(new Error("Skills install failed"))
     else mocks.message.mockRejectedValueOnce(new Error("Message insert failed"))
 
     expect((await POST(req("replace", "old", true), context)).status).toBe(503)

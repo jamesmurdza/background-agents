@@ -173,7 +173,7 @@ export async function GET(req: Request) {
               if (await finalizeInteractiveChat(chat, snapshot, daytona)) results.completedInteractive++
             },
             onError: async (error, errorKind, snapshot) => {
-              logLlmProviderError({
+              if (!snapshot.sandboxFailure) logLlmProviderError({
                 userId: chat.userId,
                 agent: chat.agent,
                 model: chat.model,
@@ -318,7 +318,7 @@ export async function GET(req: Request) {
                 results.completedScheduled++
               },
               onError: async (error, errorKind, snapshot) => {
-                logLlmProviderError({
+                if (!snapshot.sandboxFailure) logLlmProviderError({
                   userId: run.job.userId,
                   agent: run.job.agent,
                   model: run.job.model,

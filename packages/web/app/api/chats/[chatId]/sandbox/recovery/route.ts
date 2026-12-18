@@ -1,9 +1,11 @@
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { randomUUID } from "node:crypto"
+import { newMaintenanceLease } from "@/lib/server/maintenance-lease"
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
 import { badRequest, getGitHubToken, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
-import { createSandboxForChat, deleteSandboxQuietly, ensureSandboxStarted } from "@/lib/sandbox"
+import { createSandboxForChat, deleteSandboxQuietly, ensureSandboxStarted, installSkillsForRepo } from "@/lib/sandbox"
 import { SandboxStorageError, verifySandboxStorage } from "@/lib/sandbox-storage"
 import { NEW_REPOSITORY } from "@/lib/types"
 
@@ -26,7 +28,7 @@ export async function GET(req: Request, { params }: Context) {
     if (sandbox instanceof Response) return sandbox
     return Response.json({ state: sandbox.state, recoverable: sandbox.recoverable ?? null }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
-    console.warn("[sandbox-recovery] State check failed:", error instanceof Error ? error.name : "Unknown error")
+    console.warn("[sandbox-recovery] State check failed:", sandboxErrorDetails(error))
     return Response.json({ error: "Could not check the sandbox. Try again; its files have not been replaced." }, { status: 503 })
   }
 }
@@ -45,19 +47,22 @@ export async function POST(req: Request, { params }: Context) {
   if (body.action === "replace" && (!("confirmDataLoss" in body) || body.confirmDataLoss !== true)) return badRequest("Confirm that local files and unpushed work will not be carried over")
   const apiKey = process.env.DAYTONA_API_KEY
   if (!apiKey) return serverConfigError("DAYTONA_API_KEY")
-  const claimId = `replace:${randomUUID()}`
+  const claimId = newMaintenanceLease("replace")
   const reserved = await prisma.chat.updateMany({
     where: { id: chatId, userId: auth.userId, sandboxId: chat.sandboxId, status: { in: ["pending", "ready", "error"] },
       backgroundSessionId: null, activeAssistantMessageId: null, queueDispatchId: null },
     data: { queueDispatchId: claimId, lastActiveAt: new Date() },
   })
   if (reserved.count !== 1) return Response.json({ error: "The chat is busy. Stop the agent before recovering its sandbox." }, { status: 409 })
+  let operation = "lookup sandbox"
   try {
     const daytona = new Daytona({ apiKey, requestTimeoutMs: 15_000 })
     const oldSandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
     if (oldSandbox instanceof Response) return oldSandbox
     if (body.action === "recover") {
+      operation = "recover existing sandbox"
       await ensureSandboxStarted(oldSandbox, 120, { installTools: false })
+      operation = "verify recovered storage"
       await verifySandboxStorage(oldSandbox)
       return Response.json({ recovered: true })
     }
@@ -68,10 +73,14 @@ export async function POST(req: Request, { params }: Context) {
     const local = chat.repo === NEW_REPOSITORY || chat.repo === "__new__"
     const githubToken = local ? null : await getGitHubToken(auth.userId)
     if (!local && !githubToken) return Response.json({ error: "Reconnect GitHub before replacing this sandbox." }, { status: 409 })
+    operation = "create replacement"
     const created = await createSandboxForChat({ daytona, repo: chat.repo, baseBranch: chat.baseBranch ?? "main",
       newBranch: chat.branch ?? `agent/${randomUUID().slice(0, 8)}`, restoreExistingBranch: !!chat.branch,
       githubToken: githubToken ?? undefined, userId: auth.userId })
     try {
+      operation = "install repository skills"
+      if (!local) await installSkillsForRepo(created.sandbox, auth.userId, chat.repo)
+      operation = "attach replacement and save notice"
       await prisma.$transaction(async (tx) => {
         const attached = await tx.chat.updateMany({
           where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId, backgroundSessionId: null, activeAssistantMessageId: null },
@@ -93,7 +102,7 @@ export async function POST(req: Request, { params }: Context) {
     }
     return Response.json({ replaced: true, sandboxId: created.sandboxId })
   } catch (error) {
-    console.warn("[sandbox-recovery] Action failed:", error instanceof Error ? error.name : "Unknown error")
+    console.warn("[sandbox-recovery] Action failed:", { chatId, sandboxId: chat.sandboxId, action: body.action, operation, ...sandboxErrorDetails(error) })
     if (error instanceof SandboxStorageError) {
       return Response.json({ error: error.message, code: "SANDBOX_STORAGE_ERROR" }, { status: 409 })
     }

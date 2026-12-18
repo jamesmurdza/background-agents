@@ -1,9 +1,11 @@
-import { randomUUID } from "node:crypto"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { newMaintenanceLease, expiredMaintenanceLease } from "@/lib/server/maintenance-lease"
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
-import { badRequest, internalError, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
+import { badRequest, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { ensureSandboxStarted } from "@/lib/sandbox"
+import { SandboxStorageError } from "@/lib/sandbox-storage"
 import { cleanSandboxCaches } from "@/lib/sandbox-cleanup"
 
 export const maxDuration = 180
@@ -24,7 +26,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
   const apiKey = process.env.DAYTONA_API_KEY
   if (!apiKey) return serverConfigError("DAYTONA_API_KEY")
 
-  const claimId = `cleanup:${randomUUID()}`
+  const claimId = newMaintenanceLease("cleanup")
   // Use the existing send/queue reservation without changing chat status.
   // An expired cleanup can be reclaimed explicitly if its worker was killed.
   const reserved = await prisma.chat.updateMany({
@@ -34,13 +36,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
       backgroundSessionId: null, activeAssistantMessageId: null,
       OR: [
         { queueDispatchId: null },
-        { queueDispatchId: { startsWith: "cleanup:" }, lastActiveAt: { lt: new Date(Date.now() - 4 * 60_000) } },
+        expiredMaintenanceLease("cleanup", new Date(Date.now() - 4 * 60_000)),
       ],
     },
     data: { queueDispatchId: claimId, lastActiveAt: new Date() },
   })
   if (reserved.count !== 1) return Response.json({ error: "The chat is busy. Stop the agent before freeing disk space." }, { status: 409 })
   let readyToRetry = false
+  let operation = "lookup sandbox"
   try {
     const daytona = new Daytona({ apiKey, requestTimeoutMs: 15_000 })
     const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
@@ -49,13 +52,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
     // Leave 60 seconds for two capacity checks, cache removal and DB release.
     const startupBudget = Math.min(120, Math.ceil((deadline - Date.now()) / 1000) - 60)
     if (startupBudget < 1) throw new Error("Cleanup startup timed out. Check sandbox state and try again.")
+    operation = "start sandbox for cleanup"
     await ensureSandboxStarted(sandbox, startupBudget, { installTools: false })
+    operation = "remove caches and verify storage"
     const result = await cleanSandboxCaches(sandbox)
     readyToRetry = result.readyToRetry
     return Response.json(result)
   } catch (error) {
-    console.error(`[sandbox-cleanup] Failed for chat ${chatId}:`, error instanceof Error ? error.name : "Unknown error")
-    return internalError(error)
+    console.error(`[sandbox-cleanup] Failed for chat ${chatId}:`, { sandboxId: chat.sandboxId, operation, ...sandboxErrorDetails(error) })
+    return Response.json({ error: error instanceof SandboxStorageError ? error.message
+      : "Could not free sandbox disk space. Check sandbox state and try again, or ask an admin for help." }, { status: 503 })
   } finally {
     await prisma.chat.updateMany({
       where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId },

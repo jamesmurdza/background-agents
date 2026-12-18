@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { expiredMaintenanceLease } from "./maintenance-lease"
 import type { QueuedPrompt } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import type { QueuedMessage } from "@/lib/types"
@@ -189,8 +190,7 @@ export async function recoverStaleClaims(before: Date): Promise<number> {
   // five. They do not have QueuedPrompt rows, so recover their leases directly.
   const reservations = await prisma.chat.updateMany({
     where: {
-      OR: [{ queueDispatchId: { startsWith: "cleanup:" } }, { queueDispatchId: { startsWith: "replace:" } }],
-      lastActiveAt: { lt: before },
+      OR: [expiredMaintenanceLease("cleanup", before), expiredMaintenanceLease("replace", before)],
       status: { in: ["pending", "ready", "error"] },
       backgroundSessionId: null, activeAssistantMessageId: null,
     },

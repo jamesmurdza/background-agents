@@ -75,10 +75,18 @@ describe("owner-requested sandbox cleanup", () => {
     expect(mocks.clean).not.toHaveBeenCalled()
     expect(mocks.reserve).toHaveBeenCalledTimes(2)
   })
-  it("releases the reservation when recovery or cleanup fails", async () => {
+  it.each(["recovery", "cleanup"])("releases the reservation when %s fails", async (stage) => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {})
-    mocks.clean.mockRejectedValue(new Error("Cleanup failed"))
-    expect((await POST(request(), context)).status).toBe(500)
+    if (stage === "recovery") mocks.start.mockRejectedValue(new Error("Recovery failed"))
+    else mocks.clean.mockRejectedValue(new Error("Cleanup failed"))
+    expect((await POST(request(), context)).status).toBe(503)
     expect(mocks.reserve).toHaveBeenCalledTimes(2)
+  })
+  it("does not expose SDK error messages", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    mocks.start.mockRejectedValueOnce(new Error("Private SDK response with test-secret"))
+    const response = await POST(request(), context)
+    expect(response.status).toBe(503)
+    expect(JSON.stringify(await response.json())).not.toContain("test-secret")
   })
 })

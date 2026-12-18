@@ -77,7 +77,10 @@ export async function POST(
       branch: ensured.branch,
     })
   } catch (error) {
-    await prisma.chat.update({ where: { id: chatId }, data: { status: "error" } }).catch(() => {})
+    // Never orphan a running turn because an auxiliary sandbox start failed.
+    await prisma.chat.updateMany({
+      where: { id: chatId, status: { in: ["creating", "pending", "ready"] } }, data: { status: "error" },
+    })
     return internalError(error)
   }
 }

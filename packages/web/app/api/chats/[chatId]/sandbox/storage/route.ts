@@ -1,3 +1,4 @@
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
 import { badRequest, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
@@ -27,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ chatId: 
     return Response.json({ sandboxId, capacity }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     // Polling failure does not establish disk exhaustion or agent failure.
-    console.warn(`[sandbox-storage] Passive probe failed for chat ${chatId}:`, error instanceof Error ? error.name : "Unknown error")
+    console.warn(`[sandbox-storage] Passive probe failed for chat ${chatId}:`, sandboxErrorDetails(error))
     return Response.json({ error: "Could not check sandbox storage." }, { status: 503 })
   }
 }

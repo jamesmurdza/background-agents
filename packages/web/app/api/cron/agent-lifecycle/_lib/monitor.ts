@@ -1,4 +1,5 @@
-import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
 
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
@@ -61,7 +62,7 @@ export async function monitorAgent(
       await sandbox.refreshActivity() // Keep alive
     } catch (error) {
       // A failed keepalive must not prevent diagnosing an unhealthy sandbox.
-      console.warn(`[agent-lifecycle] Keepalive failed for sandbox ${sandboxId}:`, error instanceof Error ? error.name : "Unknown error")
+      console.warn(`[agent-lifecycle] Keepalive failed for sandbox ${sandboxId}:`, sandboxErrorDetails(error))
     }
 
     const snapshot = await snapshotBackgroundAgent(sandbox, backgroundSessionId, {
@@ -143,17 +144,26 @@ export async function stopInteractiveAgent(
   beforeCancel?: () => Promise<void>,
   onlyIfStartupPending = false,
 ): Promise<{ snapshot: AgentSnapshot; cancelled: boolean }> {
-  const sandbox = await daytona.get(sandboxId)
+  const sandbox = await getSandboxOrExpired(daytona, sandboxId)
+  if (sandbox instanceof Response) return {
+    snapshot: { status: "error", content: "", toolCalls: [], contentBlocks: [], error: MISSING_SANDBOX_FAILURE.reason, sandboxFailure: MISSING_SANDBOX_FAILURE }, cancelled: false,
+  }
   const options = { repoPath: `${PATHS.SANDBOX_HOME}/project` }
   const before = await snapshotBackgroundAgent(sandbox, backgroundSessionId, options)
   if (before.transientReadFailure) throw new Error("Cannot read agent output before cancellation")
   if (before.status !== "running") return { snapshot: before, cancelled: false }
   if (onlyIfStartupPending && !before.startupPending) return { snapshot: before, cancelled: false }
   await beforeCancel?.()
-  await cancelBackgroundAgent(sandbox, backgroundSessionId, options, true)
-  const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, options)
-  if (after.transientReadFailure || after.status === "running") {
-    throw new Error("Cannot confirm stopped agent output")
+  try {
+    await cancelBackgroundAgent(sandbox, backgroundSessionId, options, true)
+    const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, options)
+    if (after.transientReadFailure || after.status === "running") throw new Error("Cannot confirm stopped agent output")
+    return { snapshot: after, cancelled: true }
+  } catch (error) {
+    const failure = await inspectSandboxFailure(sandbox)
+    if (!failure) throw error
+    // Return evidence to stopInteractiveChat, which already owns the turn's
+    // finalization claim and can meter, stop via control plane, and release it.
+    return { snapshot: { ...before, status: "error", transientReadFailure: false, error: failure.reason, sandboxFailure: failure }, cancelled: false }
   }
-  return { snapshot: after, cancelled: true }
 }

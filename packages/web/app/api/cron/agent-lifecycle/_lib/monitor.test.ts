@@ -30,6 +30,8 @@ vi.mock("@/lib/agent-session", () => ({
   cancelBackgroundAgent: (...a: unknown[]) => cancelBackgroundAgent(...(a as [])),
 }))
 
+const inspect = vi.hoisted(() => vi.fn())
+vi.mock("@/lib/sandbox-health", () => ({ inspectSandboxFailure: inspect, MISSING_SANDBOX_FAILURE: { kind: "unavailable", reason: "The sandbox no longer exists" } }))
 import { monitorAgent, stopAgent, stopInteractiveAgent } from "./monitor"
 
 const sandbox = { refreshActivity: vi.fn(async () => {}) }
@@ -37,6 +39,7 @@ const daytona = { get: vi.fn(async () => sandbox) } as never
 
 beforeEach(() => {
   vi.clearAllMocks()
+  inspect.mockResolvedValue(null)
   snapshot = {
     status: "error",
     content: "partial output",
@@ -149,6 +152,15 @@ describe("interactive cancellation confirmation", () => {
     snapshotBackgroundAgent.mockResolvedValueOnce({ ...snapshot, content: "last output" })
     expect(await stopInteractiveAgent("sandbox", BACKGROUND_SESSION_ID, daytona)).toMatchObject({ snapshot: { content: "last output" }, cancelled: true })
     expect(cancelBackgroundAgent).toHaveBeenCalledWith(sandbox, BACKGROUND_SESSION_ID, expect.anything(), true)
+  })
+  it("hands confirmed disk exhaustion to the claimed finalizer after metadata cancellation fails", async () => {
+    snapshot = { ...snapshot, status: "running" }
+    cancelBackgroundAgent.mockRejectedValueOnce(new Error("No space left on device"))
+    inspect.mockResolvedValueOnce({ kind: "disk-full", reason: "Sandbox disk is full" })
+    const decision = vi.fn()
+    const result = await stopInteractiveAgent("sandbox", BACKGROUND_SESSION_ID, daytona, decision)
+    expect(decision).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({ cancelled: false, snapshot: { status: "error", content: "partial output", sandboxFailure: { kind: "disk-full" } } })
   })
   it("propagates failed cancellation instead of reporting the turn stopped", async () => {
     snapshot = { ...snapshot, status: "running" }
