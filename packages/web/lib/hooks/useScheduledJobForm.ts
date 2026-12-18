@@ -53,6 +53,7 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
   const [runAtDay, setRunAtDay] = useState(1) // Default to Monday
   const [autoPR, setAutoPR] = useState(job?.autoPR ?? true)
   const [continueFromLastRun, setContinueFromLastRun] = useState(job?.continueFromLastRun ?? false)
+  const [emailNotifications, setEmailNotifications] = useState(job?.emailNotifications ?? true)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -84,12 +85,9 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
     : intervalMinutes
 
   // Which Options-section toggles apply. The "continue" toggle is interval-only;
-  // auto-PR needs a repo to push to. The section header renders only when at
-  // least one applies — these same flags gate both the header and the toggles
-  // so they can't drift apart.
+  // auto-PR needs a repo to push to. (The email toggle always applies.)
   const showContinueOption = triggerType === "interval"
   const showAutoPROption = !isRepoLess
-  const hasOptions = showContinueOption || showAutoPROption
 
   // Reset form state when job prop changes or modal opens
   useEffect(() => {
@@ -112,6 +110,7 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
       setRunAtDay(1)
       setAutoPR(job?.autoPR ?? true)
       setContinueFromLastRun(job?.continueFromLastRun ?? false)
+      setEmailNotifications(job?.emailNotifications ?? true)
       setError(null)
       setFieldErrors({})
       setIncomingToken(job?.incomingToken ?? null)
@@ -165,6 +164,7 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
       // Auto-PR has nothing to push to in repo-less mode.
       autoPR: isRepoLess ? false : autoPR,
       continueFromLastRun,
+      emailNotifications,
     }
   }
 
@@ -295,6 +295,7 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
     runAtDay,
     autoPR,
     continueFromLastRun,
+    emailNotifications,
     loading,
     error,
     fieldErrors,
@@ -310,7 +311,6 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
     effectiveIntervalMinutes,
     showContinueOption,
     showAutoPROption,
-    hasOptions,
     incomingWebhookUrl,
     // setters
     setName,
@@ -327,6 +327,7 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
     setRunAtDay,
     setAutoPR,
     setContinueFromLastRun,
+    setEmailNotifications,
     setShowAgentDropdown,
     setShowModelDropdown,
     // handlers

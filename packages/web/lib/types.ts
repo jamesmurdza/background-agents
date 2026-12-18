@@ -319,6 +319,9 @@ export interface QueuedMessage {
 
 export type Theme = "light" | "dark" | "system"
 
+/** Which finished scheduled-job runs email the owner (see lib/server/email). */
+export type EmailScheduledRuns = "all" | "failures" | "off"
+
 /** PR description format options */
 export type PRDescriptionType = "short" | "long" | "commits" | "none"
 
@@ -339,6 +342,11 @@ export interface Settings {
   elizaEnabled: boolean
   /** Play a sound when a notification is shown */
   notificationSound: boolean
+  /**
+   * Which scheduled-job runs send an email to the account's address. Each job
+   * can additionally opt out via ScheduledJob.emailNotifications.
+   */
+  emailScheduledRuns: EmailScheduledRuns
   /** Show the command palette (⌘K) button in the chat header / welcome view. Off by default — the shortcut still works either way. */
   showCommandPaletteButton: boolean
   /**

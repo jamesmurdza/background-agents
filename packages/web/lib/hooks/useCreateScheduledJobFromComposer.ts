@@ -19,6 +19,7 @@ interface CreateScheduledJobFromComposerArgs {
   runAtDay: number
   autoPR: boolean
   continueFromLastRun: boolean
+  emailNotifications: boolean
   incomingToken: string | null
   isRepoLess: boolean
   /** Clears the composer text, same as a normal send. */
@@ -51,7 +52,7 @@ export function useCreateScheduledJobFromComposer(args: CreateScheduledJobFromCo
   const {
     prompt, repo, baseBranch, agent, model, triggerType,
     effectiveIntervalMinutes, runAtHourLocal, runAtDay, autoPR,
-    continueFromLastRun, incomingToken, isRepoLess, onInputChange,
+    continueFromLastRun, emailNotifications, incomingToken, isRepoLess, onInputChange,
   } = args
 
   const createJob = useCallback(async (): Promise<ScheduledJob | null> => {
@@ -72,6 +73,7 @@ export function useCreateScheduledJobFromComposer(args: CreateScheduledJobFromCo
       runAtDay: triggerType === "interval" && effectiveIntervalMinutes === 10080 ? runAtDay : undefined,
       autoPR: isRepoLess ? false : autoPR,
       continueFromLastRun,
+      emailNotifications,
       incomingToken: incomingToken ?? undefined,
     }
 
@@ -130,7 +132,7 @@ export function useCreateScheduledJobFromComposer(args: CreateScheduledJobFromCo
     // gets its own chat/header strip once it actually runs).
     return created
   }, [prompt, repo, baseBranch, agent, model, triggerType, effectiveIntervalMinutes,
-    runAtHourLocal, runAtDay, autoPR, continueFromLastRun, incomingToken, isRepoLess,
+    runAtHourLocal, runAtDay, autoPR, continueFromLastRun, emailNotifications, incomingToken, isRepoLess,
     onInputChange, queryClient])
 
   return { createJob }

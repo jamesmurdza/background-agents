@@ -36,6 +36,7 @@ import {
 } from "@/lib/agent-session"
 import { stripNullBytes, stripNullBytesDeep } from "@/lib/db/pg-sanitize"
 import { loadMcpConnections } from "@/lib/mcp/agent-servers"
+import { notifyScheduledRunFinished } from "@/lib/server/email/scheduled-run-notify"
 
 import { getUserPushOptions } from "@/lib/git/push-options"
 import type { ScheduledJobRunWithJob } from "./types"
@@ -598,6 +599,9 @@ export async function finalizeScheduledRun(
     data: { consecutiveFailures: 0 },
   })
 
+  // Email the owner if they opted in (best-effort, never throws).
+  await notifyScheduledRunFinished(run.id)
+
   // 5. Prune old runs (keep last 50)
   const oldRuns = await prisma.scheduledJobRun.findMany({
     where: { jobId: run.jobId },
@@ -674,6 +678,7 @@ export async function failScheduledRun(
   }
 
   // Track consecutive failures, auto-disable after 3
+  let autoDisabled = false
   if (countFailure) {
     const job = run.job
     const failures = job.consecutiveFailures + 1
@@ -684,7 +689,12 @@ export async function failScheduledRun(
         enabled: failures < 3,
       },
     })
+    // Only the failure that flips the job off says so in the email.
+    autoDisabled = job.enabled && failures >= 3
   }
+
+  // Email the owner if they opted in (best-effort, never throws).
+  await notifyScheduledRunFinished(run.id, { autoDisabled })
 
   // Delete sandbox now that run is complete
   if (run.sandboxId && daytona) {

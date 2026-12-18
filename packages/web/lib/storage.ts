@@ -102,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyOnAgentCommitted: true,
   elizaEnabled: false,
   notificationSound: true,
+  emailScheduledRuns: "failures",
   showCommandPaletteButton: false,
   maxAgentRunMinutes: null,
 }

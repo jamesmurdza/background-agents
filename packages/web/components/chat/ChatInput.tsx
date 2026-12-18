@@ -272,6 +272,7 @@ export function ChatInput({
     runAtDay: triggerOptions.runAtDay,
     autoPR: triggerOptions.autoPR,
     continueFromLastRun: triggerOptions.continueFromLastRun,
+    emailNotifications: triggerOptions.emailNotifications,
     incomingToken: triggerOptions.incomingToken,
     isRepoLess: isComposerRepoLess,
     onInputChange,
