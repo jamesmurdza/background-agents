@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe("owner-requested sandbox cleanup", () => {
-  it("reserves the idle chat, recovers the same sandbox, cleans, and releases only its reservation", async () => {
+  it("reserves the idle chat, starts the same sandbox, cleans, and releases only its reservation", async () => {
     const response = await POST(request(), context)
     expect(response.status).toBe(200)
     expect(mocks.reserve.mock.calls[0][0]).toMatchObject({
@@ -75,9 +75,9 @@ describe("owner-requested sandbox cleanup", () => {
     expect(mocks.clean).not.toHaveBeenCalled()
     expect(mocks.reserve).toHaveBeenCalledTimes(2)
   })
-  it.each(["recovery", "cleanup"])("releases the reservation when %s fails", async (stage) => {
+  it.each(["startup", "cleanup"])("releases the reservation when %s fails", async (stage) => {
     vi.spyOn(console, "error").mockImplementationOnce(() => {})
-    if (stage === "recovery") mocks.start.mockRejectedValue(new Error("Recovery failed"))
+    if (stage === "startup") mocks.start.mockRejectedValue(new Error("Start failed"))
     else mocks.clean.mockRejectedValue(new Error("Cleanup failed"))
     expect((await POST(request(), context)).status).toBe(503)
     expect(mocks.reserve).toHaveBeenCalledTimes(2)

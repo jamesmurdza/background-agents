@@ -40,7 +40,7 @@ describe("recovery-first sandbox actions", () => {
   })
   it("recovers in place and verifies capacity without sending a prompt", async () => {
     expect((await POST(req(), context)).status).toBe(200)
-    expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ recoverable: true }), 120, { installTools: false })
+    expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ recoverable: true }), 120, { installTools: false, allowRecover: true })
     expect(mocks.capacity).toHaveBeenCalledOnce()
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()

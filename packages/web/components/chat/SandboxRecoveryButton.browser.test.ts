@@ -61,6 +61,7 @@ describe("recovery-first sandbox dialog", () => {
   it("offers recovery in place and never replaces a recoverable sandbox", async () => {
     const { page, actions } = await mount(true)
     await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).waitFor()
+    expect(await page.getByRole("dialog").textContent()).toContain("may restore a backup, so the newest writes are not guaranteed")
     expect(actions).toEqual([])
     expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
     await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).click()

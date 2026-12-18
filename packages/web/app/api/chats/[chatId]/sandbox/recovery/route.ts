@@ -61,7 +61,7 @@ export async function POST(req: Request, { params }: Context) {
     if (oldSandbox instanceof Response) return oldSandbox
     if (body.action === "recover") {
       operation = "recover existing sandbox"
-      await ensureSandboxStarted(oldSandbox, 120, { installTools: false })
+      await ensureSandboxStarted(oldSandbox, 120, { installTools: false, allowRecover: true })
       operation = "verify recovered storage"
       await verifySandboxStorage(oldSandbox)
       return Response.json({ recovered: true })

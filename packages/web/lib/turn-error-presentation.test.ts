@@ -107,6 +107,7 @@ describe("sandbox recovery controls", () => {
     "Sandbox disk is full.", "Could not verify sandbox disk capacity.",
     "The sandbox is no longer running. Its last saved output has been kept.",
     "Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.",
+    "Sandbox is in an error state. Open Check sandbox and choose Recover existing sandbox.",
     "Sandbox failed to start after 5 attempts (state change in progress)",
     "Sandbox start timed out. Check its state and try again.",
   ])("offers recovery only for a sandbox failure: %s", (reason) => {

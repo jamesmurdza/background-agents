@@ -38,17 +38,22 @@ key as admin grants to prevent repeat or concurrent claims.
 
 ### Sandbox recovery
 
-Explicit starts from terminals, previews, files, git, and agent sends share
-in-place recovery for recoverable error states. Passive reads never start or
-recover a sandbox. Start/recovery retries share a single timeout budget; cleanup
-allows up to 120 seconds for startup within its 180-second request limit.
+Starts from terminals, previews, files, git, cleanup, and agent sends can restart
+stopped or archived sandboxes, but never recover an error state automatically.
+Recovery requires **Recover existing sandbox** after the dialog explains that
+a backup may be restored and recent writes may be lost. The shared start helper
+defaults `allowRecover` to false; only the explicit recovery action enables it.
+Passive reads never start or recover a sandbox. Start/recovery retries share a
+single timeout budget; cleanup allows up to 120 seconds for startup within its
+180-second request limit.
 
 Sandbox and storage error banners offer **Check sandbox**; provider errors
 and time limits do not. A missing sandbox uses the turn's retry/continue action
 to recreate it instead. **Check again** only refreshes Daytona state;
 **Recover existing sandbox** can start stopped sandboxes. For error states,
-it is offered only when Daytona confirms recoverability. A Retry still attempts
-recovery when recoverability is unknown.
+it is offered only when Daytona confirms recoverability. Ordinary sends and
+Retry leave errored sandboxes intact and direct users to **Check sandbox**;
+they do not authorize recovery, including when recoverability is unknown.
 The recovery action starts or recovers in place and verifies capacity
 without sending a prompt. If recovery succeeds but capacity is still
 insufficient or cannot be verified, the dialog shows the storage explanation
@@ -70,10 +75,10 @@ errors and unknown recoverability never authorize replacement.
 Automatic replacement happens only after Daytona confirms that the sandbox
 no longer exists (HTTP 404). Lookup, start, and recovery failures retain the
 existing association rather than discarding its filesystem or session.
-Recoverable Daytona error states are recovered in place when the sandbox is
-explicitly started again. If starting
-a stopped sandbox puts it into a recoverable error state, the same request
-refreshes its state and attempts recovery once within the same request.
+Recoverable Daytona error states are recovered in place only through the
+explicit recovery action. If starting a stopped sandbox puts it into an error
+state, ordinary starts return recovery guidance without attempting restoration.
+An explicit recovery request can recover once within its existing timeout budget.
 Daytona recovery may restore a backup; the newest writes are not guaranteed.
 
 Before an agent turn, the server checks free
@@ -100,10 +105,11 @@ Temporary network or health-check failures retain the execution for
 reconnection. These checks run on failure. The proactive warning below uses a separate bounded check.
 
 Storage error banners include **Free disk space**. After confirmation, this
-owner-only action starts or recovers the same idle sandbox and removes only
+owner-only action starts the same idle sandbox and removes only
 npm and pip download caches, `.next/cache`, and `node_modules/.cache`. It skips
 symlinked cache paths and preserves code, installed dependencies, credentials,
 agent sessions, and logs. It does not clear `/tmp` or install missing tools.
+If the sandbox is in an error state, recover it explicitly before cleanup.
 The dialog reports free space after cleanup and whether it is sufficient to
 retry. If no eligible caches exist or space remains low, use the terminal or
 ask an admin to increase **Sandbox resources**. Cleanup reserves the chat

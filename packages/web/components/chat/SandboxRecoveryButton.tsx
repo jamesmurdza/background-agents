@@ -67,7 +67,7 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
         </>}
         {pendingAction === "recover" && <p role="status">Recovering the existing sandbox and checking storage…</p>}
         {pendingAction === "replace" && <p role="status">Preparing the replacement sandbox. This can take several minutes…</p>}
-        {condition?.state === "error" && condition.recoverable === null && <p>Daytona has not reported recoverability. Check again, retry the turn, or ask an admin to investigate.</p>}
+        {condition?.state === "error" && condition.recoverable === null && <p>Daytona has not reported recoverability. Check again or ask an admin to investigate.</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-3">

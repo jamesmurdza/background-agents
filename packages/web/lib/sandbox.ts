@@ -82,6 +82,8 @@ async function ensureTokscaleInstalled(sandbox: Sandbox): Promise<void> {
   }
 }
 
+const SANDBOX_RECOVERY_REQUIRED_MESSAGE = "Sandbox is in an error state. Open Check sandbox and choose Recover existing sandbox. Recovery may restore a backup, so the newest writes are not guaranteed."
+
 /**
  * Ensure a sandbox is in the "started" state, handling the race condition
  * where multiple concurrent requests try to start the same sandbox.
@@ -92,10 +94,11 @@ async function ensureTokscaleInstalled(sandbox: Sandbox): Promise<void> {
 export async function ensureSandboxStarted(
   sandbox: Sandbox,
   timeoutSeconds = 120,
-  options: { installTools?: boolean } = {},
+  options: { installTools?: boolean; allowRecover?: boolean } = {},
 ): Promise<void> {
   // Shared by explicit terminal, preview, cleanup, and send starts. Passive
-  // reads never call this helper. One deadline covers start/recovery/retries.
+  // reads never call this helper. Only the explicit recovery action opts into
+  // restoring a backup. One deadline covers start/recovery/retries.
   const deadline = Date.now() + timeoutSeconds * 1000
   const remaining = () => {
     const seconds = Math.ceil((deadline - Date.now()) / 1000)
@@ -107,9 +110,10 @@ export async function ensureSandboxStarted(
     if (sandbox.recoverable === false) {
       throw new Error("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.")
     }
+    if (options.allowRecover !== true) throw new Error(SANDBOX_RECOVERY_REQUIRED_MESSAGE)
     await sandbox.recover(remaining())
     currentState = sandbox.state
-    console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id}; files and session preserved`)
+    console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id} after an explicit recovery request`)
   }
 
   if (currentState === "started") {
@@ -135,8 +139,8 @@ export async function ensureSandboxStarted(
           err.message.includes("state change in progress"))
 
       if (!isConflict) {
-        // start() can be the operation that puts a full sandbox into a
-        // recoverable error state. Refresh now so one Retry can recover it.
+        // start() can put a sandbox into an error state. Refresh to surface
+        // recovery guidance, or recover within an explicitly authorized action.
         try {
           await sandbox.refreshData()
         } catch (refreshError) {
@@ -150,6 +154,7 @@ export async function ensureSandboxStarted(
         // both recovery and the already-started race below.
         currentState = sandbox.state
         if (currentState === "error" && sandbox.recoverable !== false) {
+          if (options.allowRecover !== true) throw new Error(SANDBOX_RECOVERY_REQUIRED_MESSAGE)
           await sandbox.recover(remaining())
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
