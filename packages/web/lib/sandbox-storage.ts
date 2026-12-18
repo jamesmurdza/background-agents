@@ -74,9 +74,20 @@ export function hasAgentStorageCapacity(capacity: SandboxStorageCapacity): boole
     capacity.filesystems.every((fs) => fs.availableBytes >= MIN_AGENT_FREE_BYTES && !hasExhaustedInodes(fs))
 }
 
-/** Gate sends rather than terminal access, so users can still free space manually. */
-export async function verifySandboxStorage(sandbox: Sandbox): Promise<SandboxStorageCapacity> {
-  const capacity = await readSandboxStorage(sandbox)
+/** Gate confirmed low capacity. Explicit recovery still requires a verified reading. */
+export async function verifySandboxStorage(
+  sandbox: Sandbox,
+  options: { allowUnknownCapacity?: boolean } = {},
+): Promise<SandboxStorageCapacity | null> {
+  let capacity: SandboxStorageCapacity
+  try {
+    capacity = await readSandboxStorage(sandbox)
+  } catch (error) {
+    // readSandboxStorage logs the failure. An unknown reading is not proof of
+    // a full disk; sends retain the during-turn failure handling as a fallback.
+    if (options.allowUnknownCapacity) return null
+    throw error
+  }
   if (!hasAgentStorageCapacity(capacity)) {
     throw new SandboxStorageError("Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry. Starting an agent requires at least 100 MiB free and available inodes.")
   }

@@ -133,9 +133,9 @@ export async function ensureSandboxForChat(params: {
     await prisma.chat.update({ where: { id: chatId }, data: { status: "creating" } })
   }
 
-  // Capacity gates agent sends only. Terminal/preview/git ensure calls must
-  // remain available so users can repair a full sandbox.
-  await verifySandboxStorage(sandbox)
+  // Only confirmed low capacity gates sends. Failed probes are logged and
+  // leave capacity unknown; during-turn detection remains the fallback.
+  await verifySandboxStorage(sandbox, { allowUnknownCapacity: true })
 
   return {
     sandbox,

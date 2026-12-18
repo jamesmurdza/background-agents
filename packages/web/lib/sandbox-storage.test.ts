@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Sandbox } from "@daytonaio/sdk"
 import { readSandboxStorage, verifySandboxStorage } from "./sandbox-storage"
 
@@ -12,7 +12,20 @@ function sandboxWithCapacity(availableBlocks: number, availableInodes = 1000, to
   } as unknown as Sandbox
 }
 
+afterEach(() => { vi.restoreAllMocks() })
+
 describe("sandbox capacity before launching an agent", () => {
+  it.each(["timeout", "command failure", "malformed output"])("allows unknown send capacity after a %s without reporting healthy storage", async (failure) => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const executeCommand = failure === "timeout"
+      ? vi.fn().mockRejectedValue(new Error("Toolbox request timed out"))
+      : vi.fn().mockResolvedValue({ exitCode: failure === "command failure" ? 1 : 0, result: "unavailable" })
+    const sandbox = { id: "sandbox", process: { executeCommand } } as unknown as Sandbox
+    await expect(verifySandboxStorage(sandbox, { allowUnknownCapacity: true })).resolves.toBeNull()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("sandbox sandbox"), expect.objectContaining({ name: "Error" }))
+    // Explicit recovery must still distinguish an unknown reading from verified capacity.
+    await expect(verifySandboxStorage(sandbox)).rejects.toThrow("Could not verify sandbox disk capacity")
+  })
   it("reports actual capacity without writing to the sandbox", async () => {
     const sandbox = sandboxWithCapacity(204800)
     expect(await verifySandboxStorage(sandbox)).toMatchObject({
@@ -25,6 +38,7 @@ describe("sandbox capacity before launching an agent", () => {
   })
   it.each([[0, 1000], [102399, 1000], [204800, 0]])("blocks insufficient space or exhausted inodes (%s blocks, %s inodes)", async (blocks, inodes) => {
     await expect(verifySandboxStorage(sandboxWithCapacity(blocks, inodes))).rejects.toThrow("too little free disk space")
+    await expect(verifySandboxStorage(sandboxWithCapacity(blocks, inodes), { allowUnknownCapacity: true })).rejects.toThrow("too little free disk space")
   })
   it("allows filesystems without fixed inode limits", async () => {
     await expect(verifySandboxStorage(sandboxWithCapacity(204800, 0, 0))).resolves.toBeDefined()

@@ -15,6 +15,7 @@ describe("send-only sandbox capacity gate", () => {
     await ensureSandboxForChat(fixture())
     await ensureSandboxForChat(fixture())
     expect(mocks.verify).toHaveBeenCalledTimes(2)
+    expect(mocks.verify).toHaveBeenCalledWith(sandbox, { allowUnknownCapacity: true })
     expect(mocks.update).not.toHaveBeenCalled()
   })
   it("rejects a send with low capacity without discarding the existing sandbox", async () => {

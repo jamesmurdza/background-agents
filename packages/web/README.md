@@ -76,12 +76,15 @@ a stopped sandbox puts it into a recoverable error state, the same request
 refreshes its state and attempts recovery once within the same request.
 Daytona recovery may restore a backup; the newest writes are not guaranteed.
 
-Before reusing an existing sandbox for an agent turn, the server verifies free
+Before an agent turn, the server checks free
 blocks and inodes for both the workspace and session storage. Each filesystem
 requires at least 100 MiB free. Inode availability is required only when its
 total is positive; zero or unsupported totals mean there is no known fixed
-inode limit. Both statistics are read in one toolbox request. This prevents a
-later Retry from bypassing a failed post-recovery capacity check. Terminal
+inode limit. Both statistics are read in one toolbox request. A failed,
+timed-out, or unreadable probe is logged and allows sending with capacity
+unknown; during-turn failure detection remains the fallback. Confirmed low
+capacity blocks every send, including Retry. Explicit recovery still reports
+when capacity cannot be verified instead of claiming storage is ready. Terminal
 access and explicit cleanup remain available when space is too low to run.
 
 After an agent output read or turn fails, the server checks Daytona state and,
