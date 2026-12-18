@@ -42,9 +42,10 @@ export function SandboxStorageWarning({ chat, sandboxId, isMobile, isAdmin, onOp
     // checks; an idle sandbox must still be able to auto-stop.
     refetchInterval: !cleanupOpen && chat.status === "running" ? STORAGE_POLL_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     retry: false,
   })
-  const warning = !monitoring || storage.isError ? null : sandboxStorageWarning(
+  const warning = !monitoring ? null : sandboxStorageWarning(
     storage.data?.sandboxId === sandboxId ? storage.data.capacity : null,
   )
   // Keep the cleanup dialog mounted until the user has read its result,
@@ -61,6 +62,7 @@ export function SandboxStorageWarning({ chat, sandboxId, isMobile, isAdmin, onOp
         <p role="status">{warning
           ? `Sandbox disk is ${warning.usedPercent}% full (${warning.availableMiB} MiB free). Free space soon to avoid interrupting your agent.`
           : "Sandbox storage has been checked."}</p>
+        {storage.isError && <p role="status" className="text-muted-foreground">Could not refresh usage. Showing the last known disk usage; try Refresh usage again.</p>}
         <p className="text-muted-foreground">
           {busy ? "Stop the agent before cleaning caches or increasing resources." : !isAdmin ? "An admin can increase storage if cleanup is not enough." : null}
         </p>

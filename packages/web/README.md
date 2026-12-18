@@ -44,8 +44,11 @@ recover a sandbox. Start/recovery retries share a single timeout budget; cleanup
 allows up to 120 seconds for startup within its 180-second request limit.
 
 Sandbox and storage error banners offer **Check sandbox**; provider errors
-and time limits do not. **Check again** only refreshes Daytona state;
-**Recover existing sandbox** starts or recovers in place and verifies capacity
+and time limits do not. A missing sandbox uses the turn's retry/continue action
+to recreate it instead. **Check again** only refreshes Daytona state;
+**Recover existing sandbox** is offered only when Daytona confirms
+recoverability. A Retry still attempts recovery when recoverability is unknown.
+The recovery action starts or recovers in place and verifies capacity
 without sending a prompt. If recovery succeeds but capacity is still
 insufficient or cannot be verified, the dialog shows the storage explanation
 with cleanup guidance instead of a generic recovery error. If Daytona reports an
@@ -57,6 +60,8 @@ atomically attaches it and clears execution/session pointers. The transcript
 is kept, queued work is paused, and local files/unpushed work are not copied.
 If attaching the replacement or saving its transcript notice fails, the newly
 created sandbox is deleted on a best-effort basis to avoid orphaned compute.
+Setup failures before a handle is returned also delete the allocated sandbox.
+Replacement installs the repository skills before it is attached to the chat.
 The original sandbox ID is recorded in the transcript and is not deleted by
 replacement; its existing Daytona retention policy still applies. Transient
 errors and unknown recoverability never authorize replacement.
@@ -101,9 +106,12 @@ ask an admin to increase **Sandbox resources**. Cleanup reserves the chat
 against concurrent sends and queue dispatch without changing its queue pause
 setting. It never sends another agent prompt directly. Success with sufficient
 capacity preserves the pause setting, so a previously unpaused queue may resume
-through its worker. Failure or insufficient capacity pauses the queue.
+through its worker. Failure or insufficient capacity pauses the queue. The
+error-banner cleanup action refreshes chat/queue state after every attempt.
 Maintenance clears abandoned cleanup/replacement reservations after their
-workers can no longer be running.
+workers can no longer be running. New lease IDs contain a server timestamp;
+client activity updates cannot shorten or extend them. Legacy leases use the
+server-managed update time.
 
 When disk usage reaches **80%** on either monitored filesystem, the selected
 chat shows an amber warning with the percentage used and free space. The
@@ -118,8 +126,9 @@ while the cleanup dialog is open. Idle chats check on opening or focus rather
 than polling: toolbox requests count as activity and must not prevent idle
 auto-stop. **Refresh usage** checks again after manual cleanup or resizing.
 A verified cleanup result updates the warning after its dialog closes. The
-warning clears below 80%; failed probes and stopped sandboxes do not fabricate
-usage or change the agent's state.
+warning clears below 80%. Failed refreshes retain the last known high usage
+with a stale-data explanation; an initial failed probe does not invent usage.
+Stopped sandboxes do not change the agent's state.
 
 ## Architecture
 

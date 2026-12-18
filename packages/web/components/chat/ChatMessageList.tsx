@@ -332,7 +332,7 @@ export function ChatMessageList({
                 extraAction={chat.sandboxId && isSandboxRecoveryFailure(failureMessage) ? (
                   <>
                     {isSandboxStorageFailure(failureMessage) && <SandboxCleanupButton chatId={chat.id} sandboxId={chat.sandboxId} isMobile={isMobile}
-                      disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId} />}
+                      onSettled={() => onReload?.(chat.id)} disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId} />}
                     <SandboxRecoveryButton chatId={chat.id} sandboxId={chat.sandboxId} isMobile={isMobile}
                       disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId}
                       onReload={() => onReload?.(chat.id)} />

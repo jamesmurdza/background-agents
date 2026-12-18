@@ -75,7 +75,7 @@ describe("explicit disk cleanup dialog", () => {
     await page.getByRole("button", { name: "Back to chat", exact: true }).click()
     expect(await page.getByRole("dialog").count()).toBe(0)
   })
-  it("does not launch an agent if cleanup leaves insufficient space", async () => {
+  it("reports insufficient capacity after cleanup", async () => {
     const { page, requests } = await mount(false)
     await page.getByRole("button", { name: "Free disk space", exact: true }).click()
     await page.getByRole("button", { name: "Remove caches", exact: true }).click()

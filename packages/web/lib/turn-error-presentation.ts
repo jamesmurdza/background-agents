@@ -97,6 +97,8 @@ export function isSandboxStorageFailure(reason: string | undefined): boolean {
 
 /** Selects UI controls only; server state checks decide whether recovery is safe. */
 export function isSandboxRecoveryFailure(reason: string | undefined): boolean {
+  // Missing sandboxes are recreated through Retry, never the recovery dialog.
+  if (reason && /\bsandbox (?:no longer exists|not found)\b/i.test(reason)) return false
   if (isSandboxStorageFailure(reason)) return true
-  return !!reason && /\bsandbox (?:is no longer running|no longer exists|not found|failed to start|start timed out|is in an? (?:unrecoverable )?error state)\b|\b(?:failed|could not|unable) to (?:start|recover|create) (?:the )?sandbox\b/i.test(reason)
+  return !!reason && /\bsandbox (?:is no longer running|failed to start|start timed out|is in an? (?:unrecoverable )?error state)\b|\b(?:failed|could not|unable) to (?:start|recover|create) (?:the )?sandbox\b/i.test(reason)
 }

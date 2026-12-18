@@ -23,7 +23,7 @@ beforeAll(async () => {
 }, 60_000)
 afterEach(async () => { await Promise.all(pages.splice(0).map((page) => page.close())) })
 afterAll(async () => { await browser?.close() })
-async function mount(recoverable: boolean | null, failed = false, storageError?: string) {
+async function mount(recoverable: boolean | null, failed = false, storageError?: string, waitForAction?: Promise<void>) {
   const actions: string[] = []
   const page = await browser.newPage()
   pages.push(page)
@@ -33,6 +33,7 @@ async function mount(recoverable: boolean | null, failed = false, storageError?:
       if (route.request().method() === "GET") return route.fulfill({ json: { state: "error", recoverable } })
       const body = route.request().postDataJSON()
       actions.push(body.action)
+      await waitForAction
       if (body.action === "recover" && storageError) return route.fulfill({ status: 409, json: { error: storageError, code: "SANDBOX_STORAGE_ERROR" } })
       if (body.action === "replace") expect(body.confirmDataLoss).toBe(true)
       return route.fulfill({ json: body.action === "replace" ? { replaced: true } : { recovered: true } })
@@ -54,6 +55,20 @@ describe("recovery-first sandbox dialog", () => {
     await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).click()
     await page.getByText("The sandbox is ready and its capacity has been checked.", { exact: false }).waitFor()
     expect(actions).toEqual(["recover"])
+  })
+  it.each(["recover", "replace"])("shows action-specific progress during %s", async (action) => {
+    let release!: () => void
+    const wait = new Promise<void>((resolve) => { release = resolve })
+    const { page } = await mount(action === "recover", false, undefined, wait)
+    if (action === "replace") await page.getByRole("checkbox").check()
+    await page.getByRole("button", { name: action === "recover" ? "Recover existing sandbox" : "Replace sandbox", exact: true }).click()
+    const active = page.getByRole("button", { name: action === "recover" ? "Recovering…" : "Replacing…", exact: true })
+    await active.waitFor()
+    expect(await active.isDisabled()).toBe(true)
+    expect(await page.getByRole("button", { name: "Checking…", exact: true }).count()).toBe(0)
+    release()
+    if (action === "replace") await page.getByRole("dialog").waitFor({ state: "hidden" })
+    else await page.getByText("The sandbox is ready", { exact: false }).waitFor()
   })
   it("shows the storage explanation when recovery succeeds but capacity remains low", async () => {
     const message = "Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry."
@@ -83,5 +98,6 @@ describe("recovery-first sandbox dialog", () => {
     else await page.getByRole("status").waitFor()
     expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
     expect(actions).toEqual([])
+    expect(await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).count()).toBe(0)
   })
 })

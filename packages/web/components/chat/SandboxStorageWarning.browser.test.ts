@@ -18,7 +18,7 @@ beforeAll(async () => {
       import { createRoot } from "react-dom/client";
       import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
       import { SandboxStorageWarning } from "./packages/web/components/chat/SandboxStorageWarning";
-      const client = new QueryClient();
+      const client = new QueryClient({defaultOptions:{queries:{refetchOnWindowFocus:false}}});
       window.client = client;
       window.actions = { stop: 0, resources: 0 };
       window.refreshStorage = () => client.invalidateQueries({ queryKey: ["sandbox", "storage"] });
@@ -53,6 +53,7 @@ function capacity(usedPercent: number) {
 
 async function mount(usedPercent = 80, options: { status?: string; isAdmin?: boolean; probeError?: boolean } = {}) {
   let percent = usedPercent
+  let probeError = options.probeError
   let probes = 0
   let cleanups = 0
   const page = await browser.newPage()
@@ -61,7 +62,7 @@ async function mount(usedPercent = 80, options: { status?: string; isAdmin?: boo
   await page.route("https://storage.test/**", async (route) => {
     if (route.request().url().includes("/sandbox/storage?")) {
       probes++
-      return route.fulfill(options.probeError
+      return route.fulfill(probeError
         ? { status: 503, json: { error: "Unavailable" } }
         : { json: { sandboxId: "sandbox", capacity: capacity(percent) } })
     }
@@ -83,7 +84,7 @@ async function mount(usedPercent = 80, options: { status?: string; isAdmin?: boo
     await page.waitForFunction(() => Reflect.get(window, "client").getQueryState(["sandbox", "storage", "chat", "sandbox"])?.fetchStatus === "idle")
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   }
-  return { page, probes: () => probes, cleanups: () => cleanups, setUsage: (value: number) => { percent = value } }
+  return { page, probes: () => probes, cleanups: () => cleanups, failProbe: () => { probeError = true }, setUsage: (value: number) => { percent = value } }
 }
 
 describe("proactive sandbox storage warning", () => {
@@ -147,6 +148,27 @@ describe("proactive sandbox storage warning", () => {
     await page.evaluate(() => Reflect.get(window, "setStatus")("running"))
     await page.clock.fastForward(61_000)
     expect(probes()).toBe(1)
+  })
+  it("retains last known high usage if a refresh fails", async () => {
+    const { page, failProbe } = await mount(90)
+    failProbe()
+    await page.getByRole("button", { name: "Refresh usage", exact: true }).click()
+    await page.getByText("Could not refresh usage.", { exact: false }).waitFor()
+    expect(await page.getByTestId("sandbox-storage-warning").textContent()).toContain("90% full")
+  })
+  it("checks stale idle usage on focus even when the app default disables it", async () => {
+    const { page, probes } = await mount(90)
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
+      window.dispatchEvent(new Event("visibilitychange"))
+    })
+    await page.clock.fastForward(31_000)
+    expect(probes()).toBe(1)
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+      window.dispatchEvent(new Event("visibilitychange"))
+    })
+    await vi.waitFor(() => expect(probes()).toBe(2))
   })
   it("clears the warning after a manual usage refresh", async () => {
     const { page, setUsage } = await mount(90)

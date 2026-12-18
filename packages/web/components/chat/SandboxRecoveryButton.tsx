@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { HardDrive } from "lucide-react"
 import { BaseDialog } from "@/components/modals/BaseDialog"
 import { DialogActionButton } from "@/components/ui/dialog-parts"
@@ -12,7 +13,8 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
   chatId: string; sandboxId: string; disabled?: boolean; isMobile?: boolean; onReload?: () => Promise<void> | void
 }) {
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
+  const [pendingAction, setPendingAction] = useState<"check" | "recover" | "replace" | null>(null)
+  const pending = pendingAction !== null
   const [condition, setCondition] = useState<SandboxCondition | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -20,7 +22,7 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
   const endpoint = `/api/chats/${encodeURIComponent(chatId)}/sandbox/recovery`
   const request = async (action?: "recover" | "replace") => {
     if (pending) return
-    setPending(true)
+    setPendingAction(action ?? "check")
     setError(null)
     setNotice(null)
     if (!action) { setCondition(null); setConfirmed(false) }
@@ -43,10 +45,10 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
       } else throw new Error("Could not read sandbox state. Check again.")
     } catch (failure) {
       // Leave the dialog usable; failures never imply replacement is safe.
-      console.warn("[sandbox-recovery] Request failed:", failure instanceof Error ? failure.name : "Unknown error")
+      console.warn("[sandbox-recovery] Request failed:", { chatId, sandboxId, ...sandboxErrorDetails(failure) })
       setError(failure instanceof Error ? failure.message : "Could not check sandbox recovery.")
       if (action) setCondition(null)
-    } finally { setPending(false) }
+    } finally { setPendingAction(null) }
   }
   const unrecoverable = condition?.state === "error" && condition.recoverable === false
   return <>
@@ -63,17 +65,20 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
           <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} disabled={pending}
             onChange={(event) => setConfirmed(event.target.checked)} />I understand that local files and unpushed work will not be carried over.</label>
         </>}
+        {pendingAction === "recover" && <p role="status">Recovering the existing sandbox and checking storage…</p>}
+        {pendingAction === "replace" && <p role="status">Preparing the replacement sandbox. This can take several minutes…</p>}
+        {condition?.recoverable === null && <p>Daytona has not reported recoverability. Check again, retry the turn, or ask an admin to investigate.</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" disabled={pending} onClick={() => setOpen(false)}
             className={cn("rounded-md hover:bg-accent transition-colors disabled:opacity-50", isMobile ? "px-4 py-2.5 text-base" : "px-3 py-1.5 text-sm")}>Close</button>
           <button type="button" disabled={pending} onClick={() => { void request() }}
-            className={cn("rounded-md border border-border hover:bg-accent transition-colors disabled:opacity-50", isMobile ? "px-4 py-2.5 text-base" : "px-3 py-1.5 text-sm")}>{pending ? "Checking…" : "Check again"}</button>
-          {condition && !unrecoverable && <DialogActionButton disabled={pending} isMobile={isMobile}
-            onClick={() => { void request("recover") }}>Recover existing sandbox</DialogActionButton>}
-          {unrecoverable && <DialogActionButton disabled={pending || !confirmed} isMobile={isMobile} variant="destructive"
-            onClick={() => { void request("replace") }}>Replace sandbox</DialogActionButton>}
+            className={cn("rounded-md border border-border hover:bg-accent transition-colors disabled:opacity-50", isMobile ? "px-4 py-2.5 text-base" : "px-3 py-1.5 text-sm")}>{pendingAction === "check" ? "Checking…" : "Check again"}</button>
+          {condition?.recoverable === true && !unrecoverable && <DialogActionButton disabled={pending} loading={pendingAction === "recover"} isMobile={isMobile}
+            onClick={() => { void request("recover") }}>{pendingAction === "recover" ? "Recovering…" : "Recover existing sandbox"}</DialogActionButton>}
+          {unrecoverable && <DialogActionButton disabled={pending || !confirmed} loading={pendingAction === "replace"} isMobile={isMobile} variant="destructive"
+            onClick={() => { void request("replace") }}>{pendingAction === "replace" ? "Replacing…" : "Replace sandbox"}</DialogActionButton>}
         </div>
       </div>
     </BaseDialog>

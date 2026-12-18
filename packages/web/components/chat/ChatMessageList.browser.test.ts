@@ -37,7 +37,7 @@ beforeAll(async () => {
         createdAt:1,updatedAt:2,status:'error',errorMessage:'Temporary launch failure',agent:'codex',model:'gpt-6.1-sol',
         messages:[{id:'user',role:'user',content:'Keep this prompt',timestamp:1,agent:'codex',model:'gpt-6.1-sol',metadata:{reasoningEffort:'ultra'}}],
         ...window.initial};
-      window.requests=[];
+      window.requests=[];window.reloads=0;
       function App(){
         const [chat,setChat]=React.useState(original);
         const [,rerender]=React.useReducer(x=>x+1,0);
@@ -54,7 +54,7 @@ beforeAll(async () => {
         window.wrapperSend=send.handleSendMessage;
         window.snapshot=()=>({chat,drafts:useChatSyncStore.getState().localChatState.drafts,sending:send.isSendingMessage});
         return <ChatMessageList chat={chat} isMobile={false} isRunning={false} isCreating={false} isNewRepo={false}
-          git={{canBranch:false}} onSendMessage={send.handleSendMessage} currentAgent="codex" currentModel={window.currentModel??'gpt-6-luna'}
+          git={{canBranch:false}} onReload={()=>{window.reloads++;setChat(c=>({...c,queuePaused:true}))}} onSendMessage={send.handleSendMessage} currentAgent="codex" currentModel={window.currentModel??'gpt-6-luna'}
           currentReasoningEffort={window.composerReasoningEffort??'high'} planModeEnabled={false} messagesContainerRef={{current:null}}
           messagesEndRef={{current:null}} onScroll={()=>{}} userHasScrolledUp={false} onScrollToBottom={()=>{}}/>;
       }
@@ -94,6 +94,9 @@ async function mount(initial: Record<string, unknown> = {}) {
         usageMeta: { pool: "user", provider: "codex" }, backgroundSessionId: "job", isAgentSwitch: false })
       return route.fulfill({ json: { sandboxId: "sandbox", backgroundSessionId: "job" } })
     }
+    if (url.endsWith("/sandbox/cleanup")) return route.fulfill({ json: {
+      readyToRetry:false,removedCaches:[],skippedCaches:[],failedCaches:[],after:{filesystems:[{availableBytes:2*1024**2}]},
+    } })
     if (url.includes("/api/")) return route.fulfill({ status: 503, json: { error: "Fixture unavailable" } })
     return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' })
   })
@@ -108,12 +111,22 @@ describe("message-list actions through actual send wrapper (controlled browser)"
     { reason: "Sandbox disk is full.", recovery: true },
     { reason: "The sandbox is no longer running. Its last saved output has been kept.", recovery: true },
     { reason: "Sandbox is in an unrecoverable error state.", recovery: true },
+    { reason: "The sandbox no longer exists.", recovery: false },
     { reason: "Provider timed out", recovery: false },
     { reason: "Run exceeded 25 minute limit", recovery: false },
   ])("shows sandbox controls only for relevant failures: $reason", async ({ reason, recovery }) => {
     const page = await mount({ errorMessage: reason })
     await page.getByTestId("chat-error-banner").waitFor()
+    expect(await page.getByRole("button", { name: "Free disk space", exact: true }).count()).toBe(reason === "Sandbox disk is full." ? 1 : 0)
     expect(await page.getByRole("button", { name: "Check sandbox", exact: true }).count()).toBe(recovery ? 1 : 0)
+    await page.close()
+  })
+  it("refreshes the chat queue state after cleanup from an error banner", async () => {
+    const page = await mount({ errorMessage: "Sandbox disk is full.", queuePaused: false })
+    await page.getByRole("button", { name: "Free disk space", exact: true }).click()
+    await page.getByRole("button", { name: "Remove caches", exact: true }).click()
+    await vi.waitFor(async () => expect(await page.evaluate(() => Reflect.get(window, "reloads"))).toBe(1))
+    expect(await page.evaluate(() => Reflect.get(window, "snapshot")().chat.queuePaused)).toBe(true)
     await page.close()
   })
   // Retry is a new send of the last prompt with what the composer shows now,

@@ -106,14 +106,13 @@ describe("sandbox recovery controls", () => {
   it.each([
     "Sandbox disk is full.", "Could not verify sandbox disk capacity.",
     "The sandbox is no longer running. Its last saved output has been kept.",
-    "The sandbox no longer exists. Its last saved output has been kept.",
     "Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.",
     "Sandbox failed to start after 5 attempts (state change in progress)",
-    "Sandbox start timed out. Check its state and try again.", "Sandbox not found.",
+    "Sandbox start timed out. Check its state and try again.",
   ])("offers recovery only for a sandbox failure: %s", (reason) => {
     expect(isSandboxRecoveryFailure(reason)).toBe(true)
   })
-  it.each([undefined, "Provider timed out", "Model not supported", "Run exceeded 25 minute limit", "Insufficient credits", "Agent process exited unexpectedly"])(
+  it.each(["The sandbox no longer exists.", "Sandbox not found.", undefined, "Provider timed out", "Model not supported", "Run exceeded 25 minute limit", "Insufficient credits", "Agent process exited unexpectedly"])(
     "does not offer sandbox recovery for unrelated failures: %s", (reason) => {
       expect(isSandboxRecoveryFailure(reason)).toBe(false)
     },

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { HardDrive } from "lucide-react"
 import { BaseDialog } from "@/components/modals/BaseDialog"
 import { DialogActionButton } from "@/components/ui/dialog-parts"
@@ -8,13 +9,14 @@ import type { cleanSandboxCaches } from "@/lib/sandbox-cleanup"
 
 type CleanupResult = Awaited<ReturnType<typeof cleanSandboxCaches>>
 
-export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled, onOpenChange, onCleaned }: {
+export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled, onOpenChange, onCleaned, onSettled }: {
   chatId: string
   sandboxId: string
   isMobile?: boolean
   disabled?: boolean
   onOpenChange?: (open: boolean) => void
   onCleaned?: (capacity: CleanupResult["after"]) => void
+  onSettled?: () => Promise<void> | void
 }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -59,10 +61,14 @@ export function SandboxCleanupButton({ chatId, sandboxId, isMobile, disabled, on
       setResult(data)
     } catch (failure) {
       // Keep the dialog open with an explanation so cleanup can be retried.
-      console.warn("[sandbox-cleanup] Cleanup request failed:", failure instanceof Error ? failure.name : "Unknown error")
+      console.warn("[sandbox-cleanup] Cleanup request failed:", { chatId, sandboxId, ...sandboxErrorDetails(failure) })
       setError(failure instanceof Error ? failure.message : "Could not free disk space. Try again.")
     } finally {
       setPending(false)
+      try { await onSettled?.() } catch {
+        // Cleanup is already settled. A refresh failure must not hide its result.
+        console.warn("[sandbox-cleanup] Could not refresh chat after cleanup", { chatId, sandboxId })
+      }
     }
   }
   const availableMiB = result
