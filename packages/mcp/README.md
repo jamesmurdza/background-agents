@@ -266,6 +266,8 @@ Drive and Gmail use separate grants and separate token audiences, so linking one
 | `search_files` | Search My Drive and shared drives (Drive query syntax), or list a folder. Skips the trash by default |
 | `get_file` | A file's metadata: name, type, parents, owners, link |
 | `read_file` | Read contents as text: Docs as Markdown, Sheets as CSV (first sheet), Slides as plain text, and text files as-is |
+| `download_file` | Issue a five-minute URL to download a file into the agent's workspace (up to 20 MB); Google-native files export to PDF by default, or the requested `exportMimeType` |
+| `upload_file` | Issue a five-minute URL to upload raw bytes from the agent's workspace as a new Drive file (up to 4 MB), optionally in a destination folder |
 | `create_folder` | Create a folder |
 | `create_file` | Create a file from text, optionally converted to a Google Doc or Sheet |
 | `copy_file` | Copy a file |
@@ -288,6 +290,16 @@ There is no tool to permanently delete a file, empty the trash, or change sharin
 | `maxResults` | Caps search page size |
 
 Presets: `GOOGLE_DRIVE_POLICY_PRESETS.readOnly` (the default for a missing or invalid policy), `readCreate` (adds new files and folders but never changes existing ones), and `full`. Client code can import the policy without the server via `@background-agents/mcp/google-drive/policy`.
+
+Downloads are included in all presets; uploads are included in `readCreate` and `full`. Existing explicit tool lists stay unchanged until edited. The web app's Drive settings have separate **Download files** and **Upload files** switches.
+
+### File transfers
+
+The agent calls `download_file` with `fileId` and optionally `exportMimeType`, then fetches the returned URL with `curl --fail --output <local-path> '<url>'`. For uploads it calls `upload_file` with `name`, `mimeType` and optionally `parentId`, then runs `curl --fail --upload-file <local-path> '<url>'`. The upload response contains the new file's metadata. Uploads preserve raw bytes and do not convert files to Google formats or overwrite existing files.
+
+Google credentials stay on the server. Each URL is a bearer capability signed for one connection and one operation, expires after five minutes, and may be retried until expiry. Treat it as a credential. The web endpoint rechecks the current connection, Google grant, tool permission, folder allowlist and shared-drive access each time it is used. Actual byte counts are bounded even when file size or Content-Length is missing. File download restrictions set by Google are respected.
+
+When hosting this package yourself, provide `getTransferUrl` to `serveGoogleDriveMcp`. Use `GoogleDriveMcpProvider.signTransferToken` to sign the transfer parameters, verify with `verifyTransferToken` at your HTTP endpoint, reload the connection's current policy and credentials, and call `serveGoogleDriveTransfer`. Without a URL callback the transfer tools return a configuration error. Backgrounder's `/api/mcp/google-drive` endpoint implements this flow with GET for downloads and PUT for uploads; transfer tokens have a separate audience from MCP connection tokens and OAuth state. No additional OAuth scopes are needed beyond `drive` (or `drive.readonly` for downloads).
 
 ### Read-only links
 

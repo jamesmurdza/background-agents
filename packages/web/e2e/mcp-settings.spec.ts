@@ -32,9 +32,13 @@ test("a draft chat can save Drive permissions before its first message", async (
   const fullAccess = settings.getByRole("radio", { name: /Full access/ })
   const createFiles = settings.getByRole("switch", { name: /^Create files/ })
   const rename = settings.getByRole("switch", { name: /^Rename/ })
+  const download = settings.getByRole("switch", { name: /^Download files/ })
+  const upload = settings.getByRole("switch", { name: /^Upload files/ })
 
   await expect(readCreate).toBeChecked()
   await expect(createFiles).toBeChecked()
+  await expect(download).toBeChecked()
+  await expect(upload).toBeChecked()
   await expect(rename).not.toBeChecked()
   await fullAccess.click()
   await expect(rename).toBeChecked()
@@ -43,6 +47,10 @@ test("a draft chat can save Drive permissions before its first message", async (
   await expect(rename).not.toBeChecked()
   await readOnly.click()
   await expect(createFiles).not.toBeChecked()
+  await expect(download).toBeChecked()
+  await expect(upload).not.toBeChecked()
+  await download.click()
+  await upload.click()
 
   await settings.getByLabel("Allowed folders").fill("https://drive.google.com/drive/folders/work\nteam")
   await settings.getByRole("button", { name: "Save" }).click()
@@ -50,7 +58,9 @@ test("a draft chat can save Drive permissions before its first message", async (
 
   await picker.click()
   await page.getByTitle("Google Drive settings", { exact: true }).click()
-  await expect(readOnly).toBeChecked()
+  await expect(readOnly).not.toBeChecked()
+  await expect(download).not.toBeChecked()
+  await expect(upload).toBeChecked()
   await expect(settings.getByLabel("Allowed folders")).toHaveValue("work\nteam")
   await settings.getByRole("button", { name: "Cancel" }).click()
 
@@ -62,7 +72,7 @@ test("a draft chat can save Drive permissions before its first message", async (
   await input.press("Enter")
   expect((await attached).postDataJSON()).toEqual({
     toolPolicy: {
-      allowedTools: ["search_files", "get_file", "read_file"],
+      allowedTools: ["search_files", "get_file", "read_file", "upload_file"],
       allowedFolderIds: ["work", "team"],
     },
   })

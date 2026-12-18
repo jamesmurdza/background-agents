@@ -22,6 +22,14 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod"
 import { DRIVE_API_BASE, DRIVE_UPLOAD_BASE } from "./constants"
 import {
+  DRIVE_MAX_DOWNLOAD_BYTES,
+  DRIVE_MAX_UPLOAD_BYTES,
+  DRIVE_TRANSFER_TTL_SECONDS,
+  driveDownloadSchema,
+  driveUploadSchema,
+  type GoogleDriveTransfer,
+} from "./transfer"
+import {
   GOOGLE_DRIVE_READ_TOOLS,
   type GoogleDriveToolName,
   type GoogleDriveToolPolicy,
@@ -36,6 +44,8 @@ export interface ServeGoogleDriveMcpOptions {
    * tools are then hidden; Google would refuse them anyway.
    */
   readOnly?: boolean
+  /** Issue a URL handled by serveGoogleDriveTransfer with the current connection's policy. */
+  getTransferUrl?: (transfer: GoogleDriveTransfer) => Promise<string>
 }
 
 interface DriveFile {
@@ -47,6 +57,7 @@ interface DriveFile {
   /** Set for files in a shared drive. */
   driveId?: string
   ownedByMe?: boolean
+  capabilities?: { canDownload?: boolean }
 }
 
 const FOLDER_MIME = "application/vnd.google-apps.folder"
@@ -54,7 +65,7 @@ const GOOGLE_APPS_PREFIX = "application/vnd.google-apps."
 
 /** Metadata returned for every file the agent sees. */
 const FILE_FIELDS =
-  "id,name,mimeType,parents,modifiedTime,size,webViewLink,trashed,driveId,ownedByMe"
+  "id,name,mimeType,parents,modifiedTime,size,webViewLink,trashed,driveId,ownedByMe,capabilities(canDownload)"
 
 /** Google-native files read_file exports, and the text format it uses. */
 const EXPORT_FORMATS: Record<string, string> = {
@@ -98,7 +109,7 @@ export async function serveGoogleDriveMcp(
   req: Request,
   options: ServeGoogleDriveMcpOptions
 ): Promise<Response> {
-  const server = createGoogleDriveMcpServer(options)
+  const { server } = createGoogleDriveMcpServer(options)
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
   })
@@ -106,11 +117,36 @@ export async function serveGoogleDriveMcp(
   return transport.handleRequest(req)
 }
 
+/** Call only after verifying a transfer token and loading the connection's current policy. */
+export async function serveGoogleDriveTransfer(
+  req: Request,
+  options: ServeGoogleDriveMcpOptions,
+  transfer: GoogleDriveTransfer
+): Promise<Response> {
+  const tool = transfer.operation === "download" ? "download_file" : "upload_file"
+  if (!options.policy.allowedTools.includes(tool) ||
+      (options.readOnly && transfer.operation === "upload")) {
+    return Response.json({ error: "This connection does not allow this transfer" }, { status: 403 })
+  }
+  const method = transfer.operation === "download" ? "GET" : "PUT"
+  if (req.method !== method) {
+    return new Response(null, { status: 405, headers: { Allow: method } })
+  }
+  try {
+    return await createGoogleDriveMcpServer(options).transferFile(req, transfer)
+  } catch (error) {
+    // Transfer failures become HTTP errors so curl --fail can report them; never log URLs/tokens.
+    console.warn("[google-drive-mcp] file transfer failed:", error instanceof Error ? error.message : "Unknown error")
+    return Response.json({ error: error instanceof Error ? error.message : "File transfer failed" }, { status: 400 })
+  }
+}
+
 function createGoogleDriveMcpServer({
   policy,
   getAccessToken,
   readOnly = false,
-}: ServeGoogleDriveMcpOptions): McpServer {
+  getTransferUrl,
+}: ServeGoogleDriveMcpOptions) {
   const server = new McpServer({ name: "google-drive", version: "0.1.0" })
 
   async function request(
@@ -124,7 +160,7 @@ function createGoogleDriveMcpServer({
     }: {
       params?: Record<string, string>
       method?: string
-      body?: string
+      body?: string | Uint8Array<ArrayBuffer>
       contentType?: string
       base?: string
     } = {}
@@ -246,6 +282,51 @@ function createGoogleDriveMcpServer({
     const folder = await checkFile(target, "read")
     if (folder.mimeType !== FOLDER_MIME) throw new Error(`"${folder.name}" is not a folder`)
     return [folder.id]
+  }
+
+  async function checkDownload(fileId: string): Promise<DriveFile> {
+    const file = await checkFile(fileId, "read")
+    if (file.mimeType === FOLDER_MIME) throw new Error("Folders cannot be downloaded as files")
+    if (file.capabilities?.canDownload === false) throw new Error("Google has disabled downloading this file")
+    if (Number(file.size ?? 0) > DRIVE_MAX_DOWNLOAD_BYTES) {
+      throw new Error("File exceeds the 20 MB download limit")
+    }
+    return file
+  }
+
+  async function transferFile(req: Request, transfer: GoogleDriveTransfer): Promise<Response> {
+    if (transfer.operation === "download") {
+      const file = await checkDownload(transfer.fileId)
+      const native = file.mimeType.startsWith(GOOGLE_APPS_PREFIX)
+      const res = native
+        ? await request(`${fileUrl(file.id)}/export`, {
+          params: { mimeType: transfer.exportMimeType ?? "application/pdf" },
+        })
+        : await request(fileUrl(file.id), { params: { ...ALL_DRIVES, alt: "media" } })
+      const bytes = await readTransferBytes(res, DRIVE_MAX_DOWNLOAD_BYTES)
+      return new Response(bytes, { headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name).replace(/'/g, "%27")}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      } })
+    }
+    const parents = await checkDestination(transfer.parentId)
+    const bytes = await readTransferBytes(req, DRIVE_MAX_UPLOAD_BYTES)
+    const boundary = `drive_${randomUUID()}`
+    const body = new Uint8Array(Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+        JSON.stringify({ name: transfer.name, mimeType: transfer.mimeType, parents }) +
+        `\r\n--${boundary}\r\nContent-Type: ${transfer.mimeType}\r\n\r\n`),
+      bytes,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]))
+    const file = await api<DriveFile>("/files", {
+      method: "POST", base: DRIVE_UPLOAD_BASE,
+      params: { ...ALL_DRIVES, uploadType: "multipart", fields: FILE_FIELDS },
+      contentType: `multipart/related; boundary=${boundary}`, body,
+    })
+    return Response.json(file, { headers: { "Cache-Control": "no-store" } })
   }
 
   function updateFile(
@@ -403,6 +484,40 @@ function createGoogleDriveMcpServer({
         format: exportAs ?? file.mimeType,
         content: text.slice(0, MAX_CONTENT_CHARS),
         truncated: text.length > MAX_CONTENT_CHARS || undefined,
+      }
+    }
+  )
+
+  register(
+    "download_file",
+    "Get a temporary URL to download a file into your local workspace, including binary files " +
+      "(up to 20 MB). Fetch the URL with curl --fail --output <local-path>. " +
+      "Google-native files default to PDF; choose exportMimeType for other formats.",
+    driveDownloadSchema.shape,
+    async (args) => {
+      if (!getTransferUrl) throw new Error("File transfers are not configured on this server")
+      const file = await checkDownload(args.fileId)
+      return {
+        url: await getTransferUrl({ operation: "download", ...args }),
+        method: "GET", name: file.name,
+        mimeType: file.mimeType.startsWith(GOOGLE_APPS_PREFIX) ? args.exportMimeType ?? "application/pdf" : file.mimeType,
+        expiresInSeconds: DRIVE_TRANSFER_TTL_SECONDS, maxBytes: DRIVE_MAX_DOWNLOAD_BYTES,
+      }
+    }
+  )
+
+  register(
+    "upload_file",
+    "Get a temporary URL to upload a local file to Drive (up to 4 MB). " +
+      "Send the raw bytes with curl --fail --upload-file <local-path> <url>. " +
+      "Creates a new file, never overwrites an existing one; the HTTP response contains its metadata.",
+    driveUploadSchema.shape,
+    async (args) => {
+      if (!getTransferUrl) throw new Error("File transfers are not configured on this server")
+      const parents = await checkDestination(args.parentId)
+      return {
+        url: await getTransferUrl({ operation: "upload", ...args, parentId: parents?.[0] ?? "root" }),
+        method: "PUT", expiresInSeconds: DRIVE_TRANSFER_TTL_SECONDS, maxBytes: DRIVE_MAX_UPLOAD_BYTES,
       }
     }
   )
@@ -567,7 +682,37 @@ function createGoogleDriveMcpServer({
     }
   )
 
-  return server
+  return { server, transferFile }
+}
+
+/** Enforce limits on actual bytes even if Content-Length is missing or incorrect. */
+async function readTransferBytes(message: Request | Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = message.body?.getReader()
+  if (!reader) return new Uint8Array(0)
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    if (Number(message.headers.get("content-length")) > maxBytes) {
+      throw new Error(`Transfer exceeds the ${maxBytes / 1024 / 1024} MB limit`)
+    }
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > maxBytes) throw new Error(`Transfer exceeds the ${maxBytes / 1024 / 1024} MB limit`)
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(size)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return bytes
+  } finally {
+    await reader.cancel()
+    reader.releaseLock()
+  }
 }
 
 /** Quote a value for a single-quoted string in a Drive search query. */

@@ -5,7 +5,8 @@ import {
   parseDriveFolderId,
   parseGoogleDriveToolPolicy,
 } from "./policy"
-import { serveGoogleDriveMcp } from "./server"
+import { serveGoogleDriveMcp, serveGoogleDriveTransfer } from "./server"
+import { DRIVE_MAX_UPLOAD_BYTES, DRIVE_MAX_DOWNLOAD_BYTES, type GoogleDriveTransfer } from "./transfer"
 import type { GoogleDriveToolPolicy } from "./policy"
 
 interface DriveCall {
@@ -63,7 +64,7 @@ beforeEach(() => {
       const call: DriveCall = {
         method: init.method ?? "GET",
         url: new URL(input),
-        body: init.body as string | undefined,
+        body: init.body instanceof Uint8Array ? Buffer.from(init.body).toString("latin1") : init.body as string | undefined,
         contentType: headers.get("content-type"),
       }
       expect(headers.get("authorization")).toBe("Bearer google-token")
@@ -101,7 +102,8 @@ async function rpc(
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }),
-    { policy, getAccessToken: async () => "google-token", readOnly }
+    { policy, getAccessToken: async () => "google-token", readOnly,
+      getTransferUrl: async () => "https://app.test/transfer" }
   )
   return (await res.json()) as {
     result?: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean }
@@ -128,6 +130,7 @@ describe("serveGoogleDriveMcp", () => {
       "search_files",
       "get_file",
       "read_file",
+      "download_file",
     ])
 
     const all = await rpc(full, "tools/list")
@@ -136,7 +139,7 @@ describe("serveGoogleDriveMcp", () => {
 
   it("hides write tools on a read-only Google grant, whatever the policy says", async () => {
     const { result } = await rpc(full, "tools/list", {}, { readOnly: true })
-    expect(result?.tools?.map((t) => t.name)).toEqual(["search_files", "get_file", "read_file"])
+    expect(result?.tools?.map((t) => t.name)).toEqual(["search_files", "get_file", "read_file", "download_file"])
   })
 
   it("refuses a tool outside the policy without calling Drive", async () => {
@@ -337,6 +340,109 @@ describe("serveGoogleDriveMcp", () => {
     await callTool({ ...full, includeSharedDrives: true }, "search_files", { folderId: "team" })
     expect(calls.at(-1)!.url.searchParams.get("corpora")).toBe("allDrives")
     expect(calls.at(-1)!.url.searchParams.get("includeItemsFromAllDrives")).toBe("true")
+  })
+})
+
+describe("Drive file transfers", () => {
+  function transfer(args: GoogleDriveTransfer, {
+    policy = full, readOnly = false, method = args.operation === "download" ? "GET" : "PUT",
+    body = new Uint8Array([0, 255, 128, 13, 10]), headers = {},
+  }: { policy?: GoogleDriveToolPolicy; readOnly?: boolean; method?: string; body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string> } = {}) {
+    return serveGoogleDriveTransfer(new Request("https://app.test/transfer", {
+      method, headers, ...(method === "PUT" ? { body } : {}),
+    }), { policy, readOnly, getAccessToken: async () => "google-token" }, args)
+  }
+
+  it("issues download and upload URLs without returning file content", async () => {
+    expect(resultJson(await callTool(full, "download_file", { fileId: "scan" }))).toMatchObject({
+      url: "https://app.test/transfer", method: "GET", name: "scan.pdf", expiresInSeconds: 300,
+    })
+    expect(resultJson(await callTool(inWork, "upload_file", { name: "scan.pdf", mimeType: "application/pdf" }))).toMatchObject({
+      url: "https://app.test/transfer", method: "PUT", maxBytes: DRIVE_MAX_UPLOAD_BYTES,
+    })
+    expect(writes()).toEqual([])
+  })
+
+  it("downloads blobs and exports Google-native files in the requested format", async () => {
+    respond = () => "%PDF-binary"
+    const pdf = await transfer({ operation: "download", fileId: "scan" })
+    expect(pdf.status).toBe(200)
+    expect(await pdf.text()).toBe("%PDF-binary")
+    expect(pdf.headers.get("content-disposition")).toContain("scan.pdf")
+    expect(pdf.headers.get("cache-control")).toBe("no-store")
+    expect(calls.at(-1)!.url.searchParams.get("alt")).toBe("media")
+
+    for (const exportMimeType of [undefined, "text/markdown"]) {
+      const doc = await transfer({ operation: "download", fileId: "plan", exportMimeType })
+      expect(doc.status).toBe(200)
+      expect(calls.at(-1)!.url.pathname).toBe("/drive/v3/files/plan/export")
+      expect(calls.at(-1)!.url.searchParams.get("mimeType")).toBe(exportMimeType ?? "application/pdf")
+    }
+  })
+
+  it("uploads binary bytes as a new file inside the allowed folder", async () => {
+    respond = () => ({ id: "uploaded", name: "scan.pdf" })
+    const res = await transfer({ operation: "upload", name: "scan.pdf", mimeType: "application/pdf" }, { policy: inWork })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ id: "uploaded" })
+    expect(writes()).toHaveLength(1)
+    const [upload] = writes()
+    expect(upload.method).toBe("POST")
+    expect(upload.url.pathname).toBe("/upload/drive/v3/files")
+    expect(upload.url.searchParams.get("uploadType")).toBe("multipart")
+    expect(upload.body).toContain('"parents":["work"]')
+    expect(upload.body).toContain("Content-Type: application/pdf\r\n\r\n\x00\xff\x80\r\n")
+  })
+
+  it("refuses disabled transfers and upload on a read-only grant before contacting Google", async () => {
+    const download: GoogleDriveTransfer = { operation: "download", fileId: "scan" }
+    const upload: GoogleDriveTransfer = { operation: "upload", name: "scan.pdf", mimeType: "application/pdf" }
+    expect((await transfer(download, { policy: { allowedTools: ["read_file"] } })).status).toBe(403)
+    expect((await transfer(upload, { policy: { allowedTools: ["create_file"] } })).status).toBe(403)
+    expect((await transfer(upload, { readOnly: true })).status).toBe(403)
+    expect((await transfer(download, { method: "PUT" })).status).toBe(405)
+    expect(calls).toEqual([])
+  })
+
+  it("rechecks folder and shared-drive limits on transfer", async () => {
+    expect((await transfer({ operation: "download", fileId: "scan" }, { policy: inWork })).status).toBe(400)
+    expect((await transfer({ operation: "download", fileId: "team" })).status).toBe(400)
+    for (const parentId of ["root", "team", "notes"]) {
+      expect((await transfer({ operation: "upload", name: "x", mimeType: "text/plain", parentId }, { policy: inWork })).status).toBe(400)
+    }
+    expect((await transfer({ operation: "upload", name: "x", mimeType: "text/plain" }, {
+      policy: { ...full, allowedFolderIds: ["work", "team"], includeSharedDrives: true },
+    })).status).toBe(400)
+    expect(writes()).toEqual([])
+    expect(calls.every((call) => !call.url.searchParams.has("alt"))).toBe(true)
+  })
+
+  it("respects download restrictions and metadata size before fetching content", async () => {
+    FILES.blocked = { ...FILES.scan, id: "blocked", capabilities: { canDownload: false } }
+    FILES.large = { ...FILES.scan, id: "large", size: String(DRIVE_MAX_DOWNLOAD_BYTES + 1) }
+    try {
+      for (const fileId of ["blocked", "large", "work"]) {
+        expect((await transfer({ operation: "download", fileId })).status).toBe(400)
+      }
+      expect(calls.every((call) => !call.url.searchParams.has("alt"))).toBe(true)
+    } finally {
+      delete FILES.blocked
+      delete FILES.large
+    }
+  })
+
+  it("limits actual upload bytes even without Content-Length", async () => {
+    const res = await transfer({ operation: "upload", name: "big", mimeType: "application/octet-stream" }, {
+      body: new Uint8Array(DRIVE_MAX_UPLOAD_BYTES + 1),
+    })
+    expect(res.status).toBe(400)
+    expect(writes()).toEqual([])
+  })
+
+  it("limits actual download bytes even without metadata size", async () => {
+    respond = () => "x".repeat(DRIVE_MAX_DOWNLOAD_BYTES + 1)
+    const res = await transfer({ operation: "download", fileId: "scan" })
+    expect(res.status).toBe(400)
   })
 })
 

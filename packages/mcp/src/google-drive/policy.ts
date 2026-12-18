@@ -17,6 +17,8 @@ export const GOOGLE_DRIVE_TOOL_NAMES = [
   "search_files",
   "get_file",
   "read_file",
+  "download_file",
+  "upload_file",
   "create_folder",
   "create_file",
   "copy_file",
@@ -49,10 +51,11 @@ export const GOOGLE_DRIVE_READ_TOOLS: GoogleDriveToolName[] = [
   "search_files",
   "get_file",
   "read_file",
+  "download_file",
 ]
 const READ_TOOLS = GOOGLE_DRIVE_READ_TOOLS
 /** Tools that only add new files and never change existing ones. */
-const CREATE_TOOLS: GoogleDriveToolName[] = ["create_folder", "create_file", "copy_file"]
+const CREATE_TOOLS: GoogleDriveToolName[] = ["upload_file", "create_folder", "create_file", "copy_file"]
 
 export const GOOGLE_DRIVE_POLICY_PRESETS = {
   readOnly: { allowedTools: READ_TOOLS },

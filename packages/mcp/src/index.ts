@@ -95,5 +95,7 @@ export {
   GoogleDriveMcpProvider,
   type GoogleDriveMcpConfig,
   serveGoogleDriveMcp,
+  serveGoogleDriveTransfer,
+  type GoogleDriveTransfer,
   type ServeGoogleDriveMcpOptions,
 } from "./google-drive"
