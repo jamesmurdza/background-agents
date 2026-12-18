@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { persistedProviderFailure, secretsReportUrl } from "./turn-error-presentation"
+import { persistedProviderFailure, secretsReportUrl, isSandboxStorageFailure, isSandboxRecoveryFailure } from "./turn-error-presentation"
 import type { Chat } from "./types"
 
 function failed(reason = "ProviderHeaderTimeoutError: Provider response headers timed out after 300000ms"): Chat {
@@ -87,4 +87,45 @@ describe("secretsReportUrl", () => {
     expect(url.searchParams.get("body")).toContain("Chat ID: chat-123")
     expect(url.searchParams.get("body")).toContain("2026-11-22T00:00:00.000Z")
   })
+})
+
+
+describe("storage recovery controls", () => {
+  it.each(["Sandbox disk is full.", "Sandbox has too little free disk space.", "Could not verify sandbox disk capacity."])(
+    "recognizes the actionable storage message: %s", reason => {
+      expect(isSandboxStorageFailure(reason)).toBe(true)
+    },
+  )
+  it.each([undefined, "Provider timed out", "Model not supported"])("leaves unrelated failures unchanged: %s", reason => {
+    expect(isSandboxStorageFailure(reason)).toBe(false)
+  })
+})
+
+
+describe("sandbox recovery controls", () => {
+  it.each([
+    ["SANDBOX_STORAGE_LOW", true, true], ["SANDBOX_STORAGE_UNKNOWN", true, true],
+    ["SANDBOX_RECOVERY_REQUIRED", true, false], ["SANDBOX_UNRECOVERABLE", true, false],
+    ["SANDBOX_UNAVAILABLE", true, false], ["SANDBOX_NOT_FOUND", false, false],
+    ["AGENT_ERROR", false, false], ["UNKNOWN_CODE", false, false],
+  ] as const)("selects controls from %s regardless of error wording", (code, recovery, storage) => {
+    expect(isSandboxRecoveryFailure("A completely different explanation", code)).toBe(recovery)
+    expect(isSandboxStorageFailure("A completely different explanation", code)).toBe(storage)
+    expect(isSandboxRecoveryFailure("Sandbox disk is full.", code)).toBe(recovery)
+  })
+  it.each([
+    "Sandbox disk is full.", "Could not verify sandbox disk capacity.",
+    "The sandbox is no longer running. Its last saved output has been kept.",
+    "Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.",
+    "Sandbox is in an error state. Open Check sandbox and choose Recover existing sandbox.",
+    "Sandbox failed to start after 5 attempts (state change in progress)",
+    "Sandbox start timed out. Check its state and try again.",
+  ])("offers recovery only for a sandbox failure: %s", (reason) => {
+    expect(isSandboxRecoveryFailure(reason)).toBe(true)
+  })
+  it.each(["The sandbox no longer exists.", "Sandbox not found.", undefined, "Provider timed out", "Model not supported", "Run exceeded 25 minute limit", "Insufficient credits", "Agent process exited unexpectedly"])(
+    "does not offer sandbox recovery for unrelated failures: %s", (reason) => {
+      expect(isSandboxRecoveryFailure(reason)).toBe(false)
+    },
+  )
 })

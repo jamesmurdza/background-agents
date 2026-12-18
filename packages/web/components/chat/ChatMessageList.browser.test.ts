@@ -104,6 +104,10 @@ async function mount(initial: Record<string, unknown> = {}) {
 }
 
 describe("message-list actions through actual send wrapper (controlled browser)", () => {
+  it("offers recovery from the chat error banner", async () => {
+    const page = await mount({ errorMessage: "Sandbox is in an error state. Open Check sandbox and choose Recover existing sandbox." })
+    await page.getByRole("button", { name: "Check sandbox", exact: true }).waitFor()
+  })
   // Retry is a new send of the last prompt with what the composer shows now,
   // the same rule the base app already uses for agent/model.
   it.each([

@@ -2,6 +2,7 @@ import { Daytona } from "@daytonaio/sdk"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import { ensureSandboxRunning } from "@/lib/sandbox"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
 import {
   requireAuth,
@@ -77,7 +78,17 @@ export async function POST(
       branch: ensured.branch,
     })
   } catch (error) {
-    await prisma.chat.update({ where: { id: chatId }, data: { status: "error" } }).catch(() => {})
+    // Never orphan a running turn because an auxiliary sandbox start failed.
+    try {
+      await prisma.chat.updateMany({
+        where: { id: chatId, sandboxCreationClaimId: null, status: { in: ["creating", "pending", "ready"] } }, data: { status: "error" },
+      })
+    } catch (statusError) {
+      // Status persistence is best-effort; still return the original sandbox failure.
+      console.error("[sandbox-ensure] Could not persist error status:", {
+        chatId, sandboxId: chat.sandboxId, ...sandboxErrorDetails(statusError),
+      })
+    }
     return internalError(error)
   }
 }
