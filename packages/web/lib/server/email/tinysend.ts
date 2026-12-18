@@ -4,15 +4,20 @@
  * A thin fetch wrapper rather than the `tinysend` SDK — one endpoint, one call
  * site, no need for another dependency. Configured with:
  *
- *   TINYSEND_API_KEY  mailbox-scoped key (sk_mbx_…) — required to send at all
- *   TINYSEND_FROM     sender address, e.g. notifications@backgrounder.dev
+ *   TINYSEND_API_KEY  mailbox-scoped key (sk_mbx_…) — required to send at all.
+ *                     Must belong to a Tinysend *Mailbox*; a Newsletter's
+ *                     sender can't send transactional mail (422
+ *                     mailbox_not_found).
+ *   TINYSEND_FROM     optional. With a mailbox key, Tinysend sends from that
+ *                     mailbox's address (its verified custom domain if it has
+ *                     one), so leave this unset. Only needed with an
+ *                     account-wide sk_ key, to pick the mailbox.
  *
  * With no API key the send is skipped (logged, not thrown), so local dev and
  * tests run without email configured.
  */
 
 const TINYSEND_EMAILS_URL = "https://api.tinysend.com/v1/emails"
-const DEFAULT_FROM = "notifications@backgrounder.dev"
 /** Don't let a slow email provider stall the lifecycle cron. */
 const SEND_TIMEOUT_MS = 10_000
 
@@ -53,7 +58,7 @@ export async function sendEmail(email: TransactionalEmail): Promise<SendEmailRes
     method: "POST",
     headers,
     body: JSON.stringify({
-      from: process.env.TINYSEND_FROM || DEFAULT_FROM,
+      ...(process.env.TINYSEND_FROM ? { from: process.env.TINYSEND_FROM } : {}),
       to: email.to,
       subject: email.subject,
       html: email.html,
