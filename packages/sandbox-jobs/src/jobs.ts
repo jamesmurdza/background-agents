@@ -194,7 +194,7 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
     return deriveStatus(exitRaw, stateRaw)
   }
 
-  async function cancel(handle: JobHandle): Promise<void> {
+  async function cancel(handle: JobHandle, options: { writeMetadata?: boolean } = {}): Promise<void> {
     // Scoped termination:
     //   1. SIGTERM to the process group — graceful shutdown, gives the agent
     //      (e.g. Claude Code) a chance to persist conversation state before
@@ -221,13 +221,13 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
     const result = await sandbox.process.executeCommand(
       // A terminating command can record an exit while a child still runs.
       // Readers must keep the full group guard throughout cancellation.
-      `printf 'cancelling\\n' > ${q(`${handle.dir}/cancelling`)} || exit 1; ` +
+      (options.writeMetadata === false ? "" : `printf 'cancelling\\n' > ${q(`${handle.dir}/cancelling`)} || exit 1; `) +
       `kill -TERM -- -${handle.pgid} 2>/dev/null || true; ` +
         `sleep 0.5; ` +
         `echo 1 | sudo -n tee ${q(`${handle.cgroup}/cgroup.kill`)} >/dev/null 2>&1; ` +
         `kill -KILL -- -${handle.pgid} 2>/dev/null || true; ` +
         confirmStopped +
-        `{ test -f ${q(handle.exitFile)} || echo ${CANCELLED_EXIT_CODE} > ${q(handle.exitFile)}; } || exit 1; ` +
+        (options.writeMetadata === false ? "" : `{ test -f ${q(handle.exitFile)} || echo ${CANCELLED_EXIT_CODE} > ${q(handle.exitFile)}; } || exit 1; `) +
         `sudo -n rmdir ${q(handle.cgroup)} 2>/dev/null; printf 'SBJ-CANCELLED\\n'`,
       undefined,
       undefined,

@@ -158,7 +158,7 @@ async function createSessionWithId(
   // Run agent installation (cast to ProviderName for backwards compat with sandbox interface)
   // Reattaching only observes an existing job. An installer outage must never
   // prevent monitoring/Stop, or change the runtime beneath that execution.
-  if (agentName !== "codex" || !opts?.skipWriteInitialMeta) {
+  if (!opts?.skipWriteInitialMeta) {
     await sandbox.ensureProvider(agentName as ProviderName)
   }
 
@@ -172,7 +172,7 @@ async function createSessionWithId(
   }
 
   // Run agent-specific setup (e.g., Codex login)
-  if (agent.capabilities?.setup) {
+  if (!opts?.skipWriteInitialMeta && agent.capabilities?.setup) {
     await agent.capabilities.setup(sandbox, options.env ?? {})
   }
 
@@ -190,10 +190,11 @@ async function createSessionWithId(
 
   // A caller may explicitly start another turn on a reattached SDK session.
   // Defer preparation until that action, never while merely reading/stopping it.
-  if (agentName === "codex" && opts?.skipWriteInitialMeta) {
+  if (opts?.skipWriteInitialMeta) {
     const start = session.start.bind(session)
     session.start = async (...args: Parameters<BackgroundSession["start"]>) => {
-      await sandbox.ensureProvider("codex")
+      await sandbox.ensureProvider(agentName as ProviderName)
+      await agent.capabilities?.setup?.(sandbox, options.env ?? {})
       return start(...args)
     }
   }
