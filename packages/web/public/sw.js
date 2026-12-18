@@ -61,12 +61,10 @@ self.addEventListener("notificationclick", (event) => {
           return
         }
       }
-      // No open tab to focus: just open the app at its root. The app
-      // doesn't currently read a chat id from the URL on load, so this
-      // can't deep-link straight to the chat — acceptable for now, since
-      // this only matters when every tab was closed.
+      // No open tab: open the chat directly. /chat/<id> is the app's own
+      // chat URL (lib/hooks/useUrlNavigation.ts); without a chat, the root.
       if (self.clients.openWindow) {
-        await self.clients.openWindow("/")
+        await self.clients.openWindow(chatId ? `/chat/${encodeURIComponent(chatId)}` : "/")
       }
     })()
   )
