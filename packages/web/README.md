@@ -52,6 +52,8 @@ fresh server-side confirmation of that state. It reserves the idle chat,
 prepares a replacement, restores its remote branch where possible, then
 atomically attaches it and clears execution/session pointers. The transcript
 is kept, queued work is paused, and local files/unpushed work are not copied.
+If attaching the replacement or saving its transcript notice fails, the newly
+created sandbox is deleted on a best-effort basis to avoid orphaned compute.
 The original sandbox ID is recorded in the transcript and is not deleted by
 replacement; its existing Daytona retention policy still applies. Transient
 errors and unknown recoverability never authorize replacement.

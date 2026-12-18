@@ -3,7 +3,7 @@ import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
 import { badRequest, getGitHubToken, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
-import { createSandboxForChat, ensureSandboxStarted } from "@/lib/sandbox"
+import { createSandboxForChat, deleteSandboxQuietly, ensureSandboxStarted } from "@/lib/sandbox"
 import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { NEW_REPOSITORY } from "@/lib/types"
 
@@ -71,19 +71,26 @@ export async function POST(req: Request, { params }: Context) {
     const created = await createSandboxForChat({ daytona, repo: chat.repo, baseBranch: chat.baseBranch ?? "main",
       newBranch: chat.branch ?? `agent/${randomUUID().slice(0, 8)}`, restoreExistingBranch: !!chat.branch,
       githubToken: githubToken ?? undefined, userId: auth.userId })
-    await prisma.$transaction(async (tx) => {
-      const attached = await tx.chat.updateMany({
-        where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId, backgroundSessionId: null, activeAssistantMessageId: null },
-        data: { sandboxId: created.sandboxId, branch: created.branch, previewUrlPattern: created.previewUrlPattern ?? null,
-          sessionId: null, backgroundSessionId: null, activeAssistantMessageId: null, finalizationClaimId: null,
-          finalizationClaimedAt: null, queueDispatchId: null, queuePaused: true, status: "ready" },
+    try {
+      await prisma.$transaction(async (tx) => {
+        const attached = await tx.chat.updateMany({
+          where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId, backgroundSessionId: null, activeAssistantMessageId: null },
+          data: { sandboxId: created.sandboxId, branch: created.branch, previewUrlPattern: created.previewUrlPattern ?? null,
+            sessionId: null, backgroundSessionId: null, activeAssistantMessageId: null, finalizationClaimId: null,
+            finalizationClaimedAt: null, queueDispatchId: null, queuePaused: true, status: "ready" },
+        })
+        if (attached.count !== 1) throw new Error("Chat changed before replacement could be attached")
+        await tx.message.create({ data: {
+          id: claimId, chatId, role: "assistant", timestamp: BigInt(Date.now()),
+          content: `Sandbox replaced with your confirmation. Local files and unpushed work were not copied. ${created.branchRestored ? "The remote branch was restored." : "A fresh working branch was prepared."} The previous sandbox (${chat.sandboxId}) was not deleted by this action; ask an admin or Daytona support about recovery before its retention period ends.`,
+        } })
       })
-      if (attached.count !== 1) throw new Error("Chat changed before replacement could be attached")
-      await tx.message.create({ data: {
-        id: claimId, chatId, role: "assistant", timestamp: BigInt(Date.now()),
-        content: `Sandbox replaced with your confirmation. Local files and unpushed work were not copied. ${created.branchRestored ? "The remote branch was restored." : "A fresh working branch was prepared."} The previous sandbox (${chat.sandboxId}) was not deleted by this action; ask an admin or Daytona support about recovery before its retention period ends.`,
-      } })
-    })
+    } catch (error) {
+      // The transaction rolled back, so only the new, unattached sandbox is
+      // disposable. Keep the original sandbox available for recovery.
+      await deleteSandboxQuietly(daytona, created.sandboxId)
+      throw error
+    }
     return Response.json({ replaced: true, sandboxId: created.sandboxId })
   } catch (error) {
     console.warn("[sandbox-recovery] Action failed:", error instanceof Error ? error.name : "Unknown error")
