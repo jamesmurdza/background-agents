@@ -11,6 +11,8 @@ export interface UsePushSubscriptionResult {
   supported: boolean
   /** True while the initial subscription-state check is in flight */
   loading: boolean
+  /** Why the last subscribe() attempt failed, in words the user can act on; null otherwise */
+  error: string | null
   /** Requests notification permission, subscribes, and registers with the server. Returns whether it succeeded. */
   subscribe: () => Promise<boolean>
   /** Unsubscribes locally and unregisters from the server. Best-effort — never throws. */
@@ -60,6 +62,7 @@ async function postSubscription(subscription: PushSubscription): Promise<void> {
 export function usePushSubscription(): UsePushSubscriptionResult {
   const [subscribed, setSubscribed] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const supported = pushApisSupported()
 
   useEffect(() => {
@@ -86,9 +89,11 @@ export function usePushSubscription(): UsePushSubscriptionResult {
 
   const subscribe = useCallback(async (): Promise<boolean> => {
     if (!supported) return false
+    setError(null)
     const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
     if (!publicKey) {
       console.warn("[push] NEXT_PUBLIC_VAPID_PUBLIC_KEY is unset; push is disabled on this deployment")
+      setError("Push notifications aren't set up on this server.")
       return false
     }
 
@@ -96,10 +101,20 @@ export function usePushSubscription(): UsePushSubscriptionResult {
     // every push, so request the same permission the hidden-tab browser
     // notification path needs (lib/notify.ts) up front.
     const permission = await requestBrowserNotificationPermission()
-    if (permission !== "granted") return false
+    if (permission === "denied") {
+      setError("Notifications are blocked for this site. Allow them in your browser's site settings, then try again.")
+      return false
+    }
+    if (permission !== "granted") {
+      setError("Notification permission wasn't granted.")
+      return false
+    }
 
     try {
-      const registration = await navigator.serviceWorker.register("/sw.js")
+      await navigator.serviceWorker.register("/sw.js")
+      // subscribe() needs an *active* worker; the registration register()
+      // returns can still be installing on first use.
+      const registration = await navigator.serviceWorker.ready
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(publicKey),
@@ -109,12 +124,14 @@ export function usePushSubscription(): UsePushSubscriptionResult {
       return true
     } catch (err) {
       console.error("[push] failed to subscribe", err)
+      setError(`Couldn't turn on push notifications: ${err instanceof Error ? err.message : String(err)}`)
       return false
     }
   }, [supported])
 
   const unsubscribe = useCallback(async (): Promise<void> => {
     if (!supported) return
+    setError(null)
     try {
       const registration = await navigator.serviceWorker.getRegistration()
       const subscription = await registration?.pushManager.getSubscription()
@@ -134,5 +151,5 @@ export function usePushSubscription(): UsePushSubscriptionResult {
     }
   }, [supported])
 
-  return { subscribed, supported, loading, subscribe, unsubscribe }
+  return { subscribed, supported, loading, error, subscribe, unsubscribe }
 }

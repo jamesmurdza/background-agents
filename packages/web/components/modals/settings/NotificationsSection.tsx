@@ -47,7 +47,7 @@ export function NotificationsSection({
     setNotifyOnAgentCommitted(next)
   }
 
-  const { subscribed, supported, loading, subscribe, unsubscribe } = usePushSubscription()
+  const { subscribed, supported, loading, error: pushError, subscribe, unsubscribe } = usePushSubscription()
   const [pushPending, setPushPending] = useState(false)
   const handleTogglePush = async (next: boolean) => {
     setPushPending(true)
@@ -83,7 +83,16 @@ export function NotificationsSection({
       {supported && (
         <SettingsRow
           label="Push notifications"
-          description="Notify this browser even when it's closed. Requires permission; on iPhone, the site must be installed to the home screen."
+          description={
+            <>
+              Notify this browser even when it&apos;s closed. Requires permission; on iPhone, the site must be installed to the home screen.
+              {pushError && (
+                <span role="alert" className="mt-1 block text-destructive">
+                  {pushError}
+                </span>
+              )}
+            </>
+          }
         >
           <ToggleSwitch
             checked={subscribed}
