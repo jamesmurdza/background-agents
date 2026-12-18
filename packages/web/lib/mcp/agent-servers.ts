@@ -25,6 +25,7 @@ import { prisma } from "@/lib/db/prisma"
 import {
   createGitHubMcpProvider,
   GITHUB_MCP_QUALIFIED_NAME,
+  parseGitHubToolPolicy,
   GMAIL_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   findMcpVendorByQualifiedName,
@@ -101,6 +102,7 @@ interface McpRow {
   id: string
   qualifiedName: string
   mcpUrl: string | null
+  toolPolicy?: unknown
 }
 
 /** The owner's user, with the GitHub and Google logins those rows depend on. */
@@ -152,7 +154,11 @@ async function translateRow(
       return null
     }
     try {
-      const token = await github.getToken(installationId)
+      const policy = parseGitHubToolPolicy(row.toolPolicy)
+      const token = await github.getToken(installationId, {
+        repositories: policy.allowedRepos,
+        readOnly: !policy.allowWrite,
+      })
       return {
         name: safeServerName(row.qualifiedName),
         url: row.mcpUrl,
@@ -220,6 +226,7 @@ export async function loadMcpConnections(
       id: true,
       qualifiedName: true,
       mcpUrl: true,
+      toolPolicy: true,
       chat: { select: { user: { select: ownerUserSelect } } },
       scheduledJob: { select: { user: { select: ownerUserSelect } } },
     },
