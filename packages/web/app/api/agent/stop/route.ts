@@ -6,6 +6,8 @@ import { cancelBackgroundAgent, snapshotBackgroundAgent } from "@/lib/agent-sess
 import { persistAgentSnapshot } from "../stream/_lib/persist-snapshot"
 import { prisma } from "@/lib/db/prisma"
 import { releaseTurnSecrets } from "@/lib/server/turn-secrets"
+import { meterAssistantTurn } from "@/lib/server/token-metering"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { abandonFinalization, claimTurnFinalization, releaseTurn } from "@/lib/server/turn-ownership"
 import {
@@ -45,6 +47,8 @@ export async function POST(req: Request) {
     where: { id: chatId },
     select: {
       userId: true,
+      agent: true,
+      sessionId: true,
       status: true,
       sandboxId: true,
       backgroundSessionId: true,
@@ -144,6 +148,20 @@ export async function POST(req: Request) {
     if (after.status === "running") throw new Error("Cannot confirm the agent stopped; retry Stop")
     if (!(await persistAgentSnapshot({ prisma, turn, snapshot: after, finalizationClaimId: claimId })).persisted) {
       throw new Error("Agent stopped but final output could not be saved; retry Stop")
+    }
+    try {
+      const message = await prisma.message.findUnique({ where: { id: assistantMessageId }, select: { metadata: true } })
+      await meterAssistantTurn(sandbox, {
+        userId: chat.userId, chatId, messageId: assistantMessageId,
+        messageMetadata: message?.metadata, agent: chat.agent,
+        sessionId: after.sessionId || before.sessionId || chat.sessionId,
+      })
+    } catch (error) {
+      // Billing is best-effort. A failed read or meter must not strand a
+      // confirmed stopped turn; usage cursors make later metering safe.
+      console.warn("[agent/stop] Could not meter stopped turn:", {
+        chatId, assistantMessageId, sandboxId: chat.sandboxId, ...sandboxErrorDetails(error),
+      })
     }
     // Detach the turn secrets before the chat is released below.
     await releaseTurnSecrets(daytona, sandbox)

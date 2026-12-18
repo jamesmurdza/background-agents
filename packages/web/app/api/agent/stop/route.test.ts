@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), chat: vi.fn(), pause: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(),
-  record: vi.fn(), sandboxFailure: vi.fn(), sandbox: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), cancel: vi.fn(),
+  record: vi.fn(), sandboxFailure: vi.fn(), sandbox: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), cancel: vi.fn(), meter: vi.fn(), message: vi.fn(),
 }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class { get = mocks.sandbox } }))
-vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: mocks.chat, updateMany: mocks.pause } } }))
+vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: mocks.chat, updateMany: mocks.pause }, message: { findUnique: mocks.message } } }))
+vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: mocks.meter }))
 vi.mock("@/lib/db/api-helpers", () => ({
   requireAuth: mocks.auth, isAuthError: (value: unknown) => value instanceof Response,
   badRequest: (error: string) => Response.json({ error }, { status: 400 }),
@@ -31,7 +32,8 @@ beforeEach(() => {
   vi.stubEnv("DAYTONA_API_KEY", "test-only")
   vi.spyOn(console, "error").mockImplementation(() => {})
   mocks.auth.mockResolvedValue({ userId: "owner" })
-  mocks.chat.mockResolvedValue({ userId: "owner", status: "running", sandboxId: "sandbox", backgroundSessionId: "session", activeAssistantMessageId: "assistant" })
+  mocks.chat.mockResolvedValue({ userId: "owner", agent: "opencode", sessionId: "saved-session", status: "running", sandboxId: "sandbox", backgroundSessionId: "session", activeAssistantMessageId: "assistant" })
+  mocks.message.mockResolvedValue({ metadata: { usage: { pool: "shared", provider: "opencode", model: "test-model" } } })
   mocks.pause.mockResolvedValue({ count: 1 })
   mocks.claim.mockResolvedValue("claim")
   mocks.release.mockResolvedValue(true)
@@ -43,6 +45,29 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe("explicit Stop preserves output before releasing the owned turn", () => {
+  it("meters the final native session against the stopped assistant before release", async () => {
+    expect((await POST(request())).status).toBe(200)
+    expect(mocks.meter).toHaveBeenCalledWith(expect.objectContaining({ id: "sandbox" }), {
+      userId: "owner", chatId: "chat", messageId: "assistant", agent: "opencode", sessionId: "provider-session",
+      messageMetadata: { usage: { pool: "shared", provider: "opencode", model: "test-model" } },
+    })
+    expect(mocks.cancel.mock.invocationCallOrder[0]).toBeLessThan(mocks.meter.mock.invocationCallOrder[0])
+    expect(mocks.persist.mock.invocationCallOrder.at(-1)!).toBeLessThan(mocks.meter.mock.invocationCallOrder[0])
+    expect(mocks.meter.mock.invocationCallOrder[0]).toBeLessThan(mocks.release.mock.invocationCallOrder[0])
+  })
+  it("uses the saved native session when the stopped snapshot omits it", async () => {
+    mocks.snapshot.mockResolvedValue({ ...output, sessionId: undefined })
+    expect((await POST(request())).status).toBe(200)
+    expect(mocks.meter).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sessionId: "saved-session" }))
+  })
+  it.each(["metadata", "meter"])("still releases the stopped turn when %s billing fails", async (stage) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    if (stage === "metadata") mocks.message.mockRejectedValue(new Error("Database unavailable"))
+    else mocks.meter.mockRejectedValue(new Error("Toolbox unavailable"))
+    expect((await POST(request())).status).toBe(200)
+    expect(mocks.release).toHaveBeenCalledOnce()
+    expect(console.warn).toHaveBeenCalledWith("[agent/stop] Could not meter stopped turn:", expect.objectContaining({ chatId: "chat", assistantMessageId: "assistant" }))
+  })
   it("keeps transitional sandbox states retryable", async () => {
     mocks.sandbox.mockResolvedValue({ state: "starting", refreshData: async () => {} })
     expect((await POST(request())).status).toBe(500)

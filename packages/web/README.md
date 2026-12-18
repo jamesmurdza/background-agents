@@ -110,6 +110,12 @@ ask an admin to increase disk space using **Sandbox resources**, then retry.
 Temporary network or health-check failures retain the execution for
 reconnection. These checks run on failure. The proactive warning below uses a separate bounded check.
 
+Manual **Stop** also meters usage after cancellation and final output
+persistence, before releasing the turn and its secrets. Attribution uses the
+stopped assistant's usage metadata and native session ID, with the saved session
+as a fallback. Metering failures are logged and do not prevent Stop from finishing;
+session usage cursors prevent duplicate charges if metering runs again.
+
 Storage error banners include **Free disk space**. After confirmation, this
 owner-only action starts the same idle sandbox and removes only
 npm and pip download caches, `.next/cache`, and `node_modules/.cache`. It skips
