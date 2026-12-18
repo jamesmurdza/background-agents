@@ -11,6 +11,7 @@ vi.mock("@/lib/db/activity-log", () => ({ logLlmProviderError: vi.fn() }))
 vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: vi.fn() }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: vi.fn() }))
+vi.mock("@/lib/server/turn-completion-notifier", () => ({ notifyTurnCompletion: vi.fn() }))
 import { GET } from "./route"
 
 const turn = { chatId: "chat", backgroundSessionId: "session", assistantMessageId: "assistant" }

@@ -18,6 +18,7 @@ import { refreshUncommittedFilesWarning } from "@/lib/server/uncommitted-files-w
 import { persistAgentSnapshot } from "./_lib/persist-snapshot"
 import { abandonFinalization, claimTurnFinalization, releaseTurn, type ActiveTurn } from "@/lib/server/turn-ownership"
 import { readTurnFailure, recordTurnFailure } from "@/lib/server/turn-failure"
+import { notifyTurnCompletion } from "@/lib/server/turn-completion-notifier"
 
 // maxDuration configures the timeout for this Vercel function. Allow longer
 // streaming connections (5 minutes max).
@@ -226,6 +227,10 @@ export async function GET(req: Request) {
             let hasCommits: boolean | undefined
             let finalSnapshotSaved = false
             let turnReleased = false
+            // Populated below (for both completed and error turns) so the
+            // web-push notification after the turn is released can name the
+            // chat without a second round-trip.
+            let notifyChatInfo: { chatId: string; userId: string; chatName?: string; repo?: string } | undefined
             try {
             const priorFailure = await readTurnFailure(turn)
             if (priorFailure) lastSnap = { ...lastSnap, status: "error", error: priorFailure.reason }
@@ -322,13 +327,21 @@ export async function GET(req: Request) {
             // the commits; pushing first means a dead request simply falls back
             // to the cron, which finalizes identically. Populated when the push
             // advances the remote, so the client can raise a "new push" toast.
-            if (lastSnap.status === "completed" && chatId) {
+            if (chatId) {
               const chat = await prisma.chat.findUnique({
                 where: { id: chatId },
-                select: { branch: true, repo: true, userId: true },
+                select: { branch: true, repo: true, userId: true, displayName: true },
               })
+              if (chat) {
+                notifyChatInfo = {
+                  chatId,
+                  userId: chat.userId,
+                  chatName: chat.displayName ?? undefined,
+                  repo: chat.repo && chat.repo !== "__new__" ? chat.repo : undefined,
+                }
+              }
 
-              if (chat?.branch && chat.repo && chat.repo !== "__new__") {
+              if (lastSnap.status === "completed" && chat?.branch && chat.repo && chat.repo !== "__new__") {
                 sendEvent("phase", { phase: "pushing" })
                 pushInfo =
                   (await autoPushChat({
@@ -343,7 +356,7 @@ export async function GET(req: Request) {
               // Independent of auto-push: a new-repo chat has no remote to
               // push to, but the uncommitted-files banner still needs this
               // count so it can nudge the user to create a repo.
-              if (chat) {
+              if (lastSnap.status === "completed" && chat) {
                 sendEvent("phase", { phase: "checking" })
                 const warning = await refreshUncommittedFilesWarning({
                   sandbox,
@@ -373,6 +386,22 @@ export async function GET(req: Request) {
               }
             }
             if (!turnReleased) { closeStream(); return }
+
+            // Web push, mirroring the client's own toast/browser-notification
+            // gating (lib/hooks/useStreaming.ts) — one notification per turn,
+            // combining "finished" and "committed" when both apply. Awaited
+            // (rather than fired-and-forgotten) because this route may be
+            // running in a serverless function that tears down once the
+            // response finishes; notifyTurnCompletion itself never throws.
+            if (notifyChatInfo) {
+              await notifyTurnCompletion({
+                userId: notifyChatInfo.userId,
+                chatId: notifyChatInfo.chatId,
+                chatName: notifyChatInfo.chatName,
+                status: lastSnap.status === "error" ? "error" : "completed",
+                push: pushInfo ? { ...pushInfo, repo: notifyChatInfo.repo } : undefined,
+              })
+            }
 
             // Check conflict state to include in complete event
             // This allows the frontend to update the warning icon after agent resolves conflicts
