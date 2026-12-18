@@ -387,22 +387,6 @@ export async function GET(req: Request) {
             }
             if (!turnReleased) { closeStream(); return }
 
-            // Web push, mirroring the client's own toast/browser-notification
-            // gating (lib/hooks/useStreaming.ts) — one notification per turn,
-            // combining "finished" and "committed" when both apply. Awaited
-            // (rather than fired-and-forgotten) because this route may be
-            // running in a serverless function that tears down once the
-            // response finishes; notifyTurnCompletion itself never throws.
-            if (notifyChatInfo) {
-              await notifyTurnCompletion({
-                userId: notifyChatInfo.userId,
-                chatId: notifyChatInfo.chatId,
-                chatName: notifyChatInfo.chatName,
-                status: lastSnap.status === "error" ? "error" : "completed",
-                push: pushInfo ? { ...pushInfo, repo: notifyChatInfo.repo } : undefined,
-              })
-            }
-
             // Check conflict state to include in complete event
             // This allows the frontend to update the warning icon after agent resolves conflicts
             let conflictState: { inRebase: boolean; inMerge: boolean; conflictedFiles: string[] } | undefined
@@ -442,6 +426,23 @@ export async function GET(req: Request) {
               uncommittedFilesCount,
               hasCommits,
             })
+
+            // Web push, after "complete" so the client's own notification
+            // isn't held up by it. Same gating as the client
+            // (lib/hooks/useStreaming.ts): one notification per turn,
+            // combining "finished" and "committed". Awaited before
+            // closeStream() because a serverless function may be torn down
+            // once the response ends; notifyTurnCompletion never throws, and
+            // each send is capped by a timeout (lib/server/push.ts).
+            if (notifyChatInfo) {
+              await notifyTurnCompletion({
+                userId: notifyChatInfo.userId,
+                chatId: notifyChatInfo.chatId,
+                chatName: notifyChatInfo.chatName,
+                status: lastSnap.status === "error" ? "error" : "completed",
+                push: pushInfo ? { ...pushInfo, repo: notifyChatInfo.repo } : undefined,
+              })
+            }
             closeStream()
             return
           }
