@@ -104,6 +104,18 @@ async function mount(initial: Record<string, unknown> = {}) {
 }
 
 describe("message-list actions through actual send wrapper (controlled browser)", () => {
+  it.each([
+    { reason: "Sandbox disk is full.", recovery: true },
+    { reason: "The sandbox is no longer running. Its last saved output has been kept.", recovery: true },
+    { reason: "Sandbox is in an unrecoverable error state.", recovery: true },
+    { reason: "Provider timed out", recovery: false },
+    { reason: "Run exceeded 25 minute limit", recovery: false },
+  ])("shows sandbox controls only for relevant failures: $reason", async ({ reason, recovery }) => {
+    const page = await mount({ errorMessage: reason })
+    await page.getByTestId("chat-error-banner").waitFor()
+    expect(await page.getByRole("button", { name: "Check sandbox", exact: true }).count()).toBe(recovery ? 1 : 0)
+    await page.close()
+  })
   // Retry is a new send of the last prompt with what the composer shows now,
   // the same rule the base app already uses for agent/model.
   it.each([

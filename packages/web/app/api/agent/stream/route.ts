@@ -1,7 +1,6 @@
-import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { createHash } from "node:crypto"
 import { Daytona } from "@daytonaio/sdk"
-import { inspectSandboxFailure } from "@/lib/sandbox-health"
+import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { PATHS } from "@/lib/constants"

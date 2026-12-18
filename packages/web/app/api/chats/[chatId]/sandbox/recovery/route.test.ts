@@ -9,7 +9,10 @@ vi.mock("@/lib/db/prisma", () => {
   return { prisma: { ...tx, $transaction: (fn: (value: typeof tx) => unknown) => fn(tx) } }
 })
 vi.mock("@/lib/sandbox", () => ({ ensureSandboxStarted: mocks.start, createSandboxForChat: mocks.create, deleteSandboxQuietly: mocks.remove }))
-vi.mock("@/lib/sandbox-storage", () => ({ verifySandboxStorage: mocks.capacity }))
+vi.mock("@/lib/sandbox-storage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/sandbox-storage")>(), verifySandboxStorage: mocks.capacity,
+}))
+import { SandboxStorageError } from "@/lib/sandbox-storage"
 import { GET, POST } from "./route"
 const context = { params: Promise.resolve({ chatId: "chat" }) }
 const req = (action = "recover", sandboxId = "old", confirmDataLoss = false) => new Request("https://local/api/chats/chat/sandbox/recovery", {
@@ -41,6 +44,20 @@ describe("recovery-first sandbox actions", () => {
     expect(mocks.capacity).toHaveBeenCalledOnce()
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()
+  })
+  it.each([
+    "Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry.",
+    "Could not verify sandbox disk capacity. Try Free disk space again.",
+  ])("preserves actionable storage failures after recovery: %s", async (message) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    mocks.capacity.mockRejectedValueOnce(new SandboxStorageError(message))
+    const response = await POST(req(), context)
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: message, code: "SANDBOX_STORAGE_ERROR" })
+    expect(mocks.start).toHaveBeenCalledOnce()
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.remove).not.toHaveBeenCalled()
+    expect(mocks.update.mock.calls.at(-1)?.[0]).toMatchObject({ data: { queueDispatchId: null } })
   })
   it("rejects another owner and stale sandbox identities", async () => {
     expect((await POST(req("recover", "stale"), context)).status).toBe(400)

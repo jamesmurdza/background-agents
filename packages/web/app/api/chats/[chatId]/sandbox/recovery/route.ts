@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/prisma"
 import { badRequest, getGitHubToken, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { createSandboxForChat, deleteSandboxQuietly, ensureSandboxStarted } from "@/lib/sandbox"
-import { verifySandboxStorage } from "@/lib/sandbox-storage"
+import { SandboxStorageError, verifySandboxStorage } from "@/lib/sandbox-storage"
 import { NEW_REPOSITORY } from "@/lib/types"
 
 export const maxDuration = 300
@@ -94,6 +94,9 @@ export async function POST(req: Request, { params }: Context) {
     return Response.json({ replaced: true, sandboxId: created.sandboxId })
   } catch (error) {
     console.warn("[sandbox-recovery] Action failed:", error instanceof Error ? error.name : "Unknown error")
+    if (error instanceof SandboxStorageError) {
+      return Response.json({ error: error.message, code: "SANDBOX_STORAGE_ERROR" }, { status: 409 })
+    }
     return Response.json({ error: "Could not complete sandbox recovery. Check again, or ask an admin to check Daytona. Your transcript is kept." }, { status: 503 })
   } finally {
     await prisma.chat.updateMany({ where: { id: chatId, queueDispatchId: claimId }, data: { queueDispatchId: null } })

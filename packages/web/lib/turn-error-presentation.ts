@@ -93,3 +93,10 @@ export function secretsReportUrl(chatId: string, now: Date = new Date()): string
 export function isSandboxStorageFailure(reason: string | undefined): boolean {
   return !!reason && /sandbox disk is full|sandbox has too little free disk space|could not verify sandbox disk capacity|no space left on device/i.test(reason)
 }
+
+
+/** Selects UI controls only; server state checks decide whether recovery is safe. */
+export function isSandboxRecoveryFailure(reason: string | undefined): boolean {
+  if (isSandboxStorageFailure(reason)) return true
+  return !!reason && /\bsandbox (?:is no longer running|no longer exists|not found|failed to start|start timed out|is in an? (?:unrecoverable )?error state)\b|\b(?:failed|could not|unable) to (?:start|recover|create) (?:the )?sandbox\b/i.test(reason)
+}

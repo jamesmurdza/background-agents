@@ -1,6 +1,5 @@
-import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
-import { inspectSandboxFailure } from "@/lib/sandbox-health"
+import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
 import { PATHS } from "@/lib/constants"
 import { cancelBackgroundAgent, snapshotBackgroundAgent } from "@/lib/agent-session"

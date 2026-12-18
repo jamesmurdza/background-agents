@@ -23,7 +23,7 @@ beforeAll(async () => {
 }, 60_000)
 afterEach(async () => { await Promise.all(pages.splice(0).map((page) => page.close())) })
 afterAll(async () => { await browser?.close() })
-async function mount(recoverable: boolean | null, failed = false) {
+async function mount(recoverable: boolean | null, failed = false, storageError?: string) {
   const actions: string[] = []
   const page = await browser.newPage()
   pages.push(page)
@@ -33,6 +33,7 @@ async function mount(recoverable: boolean | null, failed = false) {
       if (route.request().method() === "GET") return route.fulfill({ json: { state: "error", recoverable } })
       const body = route.request().postDataJSON()
       actions.push(body.action)
+      if (body.action === "recover" && storageError) return route.fulfill({ status: 409, json: { error: storageError, code: "SANDBOX_STORAGE_ERROR" } })
       if (body.action === "replace") expect(body.confirmDataLoss).toBe(true)
       return route.fulfill({ json: body.action === "replace" ? { replaced: true } : { recovered: true } })
     }
@@ -52,6 +53,15 @@ describe("recovery-first sandbox dialog", () => {
     expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
     await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).click()
     await page.getByText("The sandbox is ready and its capacity has been checked.", { exact: false }).waitFor()
+    expect(actions).toEqual(["recover"])
+  })
+  it("shows the storage explanation when recovery succeeds but capacity remains low", async () => {
+    const message = "Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry."
+    const { page, actions } = await mount(true, false, message)
+    await page.getByRole("button", { name: "Recover existing sandbox", exact: true }).click()
+    await page.getByRole("alert").waitFor()
+    expect(await page.getByRole("alert").textContent()).toBe(message)
+    expect(await page.getByRole("button", { name: "Replace sandbox", exact: true }).count()).toBe(0)
     expect(actions).toEqual(["recover"])
   })
   it("makes support and backups the first choice, requiring acknowledgement for replacement", async () => {

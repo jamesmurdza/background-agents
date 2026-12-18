@@ -102,15 +102,17 @@ export async function ensureSandboxStarted(
     if (seconds < 1) throw new Error("Sandbox start timed out. Check its state and try again.")
     return seconds
   }
-  if (sandbox.state === "error") {
+  let currentState = sandbox.state
+  if (currentState === "error") {
     if (!sandbox.recoverable) {
       throw new Error("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.")
     }
     await sandbox.recover(remaining())
+    currentState = sandbox.state
     console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id}; files and session preserved`)
   }
 
-  if (sandbox.state === "started") {
+  if (currentState === "started") {
     // Already warm — still make sure tokscale is present (covers sandboxes
     // created before tokscale was added to the snapshot). Cached per sandbox.
     if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
@@ -144,15 +146,15 @@ export async function ensureSandboxStarted(
             refreshError instanceof Error ? refreshError.name : "Unknown error")
           throw err
         }
-        if (sandbox.state === "error" && sandbox.recoverable) {
+        // refreshData mutates the SDK object. Use a fresh state snapshot for
+        // both recovery and the already-started race below.
+        currentState = sandbox.state
+        if (currentState === "error" && sandbox.recoverable) {
           await sandbox.recover(remaining())
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
         }
-        // refreshData mutates the SDK object; read through a function so TS
-        // does not retain the state narrowing from before that await.
-        const refreshedState = (() : string | undefined => sandbox.state)()
-        if (refreshedState === "started") {
+        if (currentState === "started") {
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
         }

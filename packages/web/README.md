@@ -43,9 +43,12 @@ in-place recovery for recoverable error states. Passive reads never start or
 recover a sandbox. Start/recovery retries share a single timeout budget; cleanup
 allows up to 120 seconds for startup within its 180-second request limit.
 
-Error banners offer **Check sandbox**. **Check again** only refreshes Daytona
-state; **Recover existing sandbox** starts or recovers in place and verifies
-capacity without sending a prompt. If Daytona explicitly reports an
+Sandbox and storage error banners offer **Check sandbox**; provider errors
+and time limits do not. **Check again** only refreshes Daytona state;
+**Recover existing sandbox** starts or recovers in place and verifies capacity
+without sending a prompt. If recovery succeeds but capacity is still
+insufficient or cannot be verified, the dialog shows the storage explanation
+with cleanup guidance instead of a generic recovery error. If Daytona reports an
 unrecoverable error, the dialog recommends admin/Daytona support and existing
 backups first. **Replace sandbox** requires a data-loss acknowledgement and a
 fresh server-side confirmation of that state. It reserves the idle chat,

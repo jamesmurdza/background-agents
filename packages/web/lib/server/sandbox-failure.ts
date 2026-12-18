@@ -8,6 +8,7 @@ import { recordTurnFailure } from "./turn-failure"
 import { meterAssistantTurn } from "./token-metering"
 import { stripNullBytes } from "@/lib/db/pg-sanitize"
 import type { SandboxFailure } from "@/lib/sandbox-health"
+import { PATHS } from "@/lib/constants"
 
 /** Close a confirmed sandbox failure without requiring writable session files.
  * Empty output fallbacks never replace replies saved by another observer.
@@ -54,7 +55,7 @@ export async function finalizeSandboxFailure(params: {
         let agentStopped = false
         if (sandbox.state === "started") {
           try {
-            await cancelBackgroundAgent(sandbox, turn.backgroundSessionId, { repoPath: "/home/daytona/project" }, true, false)
+            await cancelBackgroundAgent(sandbox, turn.backgroundSessionId, { repoPath: `${PATHS.SANDBOX_HOME}/project` }, true, false)
             agentStopped = true
           } catch (error) {
             // No reliable process handle or toolbox: stop via the control plane

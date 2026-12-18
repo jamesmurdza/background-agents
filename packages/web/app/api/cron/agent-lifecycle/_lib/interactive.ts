@@ -1,9 +1,8 @@
-import { MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { Daytona } from "@daytonaio/sdk"
 
 import { prisma } from "@/lib/db/prisma"
 import { stripNullBytes } from "@/lib/db/pg-sanitize"
-import { inspectSandboxFailure } from "@/lib/sandbox-health"
+import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
 import { PATHS } from "@/lib/constants"

@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { HardDrive } from "lucide-react"
 import { BaseDialog } from "@/components/modals/BaseDialog"
+import { DialogActionButton } from "@/components/ui/dialog-parts"
+import { cn } from "@/lib/utils"
 
 type SandboxCondition = { state: string; recoverable: boolean | null }
 
@@ -64,11 +66,14 @@ export function SandboxRecoveryButton({ chatId, sandboxId, disabled, isMobile, o
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" disabled={pending} onClick={() => setOpen(false)}>Close</button>
-          <button type="button" disabled={pending} onClick={() => { void request() }}>{pending ? "Checking…" : "Check again"}</button>
-          {condition && !unrecoverable && <button type="button" disabled={pending} onClick={() => { void request("recover") }}>Recover existing sandbox</button>}
-          {unrecoverable && <button type="button" disabled={pending || !confirmed} className="text-destructive disabled:opacity-50"
-            onClick={() => { void request("replace") }}>Replace sandbox</button>}
+          <button type="button" disabled={pending} onClick={() => setOpen(false)}
+            className={cn("rounded-md hover:bg-accent transition-colors disabled:opacity-50", isMobile ? "px-4 py-2.5 text-base" : "px-3 py-1.5 text-sm")}>Close</button>
+          <button type="button" disabled={pending} onClick={() => { void request() }}
+            className={cn("rounded-md border border-border hover:bg-accent transition-colors disabled:opacity-50", isMobile ? "px-4 py-2.5 text-base" : "px-3 py-1.5 text-sm")}>{pending ? "Checking…" : "Check again"}</button>
+          {condition && !unrecoverable && <DialogActionButton disabled={pending} isMobile={isMobile}
+            onClick={() => { void request("recover") }}>Recover existing sandbox</DialogActionButton>}
+          {unrecoverable && <DialogActionButton disabled={pending || !confirmed} isMobile={isMobile} variant="destructive"
+            onClick={() => { void request("replace") }}>Replace sandbox</DialogActionButton>}
         </div>
       </div>
     </BaseDialog>
