@@ -18,7 +18,27 @@ self.addEventListener("push", (event) => {
     data: { chatId: data.chatId },
   }
 
-  event.waitUntil(self.registration.showNotification(title, options))
+  event.waitUntil(
+    (async () => {
+      // A focused tab already shows the in-app toast, so skip the OS
+      // notification there — but only on Chromium, which allows a push that
+      // shows nothing while the site is focused. Safari/WebKit revokes the
+      // push subscription after a few pushes that show no notification, so
+      // every other browser always shows it. `userAgentData` exists only in
+      // Chromium (a feature check, not UA sniffing).
+      if ("userAgentData" in self.navigator) {
+        try {
+          const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+          if (windows.some((client) => client.focused)) return
+        } catch (err) {
+          // Can't tell whether a tab is focused: show it rather than risk
+          // dropping the notification.
+          console.warn("[sw] failed to check for a focused window", err)
+        }
+      }
+      await self.registration.showNotification(title, options)
+    })()
+  )
 })
 
 self.addEventListener("notificationclick", (event) => {
