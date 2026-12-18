@@ -45,11 +45,12 @@ interface TriggerOptionsFieldsProps {
   isRepoLess: boolean
   showContinueOption: boolean
   showAutoPROption: boolean
-  hasOptions: boolean
   continueFromLastRun: boolean
   setContinueFromLastRun: (v: boolean) => void
   autoPR: boolean
   setAutoPR: (v: boolean) => void
+  emailNotifications: boolean
+  setEmailNotifications: (v: boolean) => void
 }
 
 // =============================================================================
@@ -89,11 +90,12 @@ export function TriggerOptionsFields({
   isRepoLess,
   showContinueOption,
   showAutoPROption,
-  hasOptions,
   continueFromLastRun,
   setContinueFromLastRun,
   autoPR,
   setAutoPR,
+  emailNotifications,
+  setEmailNotifications,
 }: TriggerOptionsFieldsProps) {
   return (
     <>
@@ -192,52 +194,64 @@ export function TriggerOptionsFields({
         </div>
       )}
 
-      {/* Options Section — hidden when neither option applies (e.g. an
-          incoming, repo-less job has neither the interval-only
-          "continue" toggle nor the repo-only auto-PR toggle). */}
-      {hasOptions && (
-        <div>
-          <label className="block text-sm font-medium mb-2">Options</label>
-          <div className="space-y-2">
-            {/* Continue from last run — same checkbox in both modes, but
-                the backend interprets it differently: with a repo it
-                reuses the prior branch; repo-less it prepends the prior
-                run's final output as prompt context. */}
-            {showContinueOption && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="continueFromLastRun"
-                  checked={continueFromLastRun}
-                  onChange={(e) => setContinueFromLastRun(e.target.checked)}
-                  className="h-4 w-4 rounded border-border"
-                />
-                <label htmlFor="continueFromLastRun" className="text-sm">
-                  {isRepoLess
-                    ? "Include the previous run's output as context"
-                    : "Include commits from the previous run"}
-                </label>
-              </div>
-            )}
+      {/* Options Section — always shown: the email toggle applies to every
+          job, while "continue" is interval-only and auto-PR repo-only. */}
+      <div>
+        <label className="block text-sm font-medium mb-2">Options</label>
+        <div className="space-y-2">
+          {/* Continue from last run — same checkbox in both modes, but
+              the backend interprets it differently: with a repo it
+              reuses the prior branch; repo-less it prepends the prior
+              run's final output as prompt context. */}
+          {showContinueOption && (
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="continueFromLastRun"
+                checked={continueFromLastRun}
+                onChange={(e) => setContinueFromLastRun(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              <label htmlFor="continueFromLastRun" className="text-sm">
+                {isRepoLess
+                  ? "Include the previous run's output as context"
+                  : "Include commits from the previous run"}
+              </label>
+            </div>
+          )}
 
-            {/* Auto-PR has no target in repo-less mode (no remote to push to). */}
-            {showAutoPROption && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="autoPR"
-                  checked={autoPR}
-                  onChange={(e) => setAutoPR(e.target.checked)}
-                  className="h-4 w-4 rounded border-border"
-                />
-                <label htmlFor="autoPR" className="text-sm">
-                  Automatically create PR when there are new commits
-                </label>
-              </div>
-            )}
+          {/* Auto-PR has no target in repo-less mode (no remote to push to). */}
+          {showAutoPROption && (
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="autoPR"
+                checked={autoPR}
+                onChange={(e) => setAutoPR(e.target.checked)}
+                className="h-4 w-4 rounded border-border"
+              />
+              <label htmlFor="autoPR" className="text-sm">
+                Automatically create PR when there are new commits
+              </label>
+            </div>
+          )}
+
+          {/* Which runs email (failures only / all) is the account-wide
+              choice in Settings → Notifications; this only opts a job out. */}
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="emailNotifications"
+              checked={emailNotifications}
+              onChange={(e) => setEmailNotifications(e.target.checked)}
+              className="h-4 w-4 rounded border-border"
+            />
+            <label htmlFor="emailNotifications" className="text-sm">
+              Email me about runs (configure in Settings → Notifications)
+            </label>
           </div>
         </div>
-      )}
+      </div>
     </>
   )
 }
