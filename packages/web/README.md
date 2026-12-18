@@ -49,7 +49,10 @@ single timeout budget; cleanup allows up to 120 seconds for startup within its
 
 Sandbox and storage error banners offer **Check sandbox**; provider errors
 and time limits do not. A missing sandbox uses the turn's retry/continue action
-to recreate it instead. **Check again** only refreshes Daytona state;
+to recreate it instead. New send failures, saved turn failures, and stream
+completion events carry structured error codes for these controls; message
+matching is retained only for older saved failures without a code.
+**Check again** only refreshes Daytona state;
 **Recover existing sandbox** can start stopped sandboxes. For error states,
 it is offered only when Daytona confirms recoverability. Ordinary sends and
 Retry leave errored sandboxes intact and direct users to **Check sandbox**;

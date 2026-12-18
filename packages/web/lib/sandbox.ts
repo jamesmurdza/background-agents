@@ -13,7 +13,7 @@ import { createSandboxGit } from "@background-agents/sandbox-git"
 import { getRepoBranches } from "@background-agents/common"
 import { installSkills, discoverInstalledSkills } from "@background-agents/sandbox-skills/sandbox"
 import { TOKSCALE_VERSION, getActiveSnapshotName } from "@background-agents/sandbox-image"
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { PATHS, SANDBOX_CONFIG } from "@/lib/constants"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
@@ -102,15 +102,15 @@ export async function ensureSandboxStarted(
   const deadline = Date.now() + timeoutSeconds * 1000
   const remaining = () => {
     const seconds = Math.ceil((deadline - Date.now()) / 1000)
-    if (seconds < 1) throw new Error("Sandbox start timed out. Check its state and try again.")
+    if (seconds < 1) throw new SandboxOperationError("Sandbox start timed out. Check its state and try again.", "SANDBOX_UNAVAILABLE")
     return seconds
   }
   let currentState = sandbox.state
   if (currentState === "error") {
     if (sandbox.recoverable === false) {
-      throw new Error("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.")
+      throw new SandboxOperationError("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.", "SANDBOX_UNRECOVERABLE")
     }
-    if (options.allowRecover !== true) throw new Error(SANDBOX_RECOVERY_REQUIRED_MESSAGE)
+    if (options.allowRecover !== true) throw new SandboxOperationError(SANDBOX_RECOVERY_REQUIRED_MESSAGE, "SANDBOX_RECOVERY_REQUIRED")
     await sandbox.recover(remaining())
     currentState = sandbox.state
     console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id} after an explicit recovery request`)
@@ -154,7 +154,7 @@ export async function ensureSandboxStarted(
         // both recovery and the already-started race below.
         currentState = sandbox.state
         if (currentState === "error" && sandbox.recoverable !== false) {
-          if (options.allowRecover !== true) throw new Error(SANDBOX_RECOVERY_REQUIRED_MESSAGE)
+          if (options.allowRecover !== true) throw new SandboxOperationError(SANDBOX_RECOVERY_REQUIRED_MESSAGE, "SANDBOX_RECOVERY_REQUIRED")
           await sandbox.recover(remaining())
           if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
           return
@@ -168,8 +168,8 @@ export async function ensureSandboxStarted(
 
       // Last attempt - give up
       if (attempt === maxAttempts - 1) {
-        throw new Error(
-          `Sandbox failed to start after ${maxAttempts} attempts (state change in progress)`
+        throw new SandboxOperationError(
+          `Sandbox failed to start after ${maxAttempts} attempts (state change in progress)`, "SANDBOX_UNAVAILABLE"
         )
       }
 

@@ -91,6 +91,7 @@ export function snapshotFailure(chat: Chat, next: {
   if (keepsFailedSend(chat, next)) {
     return {
       errorMessage: chat.errorMessage,
+      errorCode: chat.errorCode,
       errorKind: chat.errorKind,
       failedSendMessageId: chat.failedSendMessageId,
       failedSendFiles: chat.failedSendFiles,
@@ -109,6 +110,7 @@ export function snapshotFailure(chat: Chat, next: {
     (next.status === "error" && (next.lastMessageId === retryId || next.lastMessageId === `${retryId}:error`)))
   return {
     errorMessage: keep ? chat.errorMessage : undefined,
+    errorCode: keep ? chat.errorCode : undefined,
     errorKind: keep ? chat.errorKind : undefined,
     failedSendMessageId: undefined,
     failedSendFiles: undefined,

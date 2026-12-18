@@ -46,14 +46,14 @@ describe("recovery-first sandbox actions", () => {
     expect(mocks.remove).not.toHaveBeenCalled()
   })
   it.each([
-    "Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry.",
-    "Could not verify sandbox disk capacity. Try Free disk space again.",
-  ])("preserves actionable storage failures after recovery: %s", async (message) => {
+    { message: "Sandbox has too little free disk space. Free disk space or ask an admin to increase storage, then retry.", code: "SANDBOX_STORAGE_LOW" },
+    { message: "Could not verify sandbox disk capacity. Try Free disk space again.", code: "SANDBOX_STORAGE_UNKNOWN" },
+  ] as const)("preserves actionable storage failures after recovery: $code", async ({ message, code }) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
-    mocks.capacity.mockRejectedValueOnce(new SandboxStorageError(message))
+    mocks.capacity.mockRejectedValueOnce(new SandboxStorageError(message, code))
     const response = await POST(req(), context)
     expect(response.status).toBe(409)
-    expect(await response.json()).toEqual({ error: message, code: "SANDBOX_STORAGE_ERROR" })
+    expect(await response.json()).toEqual({ error: message, code })
     expect(mocks.start).toHaveBeenCalledOnce()
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()
@@ -115,7 +115,7 @@ describe("recovery-first sandbox actions", () => {
     mocks.get.mockResolvedValue({ state: "error", recoverable: false, ...resources })
     const response = await POST(req("replace", "old", true), context)
     expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it." })
+    expect(await response.json()).toEqual({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it.", code: "SANDBOX_UNAVAILABLE" })
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.update.mock.calls.at(-1)?.[0].data).toEqual({ queueDispatchId: null })
   })

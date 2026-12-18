@@ -104,6 +104,16 @@ describe("storage recovery controls", () => {
 
 describe("sandbox recovery controls", () => {
   it.each([
+    ["SANDBOX_STORAGE_LOW", true, true], ["SANDBOX_STORAGE_UNKNOWN", true, true],
+    ["SANDBOX_RECOVERY_REQUIRED", true, false], ["SANDBOX_UNRECOVERABLE", true, false],
+    ["SANDBOX_UNAVAILABLE", true, false], ["SANDBOX_NOT_FOUND", false, false],
+    ["AGENT_ERROR", false, false], ["UNKNOWN_CODE", false, false],
+  ] as const)("selects controls from %s regardless of error wording", (code, recovery, storage) => {
+    expect(isSandboxRecoveryFailure("A completely different explanation", code)).toBe(recovery)
+    expect(isSandboxStorageFailure("A completely different explanation", code)).toBe(storage)
+    expect(isSandboxRecoveryFailure("Sandbox disk is full.", code)).toBe(recovery)
+  })
+  it.each([
     "Sandbox disk is full.", "Could not verify sandbox disk capacity.",
     "The sandbox is no longer running. Its last saved output has been kept.",
     "Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.",

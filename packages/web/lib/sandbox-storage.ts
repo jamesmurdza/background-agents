@@ -1,5 +1,5 @@
 import type { Sandbox } from "@daytonaio/sdk"
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 
 export const MIN_AGENT_FREE_BYTES = 100 * 1024 * 1024
 
@@ -15,9 +15,9 @@ export interface SandboxStorageCapacity {
   filesystems: SandboxFilesystemCapacity[]
 }
 
-export class SandboxStorageError extends Error {
-  constructor(message: string) {
-    super(message)
+export class SandboxStorageError extends SandboxOperationError {
+  constructor(message: string, code: "SANDBOX_STORAGE_LOW" | "SANDBOX_STORAGE_UNKNOWN" = "SANDBOX_STORAGE_LOW") {
+    super(message, code)
     this.name = "SandboxStorageError"
   }
 }
@@ -60,7 +60,7 @@ export async function readSandboxStorage(sandbox: Sandbox): Promise<SandboxStora
   } catch (error) {
     // Command output can contain sandbox data; expose only the actionable explanation.
     console.warn(`[sandbox-storage] Could not read capacity for sandbox ${sandbox.id}:`, sandboxErrorDetails(error))
-    throw new SandboxStorageError("Could not verify sandbox disk capacity. Try Free disk space again or ask an admin to check Sandbox resources.")
+    throw new SandboxStorageError("Could not verify sandbox disk capacity. Try Free disk space again or ask an admin to check Sandbox resources.", "SANDBOX_STORAGE_UNKNOWN")
   }
 }
 

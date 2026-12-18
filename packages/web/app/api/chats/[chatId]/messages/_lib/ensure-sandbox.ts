@@ -2,6 +2,7 @@ import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
 import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { ensureSandboxRunning } from "@/lib/sandbox"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
 import type { ReadyTurnSecret } from "@/lib/server/turn-secrets"
 import type { ChatRecord, MessagePayload } from "./types"
@@ -99,6 +100,10 @@ export async function ensureSandboxForChat(params: {
     turnSecrets,
     newBranchHint: payload.newBranch,
     resources,
+  }).catch((error: unknown) => {
+    if (error instanceof SandboxOperationError) throw error
+    console.error("[ensure-sandbox] Sandbox setup failed:", { chatId, sandboxId: state.sandboxId, ...sandboxErrorDetails(error) })
+    throw new SandboxOperationError("Could not start the sandbox. Use Check sandbox to inspect its state, then try again.", "SANDBOX_UNAVAILABLE")
   })
 
   if (!result) {

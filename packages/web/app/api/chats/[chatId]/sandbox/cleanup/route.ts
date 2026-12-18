@@ -1,11 +1,10 @@
 import { Daytona } from "@daytonaio/sdk"
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { newMaintenanceLease, expiredMaintenanceLease } from "@/lib/server/maintenance-lease"
 import { prisma } from "@/lib/db/prisma"
 import { badRequest, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { ensureSandboxStarted } from "@/lib/sandbox"
-import { SandboxStorageError } from "@/lib/sandbox-storage"
 import { cleanSandboxCaches } from "@/lib/sandbox-cleanup"
 
 export const maxDuration = 180
@@ -58,8 +57,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
     return Response.json(result)
   } catch (error) {
     console.error(`[sandbox-cleanup] Failed for chat ${chatId}:`, { sandboxId: chat.sandboxId, operation, ...sandboxErrorDetails(error) })
-    return Response.json({ error: error instanceof SandboxStorageError ? error.message
-      : "Could not free sandbox disk space. Check sandbox state and try again, or ask an admin for help." }, { status: 503 })
+    return Response.json({ error: error instanceof SandboxOperationError ? error.message
+      : "Could not free sandbox disk space. Check sandbox state and try again, or ask an admin for help.",
+      code: error instanceof SandboxOperationError ? error.code : "SANDBOX_UNAVAILABLE" }, { status: 503 })
   } finally {
     await prisma.chat.updateMany({
       where: { id: chatId, sandboxId: chat.sandboxId, queueDispatchId: claimId },

@@ -107,6 +107,40 @@ async function mount(initial: Record<string, unknown> = {}) {
 }
 
 describe("message-list actions through actual send wrapper (controlled browser)", () => {
+  it("carries a rejected send's code through dispatch into recovery controls", async () => {
+    const page = await mount()
+    await page.route("**/api/chats/chat/messages", route => route.fulfill({ status: 500, json: { error: "Storage needs attention", code: "SANDBOX_STORAGE_LOW" } }))
+    await page.getByRole("button", { name: "Retry", exact: true }).click()
+    await page.getByRole("button", { name: "Check sandbox", exact: true }).waitFor()
+    expect(await page.getByRole("button", { name: "Free disk space", exact: true }).count()).toBe(1)
+    expect(await page.evaluate(() => Reflect.get(window, "snapshot")().chat.errorCode)).toBe("SANDBOX_STORAGE_LOW")
+  })
+  it.each([
+    { code: "SANDBOX_STORAGE_LOW", recovery: true, storage: true },
+    { code: "SANDBOX_RECOVERY_REQUIRED", recovery: true, storage: false },
+    { code: "SANDBOX_NOT_FOUND", recovery: false, storage: false },
+    { code: "AGENT_ERROR", recovery: false, storage: false },
+  ])("uses live error code $code instead of wording", async ({ code, recovery, storage }) => {
+    const page = await mount({ errorMessage: "Sandbox disk is full.", errorCode: code })
+    await page.getByTestId("chat-error-banner").waitFor()
+    expect(await page.getByRole("button", { name: "Free disk space", exact: true }).count()).toBe(storage ? 1 : 0)
+    expect(await page.getByRole("button", { name: "Check sandbox", exact: true }).count()).toBe(recovery ? 1 : 0)
+  })
+  it.each([
+    { code: "SANDBOX_STORAGE_LOW", reason: "Storage needs attention", show: true },
+    { code: undefined, reason: "Sandbox disk is full.", show: true },
+    { code: "AGENT_ERROR", reason: "Sandbox disk is full.", show: false },
+  ])("restores saved controls using code $code with legacy compatibility", async ({ code, reason, show }) => {
+    const page = await mount({ errorMessage: undefined, errorCode: "AGENT_ERROR", messages: [
+      { id: "user", role: "user", content: "Prompt", timestamp: 1 },
+      { id: "reply", role: "assistant", content: "Saved reply", timestamp: 2, metadata: { turnFinalization: {
+        state: "error", executionStopped: true, assistantMessageId: "reply", backgroundSessionId: "job", reason, code,
+      } } },
+    ] })
+    await page.getByTestId("chat-error-banner").waitFor()
+    expect(await page.getByRole("button", { name: "Check sandbox", exact: true }).count()).toBe(show ? 1 : 0)
+    expect(await page.getByRole("button", { name: "Free disk space", exact: true }).count()).toBe(show ? 1 : 0)
+  })
   it.each([
     { reason: "Sandbox disk is full.", recovery: true },
     { reason: "The sandbox is no longer running. Its last saved output has been kept.", recovery: true },

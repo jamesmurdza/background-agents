@@ -88,15 +88,17 @@ export function secretsReportUrl(chatId: string, now: Date = new Date()): string
 }
 
 
-/** Only selects a recovery control for known user-facing storage messages;
- * sandbox health decisions use control-plane state and filesystem statistics. */
-export function isSandboxStorageFailure(reason: string | undefined): boolean {
+/** Codes select controls for new failures. Text supports older saved history only. */
+export function isSandboxStorageFailure(reason: string | undefined, code?: string): boolean {
+  if (code !== undefined) return code === "SANDBOX_STORAGE_LOW" || code === "SANDBOX_STORAGE_UNKNOWN"
   return !!reason && /sandbox disk is full|sandbox has too little free disk space|could not verify sandbox disk capacity|no space left on device/i.test(reason)
 }
 
 
 /** Selects UI controls only; server state checks decide whether recovery is safe. */
-export function isSandboxRecoveryFailure(reason: string | undefined): boolean {
+export function isSandboxRecoveryFailure(reason: string | undefined, code?: string): boolean {
+  if (code !== undefined) return isSandboxStorageFailure(undefined, code) ||
+    code === "SANDBOX_UNAVAILABLE" || code === "SANDBOX_RECOVERY_REQUIRED" || code === "SANDBOX_UNRECOVERABLE"
   // Missing sandboxes are recreated through Retry, never the recovery dialog.
   if (reason && /\bsandbox (?:no longer exists|not found)\b/i.test(reason)) return false
   if (isSandboxStorageFailure(reason)) return true

@@ -33,13 +33,14 @@ const stream = async () => (await GET(new Request("http://localhost/api/agent/st
 
 describe("stream finalization durability", () => {
   it("ends with a saved sandbox failure instead of reconnecting forever", async () => {
-    const failure = { kind: "disk-full", reason: "Sandbox disk is full" }
+    const failure = { kind: "disk-full", reason: "Sandbox disk is full", code: "SANDBOX_STORAGE_LOW" }
     mocks.snapshot.mockResolvedValue({ status: "error", content: "last readable output", toolCalls: [], contentBlocks: [], sandboxFailure: failure })
     mocks.sandboxFailure.mockResolvedValue(true)
     const frames = await stream()
     expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ turn, failure }))
     expect(frames).toContain("event: complete")
     expect(frames).toContain(failure.reason)
+    expect(frames).toContain('"code":"SANDBOX_STORAGE_LOW"')
     expect(frames).toContain("last readable output")
     expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ snapshot: expect.objectContaining({ content: "last readable output" }) }))
     expect(mocks.cancel).not.toHaveBeenCalled()

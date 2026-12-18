@@ -293,6 +293,10 @@ export function useMessageDispatch({
           }
 
           if (result.isSecretsUnavailable) throw new SecretsUnavailableSendError(result.error)
+          if (result.code) {
+            // Codes are control hints only; the server still authorizes every action.
+            throw Object.assign(new Error(result.error), { code: result.code })
+          }
           throw new Error(result.error)
         }
 
@@ -322,7 +326,9 @@ export function useMessageDispatch({
           const reply = c.messages.find((message) => message.id === assistantMessage.id)
           if (reply?.content || reply?.toolCalls?.length) return c
           const secretsFailed = error instanceof SecretsUnavailableSendError
-          return { ...c, status: "error", pendingSend: false, errorMessage, failedSendMessageId: userMessage.id,
+          return { ...c, status: "error", pendingSend: false, errorMessage,
+            errorCode: error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "AGENT_ERROR",
+            failedSendMessageId: userMessage.id,
             failedSendFiles: secretsFailed ? files : undefined,
             errorKind: secretsFailed ? "secrets" : undefined,
             secretsFailureCount: secretsFailed ? (c.secretsFailureCount ?? 0) + 1 : undefined,

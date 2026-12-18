@@ -142,7 +142,7 @@ export async function GET(req: Request) {
         if (sandbox instanceof Response) {
           const failure = MISSING_SANDBOX_FAILURE
           if (await finalizeSandboxFailure({ daytona, turn, failure })) {
-            sendEvent("complete", { status: "error", error: failure.reason, cursor })
+            sendEvent("complete", { status: "error", error: failure.reason, code: failure.code, cursor })
           }
           closeStream()
           return
@@ -179,10 +179,10 @@ export async function GET(req: Request) {
                 sendEvent("update", {
                   status: "error", content: snap.content, toolCalls: snap.toolCalls,
                   contentBlocks: snap.contentBlocks, sessionId: snap.sessionId,
-                  error: snap.sandboxFailure.reason, cursor,
+                  error: snap.sandboxFailure.reason, code: snap.sandboxFailure.code, cursor,
                 })
               }
-              sendEvent("complete", { status: "error", error: snap.sandboxFailure.reason, cursor })
+              sendEvent("complete", { status: "error", error: snap.sandboxFailure.reason, code: snap.sandboxFailure.code, cursor })
             }
             closeStream()
             return
@@ -254,8 +254,10 @@ export async function GET(req: Request) {
             let hasCommits: boolean | undefined
             let finalSnapshotSaved = false
             let turnReleased = false
+            let failureCode = "AGENT_ERROR"
             try {
             const priorFailure = await readTurnFailure(turn)
+            failureCode = priorFailure?.code ?? "AGENT_ERROR"
             if (priorFailure) lastSnap = { ...lastSnap, status: "error", error: priorFailure.reason }
             // A turn can end in "error" while its process is still alive — most
             // notably OpenCode, which on a retryable model error (rate/usage
@@ -278,7 +280,7 @@ export async function GET(req: Request) {
                 if (!await finalizeSandboxFailure({ daytona, turn, sandbox, failure, snapshot: lastSnap, claimId: finalizationClaimId })) {
                   throw new Error("Could not save the sandbox failure")
                 }
-                sendEvent("complete", { status: "error", error: failure.reason, cursor })
+                sendEvent("complete", { status: "error", error: failure.reason, code: failure.code, cursor })
                 closeStream()
                 return
               }
@@ -446,6 +448,7 @@ export async function GET(req: Request) {
               sessionId: lastSnap.sessionId,
               error: lastSnap.error,
               errorKind: lastSnap.errorKind,
+              code: lastSnap.status === "error" ? failureCode : undefined,
               cursor,
               conflictState,
               push: pushInfo,

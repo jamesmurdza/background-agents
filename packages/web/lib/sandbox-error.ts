@@ -1,3 +1,14 @@
+export type SandboxFailureCode = "SANDBOX_STORAGE_LOW" | "SANDBOX_STORAGE_UNKNOWN" |
+  "SANDBOX_RECOVERY_REQUIRED" | "SANDBOX_UNRECOVERABLE" | "SANDBOX_UNAVAILABLE" | "SANDBOX_NOT_FOUND"
+
+/** Safe, user-facing sandbox errors carry control hints separately from wording. */
+export class SandboxOperationError extends Error {
+  constructor(message: string, readonly code: SandboxFailureCode) {
+    super(message)
+    this.name = "SandboxOperationError"
+  }
+}
+
 /** Log actionable categories and SDK codes without leaking commands, URLs,
  * response bodies, tokens, or credential objects embedded in SDK errors. */
 export function sandboxErrorDetails(error: unknown) {

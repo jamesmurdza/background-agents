@@ -203,6 +203,8 @@ export function useStreaming(options: UseStreamingOptions = {}) {
           updateChatsCache((old) => old.map((c) => c.id === chatId ? {
             ...c,
             sessionId: data.sessionId ?? c.sessionId,
+            ...(c.activeAssistantMessageId === assistantMessageId && data.status === "error"
+              ? { errorCode: data.code ?? "AGENT_ERROR" } : {}),
             uncommittedFilesCount: data.uncommittedFilesCount ?? c.uncommittedFilesCount,
             hasCommits: data.hasCommits ?? c.hasCommits,
           } : c))

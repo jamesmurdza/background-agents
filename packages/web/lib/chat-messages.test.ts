@@ -15,6 +15,11 @@ describe("optimistic turn identity", () => {
 })
 
 describe("sendMessageToApi", () => {
+  it.each(["SANDBOX_STORAGE_LOW", "SANDBOX_RECOVERY_REQUIRED", "SANDBOX_NOT_FOUND"])("preserves the structured failure code %s", async (code) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "An explanation", code }, { status: 500 })))
+    const result = await sendMessageToApi("chat", { message: "Prompt", agent: "eliza", model: "test", userMessageId: "user", assistantMessageId: "reply" })
+    expect(result).toMatchObject({ ok: false, error: "An explanation", code })
+  })
   afterEach(() => {
     vi.unstubAllGlobals()
   })

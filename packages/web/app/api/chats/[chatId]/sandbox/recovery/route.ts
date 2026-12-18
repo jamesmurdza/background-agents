@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto"
 import { Daytona } from "@daytonaio/sdk"
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { newMaintenanceLease } from "@/lib/server/maintenance-lease"
 import { prisma } from "@/lib/db/prisma"
 import { badRequest, getGitHubToken, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { createSandboxForChat, deleteSandboxQuietly, ensureSandboxStarted, installSkillsForRepo } from "@/lib/sandbox"
-import { SandboxStorageError, verifySandboxStorage } from "@/lib/sandbox-storage"
+import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { NEW_REPOSITORY } from "@/lib/types"
 
 export const maxDuration = 300
@@ -77,7 +77,7 @@ export async function POST(req: Request, { params }: Context) {
     // Never silently replace a customized sandbox with snapshot defaults.
     const { memory, disk } = oldSandbox
     if (!Number.isFinite(memory) || memory <= 0 || !Number.isFinite(disk) || disk <= 0) {
-      return Response.json({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it." }, { status: 503 })
+      return Response.json({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it.", code: "SANDBOX_UNAVAILABLE" }, { status: 503 })
     }
     operation = "create replacement"
     const created = await createSandboxForChat({ daytona, repo: chat.repo, baseBranch: chat.baseBranch ?? "main",
@@ -109,10 +109,10 @@ export async function POST(req: Request, { params }: Context) {
     return Response.json({ replaced: true, sandboxId: created.sandboxId })
   } catch (error) {
     console.warn("[sandbox-recovery] Action failed:", { chatId, sandboxId: chat.sandboxId, action: body.action, operation, ...sandboxErrorDetails(error) })
-    if (error instanceof SandboxStorageError) {
-      return Response.json({ error: error.message, code: "SANDBOX_STORAGE_ERROR" }, { status: 409 })
+    if (error instanceof SandboxOperationError) {
+      return Response.json({ error: error.message, code: error.code }, { status: 409 })
     }
-    return Response.json({ error: "Could not complete sandbox recovery. Check again, or ask an admin to check Daytona. Your transcript is kept." }, { status: 503 })
+    return Response.json({ error: "Could not complete sandbox recovery. Check again, or ask an admin to check Daytona. Your transcript is kept.", code: "SANDBOX_UNAVAILABLE" }, { status: 503 })
   } finally {
     await prisma.chat.updateMany({ where: { id: chatId, queueDispatchId: claimId }, data: { queueDispatchId: null } })
   }

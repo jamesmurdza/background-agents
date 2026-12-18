@@ -4,6 +4,7 @@ export type TurnFailureMarker = {
   backgroundSessionId: string
   assistantMessageId: string
   reason: string
+  code?: string
 }
 
 /** These outcomes belong to one persisted assistant and one execution. */
@@ -18,7 +19,7 @@ export function readFailureMarker(
       marker.assistantMessageId !== assistantMessageId ||
       typeof marker.backgroundSessionId !== "string" || !marker.backgroundSessionId ||
       (backgroundSessionId !== undefined && marker.backgroundSessionId !== backgroundSessionId) ||
-      typeof marker.reason !== "string") return
+      typeof marker.reason !== "string" || (marker.code !== undefined && typeof marker.code !== "string")) return
   return marker as TurnFailureMarker
 }
 

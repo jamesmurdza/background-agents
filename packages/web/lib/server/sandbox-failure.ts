@@ -23,11 +23,12 @@ export async function finalizeSandboxFailure(params: {
   claimId?: string
 }): Promise<boolean> {
   const { daytona, turn, sandbox, failure, snapshot } = params
+  const code = failure.code ?? (failure.kind === "disk-full" ? "SANDBOX_STORAGE_LOW" : "SANDBOX_UNAVAILABLE")
   const claimId = params.claimId ?? await claimTurnFinalization(turn)
   if (!claimId) return false
   let released = false
   try {
-    if (!await recordTurnFailure(turn, claimId, failure.reason, false)) return false
+    if (!await recordTurnFailure(turn, claimId, failure.reason, false, code)) return false
     if (snapshot && (snapshot.content || snapshot.toolCalls.length || snapshot.contentBlocks.length)) {
       if (!(await persistAgentSnapshot({ prisma, turn, snapshot, finalizationClaimId: claimId })).persisted) return false
     }
@@ -71,7 +72,7 @@ export async function finalizeSandboxFailure(params: {
     // Empty mounts are a control-plane update, so they work without a
     // writable toolbox and never restart the sandbox.
     if (sandbox) await releaseTurnSecrets(daytona, sandbox)
-    if (!await recordTurnFailure(turn, claimId, failure.reason, true)) return false
+    if (!await recordTurnFailure(turn, claimId, failure.reason, true, code)) return false
     // Save before release: a quick retry must not precede this error notice.
     await prisma.message.upsert({
       where: { id: `${turn.assistantMessageId}:error` },
