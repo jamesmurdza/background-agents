@@ -73,10 +73,16 @@ export async function POST(req: Request, { params }: Context) {
     const local = chat.repo === NEW_REPOSITORY || chat.repo === "__new__"
     const githubToken = local ? null : await getGitHubToken(auth.userId)
     if (!local && !githubToken) return Response.json({ error: "Reconnect GitHub before replacing this sandbox." }, { status: 409 })
+    // Daytona reports both allocations in GiB, the same units accepted by create.
+    // Never silently replace a customized sandbox with snapshot defaults.
+    const { memory, disk } = oldSandbox
+    if (!Number.isFinite(memory) || memory <= 0 || !Number.isFinite(disk) || disk <= 0) {
+      return Response.json({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it." }, { status: 503 })
+    }
     operation = "create replacement"
     const created = await createSandboxForChat({ daytona, repo: chat.repo, baseBranch: chat.baseBranch ?? "main",
       newBranch: chat.branch ?? `agent/${randomUUID().slice(0, 8)}`, restoreExistingBranch: !!chat.branch,
-      githubToken: githubToken ?? undefined, userId: auth.userId })
+      githubToken: githubToken ?? undefined, userId: auth.userId, memory, disk })
     try {
       operation = "install repository skills"
       if (!local) await installSkillsForRepo(created.sandbox, auth.userId, chat.repo)

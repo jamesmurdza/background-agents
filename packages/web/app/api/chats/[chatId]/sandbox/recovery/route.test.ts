@@ -78,9 +78,9 @@ describe("recovery-first sandbox actions", () => {
   })
   it("replaces only with consent, preserves history, restores remote work, and retains the old sandbox", async () => {
     const remove = vi.fn()
-    mocks.get.mockResolvedValue({ state: "error", recoverable: false, delete: remove })
+    mocks.get.mockResolvedValue({ state: "error", recoverable: false, memory: 8, disk: 60, delete: remove })
     expect((await POST(req("replace", "old", true), context)).status).toBe(200)
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ newBranch: "agent/work", restoreExistingBranch: true }))
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ newBranch: "agent/work", restoreExistingBranch: true, memory: 8, disk: 60 }))
     expect(mocks.update.mock.calls[1][0]).toMatchObject({ where: { sandboxId: "old", queueDispatchId: expect.stringMatching(/^replace:/) },
       data: { sandboxId: "new", sessionId: null, backgroundSessionId: null, activeAssistantMessageId: null, queuePaused: true, status: "ready" } })
     expect(mocks.skills).toHaveBeenCalledWith({ id: "new" }, "owner", "owner/repo")
@@ -91,7 +91,7 @@ describe("recovery-first sandbox actions", () => {
   it.each(["skills", "attachment", "message"])("deletes only the new sandbox when the replacement %s fails", async (stage) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     const removeOld = vi.fn()
-    mocks.get.mockResolvedValue({ state: "error", recoverable: false, delete: removeOld })
+    mocks.get.mockResolvedValue({ state: "error", recoverable: false, memory: 4, disk: 20, delete: removeOld })
     if (stage === "attachment") mocks.update.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
     else if (stage === "skills") mocks.skills.mockRejectedValueOnce(new Error("Skills install failed"))
     else mocks.message.mockRejectedValueOnce(new Error("Message insert failed"))
@@ -110,5 +110,13 @@ describe("recovery-first sandbox actions", () => {
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.remove).not.toHaveBeenCalled()
     expect(mocks.update.mock.calls.at(-1)?.[0]).toMatchObject({ data: { queueDispatchId: null } })
+  })
+  it.each([{ memory: undefined, disk: 20 }, { memory: 4, disk: undefined }, { memory: 0, disk: 20 }, { memory: 4, disk: NaN }])("refuses replacement with unreadable resource settings: %j", async (resources) => {
+    mocks.get.mockResolvedValue({ state: "error", recoverable: false, ...resources })
+    const response = await POST(req("replace", "old", true), context)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: "Could not read the existing sandbox's memory and disk settings. Check again before replacing it." })
+    expect(mocks.create).not.toHaveBeenCalled()
+    expect(mocks.update.mock.calls.at(-1)?.[0].data).toEqual({ queueDispatchId: null })
   })
 })

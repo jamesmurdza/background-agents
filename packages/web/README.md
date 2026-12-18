@@ -61,13 +61,16 @@ with cleanup guidance instead of a generic recovery error. If Daytona reports an
 unrecoverable error, the dialog recommends admin/Daytona support and existing
 backups first. **Replace sandbox** requires a data-loss acknowledgement and a
 fresh server-side confirmation of that state. It reserves the idle chat,
-prepares a replacement, restores its remote branch where possible, then
+prepares a replacement with the existing memory and disk allocations, restores
+its remote branch where possible, then
 atomically attaches it and clears execution/session pointers. The transcript
 is kept, queued work is paused, and local files/unpushed work are not copied.
 If attaching the replacement or saving its transcript notice fails, the newly
 created sandbox is deleted on a best-effort basis to avoid orphaned compute.
 Setup failures before a handle is returned also delete the allocated sandbox.
 Replacement installs the repository skills before it is attached to the chat.
+If the existing resource settings cannot be read, replacement is refused rather
+than silently using smaller defaults.
 The original sandbox ID is recorded in the transcript and is not deleted by
 replacement; its existing Daytona retention policy still applies. Transient
 errors and unknown recoverability never authorize replacement.
