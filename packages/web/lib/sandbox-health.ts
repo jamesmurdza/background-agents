@@ -1,5 +1,5 @@
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import type { Sandbox } from "@daytonaio/sdk"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { hasExhaustedInodes, readSandboxStorage } from "./sandbox-storage"
 
 export const MISSING_SANDBOX_FAILURE = {

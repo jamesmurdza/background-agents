@@ -1,5 +1,5 @@
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import type { Sandbox } from "@daytonaio/sdk"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 
 export const MIN_AGENT_FREE_BYTES = 100 * 1024 * 1024
 

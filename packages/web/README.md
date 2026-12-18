@@ -46,8 +46,9 @@ allows up to 120 seconds for startup within its 180-second request limit.
 Sandbox and storage error banners offer **Check sandbox**; provider errors
 and time limits do not. A missing sandbox uses the turn's retry/continue action
 to recreate it instead. **Check again** only refreshes Daytona state;
-**Recover existing sandbox** is offered only when Daytona confirms
-recoverability. A Retry still attempts recovery when recoverability is unknown.
+**Recover existing sandbox** can start stopped sandboxes. For error states,
+it is offered only when Daytona confirms recoverability. A Retry still attempts
+recovery when recoverability is unknown.
 The recovery action starts or recovers in place and verifies capacity
 without sending a prompt. If recovery succeeds but capacity is still
 insufficient or cannot be verified, the dialog shows the storage explanation

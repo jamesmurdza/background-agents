@@ -1,5 +1,5 @@
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import type { Daytona, Sandbox } from "@daytonaio/sdk"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { prisma } from "@/lib/db/prisma"
 import { cancelBackgroundAgent, type AgentSnapshot } from "@/lib/agent-session"
 import { persistAgentSnapshot } from "@/app/api/agent/stream/_lib/persist-snapshot"

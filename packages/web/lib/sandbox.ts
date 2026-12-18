@@ -1,4 +1,3 @@
-import { sandboxErrorDetails } from "@/lib/sandbox-error"
 /**
  * Sandbox orchestration helpers.
  *
@@ -14,6 +13,7 @@ import { createSandboxGit } from "@background-agents/sandbox-git"
 import { getRepoBranches } from "@background-agents/common"
 import { installSkills, discoverInstalledSkills } from "@background-agents/sandbox-skills/sandbox"
 import { TOKSCALE_VERSION, getActiveSnapshotName } from "@background-agents/sandbox-image"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { PATHS, SANDBOX_CONFIG } from "@/lib/constants"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
