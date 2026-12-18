@@ -1,8 +1,10 @@
 "use client"
 
+import { useState } from "react"
 import { Bell } from "lucide-react"
 import { SettingsRow, ToggleSwitch, MobileSectionHeader } from "./shared"
 import { requestBrowserNotificationPermission } from "@/lib/notify"
+import { usePushSubscription } from "@/lib/hooks/usePushSubscription"
 
 interface NotificationsSectionProps {
   isMobile: boolean
@@ -18,7 +20,10 @@ interface NotificationsSectionProps {
  * Notification preferences. On the desktop app these surface as native OS
  * notifications; in the browser they surface as in-app toasts while the tab
  * is visible, or a native browser notification while it's hidden (once the
- * user has granted permission).
+ * user has granted permission). "Push notifications" below additionally
+ * reaches the user while the tab is closed (web-push), on a per-browser
+ * opt-in — unlike the three toggles above, that one isn't a user setting:
+ * it tracks this browser's own PushManager subscription.
  */
 export function NotificationsSection({
   isMobile,
@@ -42,6 +47,18 @@ export function NotificationsSection({
     setNotifyOnAgentCommitted(next)
   }
 
+  const { subscribed, supported, loading, subscribe, unsubscribe } = usePushSubscription()
+  const [pushPending, setPushPending] = useState(false)
+  const handleTogglePush = async (next: boolean) => {
+    setPushPending(true)
+    try {
+      if (next) await subscribe()
+      else await unsubscribe()
+    } finally {
+      setPushPending(false)
+    }
+  }
+
   return (
     <div>
       {isMobile && <MobileSectionHeader icon={Bell} label="Notifications" />}
@@ -63,6 +80,18 @@ export function NotificationsSection({
       >
         <ToggleSwitch checked={notificationSound} onChange={setNotificationSound} />
       </SettingsRow>
+      {supported && (
+        <SettingsRow
+          label="Push notifications"
+          description="Notify this browser even when it's closed. Requires permission; on iPhone, the site must be installed to the home screen."
+        >
+          <ToggleSwitch
+            checked={subscribed}
+            onChange={(next) => void handleTogglePush(next)}
+            disabled={loading || pushPending}
+          />
+        </SettingsRow>
+      )}
     </div>
   )
 }

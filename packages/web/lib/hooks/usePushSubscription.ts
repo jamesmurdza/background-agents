@@ -1,0 +1,138 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import { getElectronAPI } from "@/lib/hooks/useElectron"
+import { requestBrowserNotificationPermission } from "@/lib/notify"
+
+export interface UsePushSubscriptionResult {
+  /** Whether this browser has an active subscription the server knows about */
+  subscribed: boolean
+  /** Whether push is usable at all here (API support, and not Electron) */
+  supported: boolean
+  /** True while the initial subscription-state check is in flight */
+  loading: boolean
+  /** Requests notification permission, subscribes, and registers with the server. Returns whether it succeeded. */
+  subscribe: () => Promise<boolean>
+  /** Unsubscribes locally and unregisters from the server. Best-effort — never throws. */
+  unsubscribe: () => Promise<void>
+}
+
+/** PushManager wants the VAPID public key as a raw byte array, not base64url text. */
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/")
+  const rawData = atob(base64)
+  const outputArray = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i)
+  return outputArray
+}
+
+function pushApisSupported(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    // Electron keeps using its own native notifications — see lib/notify.ts.
+    !getElectronAPI()
+  )
+}
+
+async function postSubscription(subscription: PushSubscription): Promise<void> {
+  const json = subscription.toJSON()
+  const res = await fetch("/api/user/push-subscriptions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+  })
+  if (!res.ok) throw new Error(`Failed to register push subscription (${res.status})`)
+}
+
+/**
+ * Manages this browser's web push subscription: whether it's currently
+ * subscribed, and subscribe()/unsubscribe() to change that — used by the
+ * "Push notifications" toggle in Settings (NotificationsSection.tsx).
+ *
+ * The subscribed state is per-browser (a PushManager subscription belongs to
+ * this service worker registration, not the signed-in account), so it's read
+ * directly from the browser rather than through user settings.
+ */
+export function usePushSubscription(): UsePushSubscriptionResult {
+  const [subscribed, setSubscribed] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const supported = pushApisSupported()
+
+  useEffect(() => {
+    if (!supported) {
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.register("/sw.js")
+        const existing = await registration.pushManager.getSubscription()
+        if (!cancelled) setSubscribed(!!existing)
+      } catch (err) {
+        console.error("[push] failed to read the existing subscription", err)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [supported])
+
+  const subscribe = useCallback(async (): Promise<boolean> => {
+    if (!supported) return false
+    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
+    if (!publicKey) {
+      console.warn("[push] NEXT_PUBLIC_VAPID_PUBLIC_KEY is unset; push is disabled on this deployment")
+      return false
+    }
+
+    // Subscribing with userVisibleOnly implies showing a notification for
+    // every push, so request the same permission the hidden-tab browser
+    // notification path needs (lib/notify.ts) up front.
+    const permission = await requestBrowserNotificationPermission()
+    if (permission !== "granted") return false
+
+    try {
+      const registration = await navigator.serviceWorker.register("/sw.js")
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      })
+      await postSubscription(subscription)
+      setSubscribed(true)
+      return true
+    } catch (err) {
+      console.error("[push] failed to subscribe", err)
+      return false
+    }
+  }, [supported])
+
+  const unsubscribe = useCallback(async (): Promise<void> => {
+    if (!supported) return
+    try {
+      const registration = await navigator.serviceWorker.getRegistration()
+      const subscription = await registration?.pushManager.getSubscription()
+      if (subscription) {
+        const endpoint = subscription.endpoint
+        await subscription.unsubscribe()
+        await fetch("/api/user/push-subscriptions", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint }),
+        })
+      }
+    } catch (err) {
+      console.error("[push] failed to unsubscribe", err)
+    } finally {
+      setSubscribed(false)
+    }
+  }, [supported])
+
+  return { subscribed, supported, loading, subscribe, unsubscribe }
+}
