@@ -10,6 +10,9 @@ import { badRequest, internalError, notFound } from "@/lib/db/api-helpers"
 import {
   GITHUB_MCP_QUALIFIED_NAME,
   GITHUB_MCP_URL,
+  GITHUB_POLICY_PRESETS,
+  type GitHubToolPolicy,
+  githubToolPolicySchema,
   GMAIL_MCP_QUALIFIED_NAME,
   GMAIL_POLICY_PRESETS,
   type GmailToolPolicy,
@@ -97,7 +100,7 @@ async function attachSentinelResponse(
   >,
   request?: Request
 ): Promise<Response> {
-  let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | undefined
+  let toolPolicy: GitHubToolPolicy | GmailToolPolicy | GoogleDriveToolPolicy | undefined
   let body: { toolPolicy?: unknown } | null | undefined
   try {
     // Next.js can provide a body stream for an empty attach POST.
@@ -136,7 +139,8 @@ async function attachSentinelResponse(
 
 export async function attachGithubResponse(
   owner: McpOwner,
-  userId: string
+  userId: string,
+  request?: Request
 ): Promise<Response> {
   const credential = await findMcpCredential(userId, GITHUB_CREDENTIAL)
   if (!credential?.installationId) {
@@ -149,7 +153,14 @@ export async function attachGithubResponse(
     qualifiedName: GITHUB_MCP_QUALIFIED_NAME,
     displayName: "GitHub",
     mcpUrl: GITHUB_MCP_URL,
-  })
+    // Chats start read+write on issues/PRs (a person is present to catch a
+    // bad comment or PR edit); scheduled jobs run unattended, so they start
+    // read-only, same asymmetry as Gmail/Drive.
+    toolPolicy:
+      owner.kind === "chat"
+        ? GITHUB_POLICY_PRESETS.readWrite
+        : GITHUB_POLICY_PRESETS.readOnly,
+  }, request)
 }
 
 export async function attachGmailResponse(
@@ -230,8 +241,9 @@ export async function attachVendorResponse(
 /** Servers we host ourselves, each with its own tool policy schema. */
 const TOOL_POLICY_SCHEMAS: Record<
   string,
-  typeof gmailToolPolicySchema | typeof googleDriveToolPolicySchema
+  typeof githubToolPolicySchema | typeof gmailToolPolicySchema | typeof googleDriveToolPolicySchema
 > = {
+  [GITHUB_MCP_QUALIFIED_NAME]: githubToolPolicySchema,
   [GMAIL_MCP_QUALIFIED_NAME]: gmailToolPolicySchema,
   [GOOGLE_DRIVE_MCP_QUALIFIED_NAME]: googleDriveToolPolicySchema,
 }
@@ -250,7 +262,7 @@ export async function updateToolPolicyResponse(
   }
   const schema = TOOL_POLICY_SCHEMAS[server.qualifiedName]
   if (!schema) {
-    return badRequest("Only Gmail and Google Drive connections have a tool policy")
+    return badRequest("Only GitHub, Gmail and Google Drive connections have a tool policy")
   }
   const parsed = schema.safeParse(
     (body as { toolPolicy?: unknown } | null)?.toolPolicy

@@ -22,6 +22,12 @@ import {
 } from "lucide-react"
 import { type ComponentType, useCallback, useEffect, useMemo, useState } from "react"
 import {
+  GITHUB_MCP_QUALIFIED_NAME,
+  GITHUB_POLICY_PRESETS,
+  type GitHubToolPolicy,
+  parseGitHubToolPolicy,
+} from "@background-agents/mcp/github/policy"
+import {
   GMAIL_MCP_QUALIFIED_NAME,
   GMAIL_POLICY_PRESETS,
   type GmailToolPolicy,
@@ -46,6 +52,7 @@ import {
 import { GmailIcon } from "@/components/icons/gmail-icon"
 import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { ComboboxTriggerButton } from "./ComboboxTriggerButton"
+import { GitHubSettingsDialog } from "./GitHubSettingsDialog"
 import { GmailSettingsDialog } from "./GmailSettingsDialog"
 import {
   type GoogleDriveAccountAccess,
@@ -71,8 +78,6 @@ interface ConnectedServer {
   lastError: string | null
   toolPolicy: unknown
 }
-
-const GITHUB_QUALIFIED_NAME = "github/github"
 
 /**
  * Servers users can attach. Each links a user-level account via a popup
@@ -104,7 +109,7 @@ interface AccountStatus {
 
 const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
   {
-    slug: GITHUB_QUALIFIED_NAME,
+    slug: GITHUB_MCP_QUALIFIED_NAME,
     name: "GitHub",
     description: "Issues, PRs, code search via our GitHub App",
     iconUrl: null,
@@ -257,8 +262,9 @@ export function McpServersCombobox({
   // `connected` because an account (GitHub App install, Google grant) can be
   // linked even when no chat has the server attached.
   const [accountStatus, setAccountStatus] = useState<Record<string, AccountStatus>>({})
-  const githubInstallationId = accountStatus[GITHUB_QUALIFIED_NAME]?.installationId ?? null
+  const githubInstallationId = accountStatus[GITHUB_MCP_QUALIFIED_NAME]?.installationId ?? null
 
+  const [githubSettingsOpen, setGithubSettingsOpen] = useState(false)
   const [gmailSettingsOpen, setGmailSettingsOpen] = useState(false)
   const [driveSettingsOpen, setDriveSettingsOpen] = useState(false)
   const [unlinkRequest, setUnlinkRequest] = useState<UnlinkRequest | null>(null)
@@ -269,6 +275,19 @@ export function McpServersCombobox({
     connected.forEach((s) => m.set(s.qualifiedName, s))
     return m
   }, [connected])
+
+  const githubServer = isDraft ? undefined : connectedByName.get(GITHUB_MCP_QUALIFIED_NAME)
+  const pendingGithub = isDraft ? pendingServers?.find((s) => s.slug === GITHUB_MCP_QUALIFIED_NAME) : undefined
+  const defaultDraftGithubPolicy = isDraft
+    ? GITHUB_POLICY_PRESETS.readWrite
+    : GITHUB_POLICY_PRESETS.readOnly
+  const githubPolicyJson = pendingGithub
+    ? JSON.stringify(pendingGithub.toolPolicy ?? defaultDraftGithubPolicy)
+    : githubServer ? JSON.stringify(githubServer.toolPolicy ?? null) : null
+  const githubPolicy = useMemo(
+    () => (githubPolicyJson === null ? null : parseGitHubToolPolicy(JSON.parse(githubPolicyJson))),
+    [githubPolicyJson]
+  )
 
   const gmailServer = isDraft ? undefined : connectedByName.get(GMAIL_MCP_QUALIFIED_NAME)
   const pendingGmail = isDraft ? pendingServers?.find((s) => s.slug === GMAIL_MCP_QUALIFIED_NAME) : undefined
@@ -404,7 +423,9 @@ export function McpServersCombobox({
       // chat is the only part that needs a real entity id — on a draft, just
       // stage it instead of forcing materialization.
       if (isDraft) {
-        const toolPolicy = server.slug === GMAIL_MCP_QUALIFIED_NAME
+        const toolPolicy = server.slug === GITHUB_MCP_QUALIFIED_NAME
+          ? GITHUB_POLICY_PRESETS.readWrite
+          : server.slug === GMAIL_MCP_QUALIFIED_NAME
           ? GMAIL_POLICY_PRESETS.readDraft
           : server.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME
             ? GOOGLE_DRIVE_POLICY_PRESETS[status.access === "read" ? "readOnly" : "readCreate"]
@@ -449,7 +470,7 @@ export function McpServersCombobox({
   /** Throws a user-facing message so the settings dialog can show it. */
   async function saveToolPolicy(
     slug: string,
-    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+    toolPolicy: GitHubToolPolicy | GmailToolPolicy | GoogleDriveToolPolicy
   ) {
     if (isDraft && pendingSlugs.has(slug) && onPendingServersChange) {
       updatePendingServers((prev) => prev.map((server) =>
@@ -464,7 +485,7 @@ export function McpServersCombobox({
 
   async function handleUpdateToolPolicy(
     server: ConnectedServer,
-    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+    toolPolicy: GitHubToolPolicy | GmailToolPolicy | GoogleDriveToolPolicy
   ) {
     const serverId = server.id
     let res: Response
@@ -486,6 +507,13 @@ export function McpServersCombobox({
     setConnected((prev) =>
       prev.map((s) => (s.id === serverId ? { ...s, toolPolicy } : s))
     )
+  }
+
+  function openGithubSettings() {
+    // Close the picker first: it would dismiss itself anyway once focus moves
+    // into the dialog.
+    setOpen(false)
+    setGithubSettingsOpen(true)
   }
 
   function openGmailSettings() {
@@ -648,8 +676,11 @@ export function McpServersCombobox({
                         )}
                       </div>
                     </div>
-                    {s.slug === GITHUB_QUALIFIED_NAME && githubInstallationId && (
+                    {s.slug === GITHUB_MCP_QUALIFIED_NAME && githubInstallationId && (
                       <RowSettingsMenu label="GitHub settings" disabled={isBusy}>
+                        <DropdownMenuItem onSelect={openGithubSettings} className="cursor-pointer">
+                          Permissions for this chat
+                        </DropdownMenuItem>
                         <DropdownMenuItem asChild>
                           <a
                             href={`https://github.com/settings/installations/${githubInstallationId}`}
@@ -716,6 +747,26 @@ export function McpServersCombobox({
         </Command>
       </PopoverContent>
     </Popover>
+    <GitHubSettingsDialog
+      open={githubSettingsOpen}
+      onClose={() => setGithubSettingsOpen(false)}
+      policy={githubPolicy}
+      onSave={(policy) => saveToolPolicy(GITHUB_MCP_QUALIFIED_NAME, policy)}
+      onDisconnectAccount={
+        accountStatus[GITHUB_MCP_QUALIFIED_NAME]?.connected
+          ? () =>
+              setUnlinkRequest({
+                server: FIRST_PARTY_BY_SLUG.get(GITHUB_MCP_QUALIFIED_NAME)!,
+                title: "Uninstall GitHub App?",
+                description:
+                  "This uninstalls the GitHub App from your account and removes GitHub MCP from every chat and scheduled job.",
+                confirmLabel: "Uninstall",
+              })
+          : undefined
+      }
+      entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
+      isMobile={isMobile}
+    />
     <GmailSettingsDialog
       open={gmailSettingsOpen}
       onClose={() => setGmailSettingsOpen(false)}
@@ -763,6 +814,7 @@ export function McpServersCombobox({
       onClose={() => setUnlinkRequest(null)}
       onConfirm={() => {
         if (!unlinkRequest) return
+        setGithubSettingsOpen(false)
         setGmailSettingsOpen(false)
         setDriveSettingsOpen(false)
         void handleUnlinkAccount(unlinkRequest.server)
