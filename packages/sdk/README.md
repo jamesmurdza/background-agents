@@ -29,13 +29,6 @@ while (true) {
 await sandbox.delete()
 ```
 
----
-
-`session.getSnapshot()` reads cumulative output without writing session metadata.
-It derives the native session ID from the log, so observation continues on a
-full disk. `getEvents()` and `poll()` still persist conversation bookkeeping;
-a later `start()` can also recover the native ID from the previous output.
-
 ## Release notes
 
 ### 0.1.3
