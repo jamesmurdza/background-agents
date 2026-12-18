@@ -278,11 +278,10 @@ export function McpServersCombobox({
 
   const githubServer = isDraft ? undefined : connectedByName.get(GITHUB_MCP_QUALIFIED_NAME)
   const pendingGithub = isDraft ? pendingServers?.find((s) => s.slug === GITHUB_MCP_QUALIFIED_NAME) : undefined
-  const defaultDraftGithubPolicy = isDraft
-    ? GITHUB_POLICY_PRESETS.readWrite
-    : GITHUB_POLICY_PRESETS.readOnly
+  // Only reached while staging a draft, so the default is always the chat
+  // (read+write) preset — matches the toolPolicy handleToggleFirstParty stages.
   const githubPolicyJson = pendingGithub
-    ? JSON.stringify(pendingGithub.toolPolicy ?? defaultDraftGithubPolicy)
+    ? JSON.stringify(pendingGithub.toolPolicy ?? GITHUB_POLICY_PRESETS.readWrite)
     : githubServer ? JSON.stringify(githubServer.toolPolicy ?? null) : null
   const githubPolicy = useMemo(
     () => (githubPolicyJson === null ? null : parseGitHubToolPolicy(JSON.parse(githubPolicyJson))),
