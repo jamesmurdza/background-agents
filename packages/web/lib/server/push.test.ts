@@ -65,7 +65,8 @@ describe("sendWebPushToUser", () => {
     expect(webpush.sendNotification).toHaveBeenCalledTimes(2)
     expect(webpush.sendNotification).toHaveBeenCalledWith(
       { endpoint: "https://push.example/1", keys: { p256dh: "p1", auth: "a1" } },
-      JSON.stringify({ title: "Agent finished", body: "done", chatId: "chat-1" })
+      JSON.stringify({ title: "Agent finished", body: "done", chatId: "chat-1" }),
+      { timeout: 10_000 }
     )
   })
 

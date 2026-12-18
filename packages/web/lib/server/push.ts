@@ -19,6 +19,14 @@ export interface WebPushPayload {
   chatId?: string
 }
 
+/**
+ * Socket timeout per send. Callers await the push before ending the request
+ * (the stream route, the lifecycle cron), so a stalled push service must not
+ * hold them up. Note web-push applies this as a socket-idle timeout, not a
+ * cap on the whole request.
+ */
+const SEND_TIMEOUT_MS = 10_000
+
 let vapidConfigured = false
 
 /** Idempotent; cheap to call before every send. */
@@ -71,7 +79,8 @@ export async function sendWebPushToUser(userId: string, payload: WebPushPayload)
             endpoint: sub.endpoint,
             keys: { p256dh: sub.p256dh ?? "", auth: sub.auth ?? "" },
           },
-          JSON.stringify(payload)
+          JSON.stringify(payload),
+          { timeout: SEND_TIMEOUT_MS }
         )
       } catch (err) {
         if (isGoneStatus(err)) {
