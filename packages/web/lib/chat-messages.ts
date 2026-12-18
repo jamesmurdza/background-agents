@@ -47,6 +47,7 @@ export type SendMessageResult =
       ok: false
       error: string
       isDailyLimit: boolean
+      code?: string
       /** The server did not accept or persist this turn because another turn won the claim. */
       isChatBusy?: boolean
       /** The turn's secrets couldn't be set up, so it didn't run (see {@link SECRETS_UNAVAILABLE_CODE}). */
@@ -125,6 +126,7 @@ export async function sendMessageToApi(
       // message, so failures like 500/502/504 are identifiable instead of
       // collapsing into a bare "Failed to send message".
       error: err.message || err.error || `Failed to send message (HTTP ${response.status})`,
+      code: typeof err.code === "string" ? err.code : err.error === "SANDBOX_NOT_FOUND" ? "SANDBOX_NOT_FOUND" : "AGENT_ERROR",
       isDailyLimit: err.error === "DAILY_LIMIT_EXCEEDED",
       isChatBusy: response.status === 409 && err.error === "Chat is busy",
       isSecretsUnavailable: err.code === SECRETS_UNAVAILABLE_CODE,
@@ -166,6 +168,7 @@ export function applyOptimisticSend(
     activeAssistantMessageId: assistantMessage.id,
     lastActiveAt: now,
     errorMessage: undefined,
+    errorCode: undefined,
     errorKind: undefined,
     failedSendMessageId: undefined,
     failedSendFiles: undefined,

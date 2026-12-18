@@ -1,5 +1,6 @@
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
+import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { ensureSandboxRunning } from "@/lib/sandbox"
 import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
@@ -134,6 +135,10 @@ export async function ensureSandboxForChat(params: {
     // Keep this send's claim until persistTurn marks the turn running.
     await prisma.chat.update({ where: { id: chatId }, data: { status: "creating" } })
   }
+
+  // Only confirmed low capacity gates sends. Failed probes are logged and
+  // leave capacity unknown; during-turn detection remains the fallback.
+  await verifySandboxStorage(sandbox, { allowUnknownCapacity: true })
 
   return {
     sandbox,

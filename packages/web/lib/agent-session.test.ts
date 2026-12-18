@@ -24,6 +24,31 @@ function runningSnapshot(overrides: Partial<AgentSnapshot> = {}): AgentSnapshot 
 }
 
 describe("snapshotBackgroundAgent", () => {
+  it("reports a confirmed sandbox failure while retaining the last readable output", async () => {
+    vi.mocked(getSession).mockRejectedValueOnce(new Error("Cannot read output"))
+    const broken = {
+      state: "error", errorReason: "No space left on device",
+      refreshData: async () => {},
+    } as unknown as import("@daytonaio/sdk").Sandbox
+    const previous = runningSnapshot()
+    const snap = await snapshotBackgroundAgent(broken, "broken", { repoPath: "/repo" }, previous)
+    expect(snap).toMatchObject({ status: "error", transientReadFailure: false, sandboxFailure: { kind: "unavailable" } })
+    expect(snap.error).toContain("No space left on device")
+    expect(snap.content).toBe(previous.content)
+    expect(snap.sessionId).toBe(previous.sessionId)
+  })
+
+  it("uses disk evidence when the sandbox is running but output cannot be read", async () => {
+    vi.mocked(getSession).mockRejectedValueOnce(new Error("Metadata could not be read"))
+    const full = {
+      state: "started", refreshData: async () => {},
+      process: { executeCommand: async () => ({ exitCode: 0, result: "Filesystem Blocks Used Available Capacity Mounted on\n/root 5242880 5242880 0 100% /\n/tmp 5242880 5242880 0 100% /tmp\n\nSB-STORAGE-INODES\nFilesystem Inodes Used Available Capacity Mounted on\n/root 2000 0 1000 0% /\n/tmp 2000 0 1000 0% /tmp" }) },
+    } as unknown as import("@daytonaio/sdk").Sandbox
+    const snap = await snapshotBackgroundAgent(full, "full", { repoPath: "/repo" })
+    expect(snap.sandboxFailure?.kind).toBe("disk-full")
+    expect(snap.transientReadFailure).toBe(false)
+  })
+
   it.each([true, false])("waits for execution exit after a successful end event (alive=%s)", async (alive) => {
     vi.mocked(getSession).mockResolvedValueOnce({
       getSnapshot: async () => ({ events: [{ type: "end" }], sessionId: "provider", cursor: "1", running: alive }),

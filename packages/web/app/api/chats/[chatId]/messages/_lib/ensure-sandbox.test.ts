@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Daytona } from "@daytonaio/sdk"
 import type { ChatRecord } from "./types"
-const mocks = vi.hoisted(() => ({ ensure: vi.fn(), update: vi.fn() }))
+const mocks = vi.hoisted(() => ({ ensure: vi.fn(), verify: vi.fn(), update: vi.fn() }))
 vi.mock("@/lib/sandbox", () => ({ ensureSandboxRunning: mocks.ensure }))
+vi.mock("@/lib/sandbox-storage", () => ({ verifySandboxStorage: mocks.verify }))
 vi.mock("@/lib/sandbox-resources", () => ({ sanitizeInitialResources: async () => undefined }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { update: mocks.update } } }))
 import { ensureSandboxForChat } from "./ensure-sandbox"
@@ -44,6 +45,32 @@ describe("send-only sandbox capacity gate", () => {
     expect(params.chat.sessionId).toBeNull()
     expect(params.state).toMatchObject({ sandboxId: "local", branch: "agent/local", createdSandbox: true })
   })
+  it("checks capacity on every send, including a warm retry", async () => {
+    await ensureSandboxForChat(fixture())
+    await ensureSandboxForChat(fixture())
+    expect(mocks.verify).toHaveBeenCalledTimes(2)
+    expect(mocks.verify).toHaveBeenCalledWith(sandbox, { allowUnknownCapacity: true })
+    expect(mocks.update).not.toHaveBeenCalled()
+    const params = fixture()
+    await ensureSandboxForChat(params)
+    expect(params.chat.sessionId).toBe("saved")
+    expect(params.state.createdSandbox).toBe(false)
+  })
+  it("rejects a send with low capacity without discarding the existing sandbox", async () => {
+    mocks.verify.mockRejectedValueOnce(new Error("Too little storage"))
+    const params = fixture()
+    await expect(ensureSandboxForChat(params)).rejects.toThrow("Too little storage")
+    expect(params.state.sandboxId).toBe("existing")
+    expect(params.state.createdSandbox).toBe(false)
+  })
+  it("retains creation bookkeeping before a capacity failure so the caller can clean up", async () => {
+    mocks.ensure.mockResolvedValue({ sandbox, sandboxId: "new", branch: "agent/work", createdSandbox: true })
+    mocks.verify.mockRejectedValueOnce(new Error("Too little storage"))
+    const params = fixture()
+    await expect(ensureSandboxForChat(params)).rejects.toThrow("Too little storage")
+    expect(params.state).toMatchObject({ sandboxId: "new", createdSandbox: true })
+    expect(mocks.update).toHaveBeenCalledWith({ where: { id: "chat" }, data: { status: "creating" } })
+  })
   it("returns the exact 410 response when a remote repository cannot be recreated without authentication", async () => {
     mocks.ensure.mockResolvedValue(null)
     const params = fixture()
@@ -56,6 +83,7 @@ describe("send-only sandbox capacity gate", () => {
     expect(await response.json()).toEqual({ error: "SANDBOX_NOT_FOUND", message: "Sandbox not found. GitHub re-authentication required to recreate." })
     expect(params.chat.sessionId).toBe("saved")
     expect(params.state.createdSandbox).toBe(false)
+    expect(mocks.verify).not.toHaveBeenCalled()
     expect(mocks.update).not.toHaveBeenCalled()
   })
 })

@@ -74,6 +74,7 @@ export interface MessageMetadata {
     assistantMessageId: string
     backgroundSessionId: string
     reason: string
+    code?: string
   }
   /** Action hint for rendering clickable links */
   action?: MessageAction
@@ -252,6 +253,8 @@ export interface Chat {
    *  (real agent error → Retry) or "disconnected" (SSE stream died → Reload).
    *  Cleared on the next send. */
   errorMessage?: string
+  /** Structured server hint for recovery controls; absent on legacy history. */
+  errorCode?: string
 
   /** When status is "error", classifies the failure. "crash" = the agent
    *  process exited without completing — often transient, so the UI offers
@@ -394,12 +397,14 @@ export interface SSEUpdateEvent {
   cursor: number
   sessionId?: string
   error?: string
+  code?: string
 }
 
 export interface SSECompleteEvent {
   status: "completed" | "error"
   sessionId?: string
   error?: string
+  code?: string
   /** When status is "error", classifies the failure. "crash" = the agent
    *  process exited without completing; "incomplete" = the turn ended with no
    *  terminal event and no output → the UI may offer Reload over Retry. */

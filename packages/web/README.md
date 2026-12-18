@@ -63,6 +63,35 @@ requires acknowledgment that local and unpushed work will not be carried
 over. Replacement preserves chat history and the sandbox resource settings.
 The original sandbox remains subject to its retention policy.
 
+### Agent turn failures and billing
+
+Before an agent turn, the server checks free
+blocks and inodes for both the workspace and session storage. Each filesystem
+requires at least 100 MiB free. Inode availability is required only when its
+total is positive; zero or unsupported totals mean there is no known fixed
+inode limit. Both statistics are read in one toolbox request. A failed,
+timed-out, or unreadable probe is logged and allows sending with capacity
+unknown; during-turn failure detection remains the fallback. Confirmed low
+capacity blocks every send, including Retry. Terminal access remains available when space is too low to run.
+
+After an agent output read or turn fails, the server checks Daytona state and,
+when reachable, available disk blocks and inodes. For interactive chats,
+confirmed failures end the turn with a saved explanation and pause queued
+prompts. Final metering is attempted before teardown, and the error notice is
+saved before another turn can start. The server first tries to terminate only
+the agent's verified process group and cgroup without writing disk markers.
+If this cannot be confirmed, it stops the sandbox through Daytona's control plane. Its
+filesystem and session pointers are retained. Free space in the terminal or
+ask an admin to increase disk space using **Sandbox resources**, then retry.
+Temporary network or health-check failures retain the execution for
+reconnection. These checks run on failure.
+
+Manual **Stop** also meters usage after cancellation and final output
+persistence, before releasing the turn and its secrets. Attribution uses the
+stopped assistant's usage metadata and native session ID, with the saved session
+as a fallback. Metering failures are logged and do not prevent Stop from finishing;
+session usage cursors prevent duplicate charges if metering runs again.
+
 ## Architecture
 
 - **Frontend**: Next.js 16 with React 19, Tailwind CSS 4, and Radix UI primitives

@@ -32,6 +32,7 @@ import {
 import { DEFAULT_GIT_POLICY } from "./git-policy"
 import { SECRETS_UNAVAILABLE_CODE, TURN_SECRETS_UNAVAILABLE_MESSAGE } from "./secrets-failure"
 import type { Sandbox as DaytonaSandbox } from "@daytonaio/sdk"
+import { inspectSandboxFailure, type SandboxFailure } from "./sandbox-health"
 
 // Re-export Agent type for convenience
 export type { Agent }
@@ -227,6 +228,9 @@ export interface AgentSnapshot {
    *  broadcasting/persisting this as a real terminal state. See
    *  snapshotBackgroundAgent's `previous` param. */
   transientReadFailure?: boolean
+  /** Confirmed control-plane failure or exhausted filesystem. Finalizers must
+   * stop any surviving process before releasing the turn. */
+  sandboxFailure?: SandboxFailure
   /** A known, durably prepared execution has not launched yet. Unlike an
    * unreadable legacy session, the SDK can atomically abort this attempt. */
   startupPending?: boolean
@@ -352,6 +356,7 @@ export async function cancelBackgroundAgent(
   backgroundSessionId: string,
   options: AgentSessionOptions,
   strict = false,
+  writeMetadata = true,
 ): Promise<void> {
   try {
     const bgSession = await getBackgroundSession(
@@ -360,7 +365,7 @@ export async function cancelBackgroundAgent(
       options
     )
 
-    await bgSession.cancel()
+    await bgSession.cancel(writeMetadata ? undefined : { writeMetadata: false })
   } catch (err) {
     console.error("[cancelBackgroundAgent] Error:", err)
     if (strict) throw err
@@ -428,9 +433,22 @@ export async function snapshotBackgroundAgent(
         ? result.running
         : await bgSession.isRunning()
 
-    return summarizeEvents(result.events, running, result.sessionId)
+    const snapshot = summarizeEvents(result.events, running, result.sessionId)
+    if (snapshot.status === "error") {
+      const sandboxFailure = await inspectSandboxFailure(sandbox)
+      if (sandboxFailure) return { ...snapshot, error: sandboxFailure.reason, sandboxFailure }
+    }
+    return snapshot
   } catch (err) {
     console.error(`[snapshotBackgroundAgent] Error (sandbox=${sandbox.id} session=${backgroundSessionId}):`, err)
+    const sandboxFailure = await inspectSandboxFailure(sandbox)
+    if (sandboxFailure) {
+      return {
+        content: "", toolCalls: [], contentBlocks: [], ...previous,
+        status: "error", error: sandboxFailure.reason,
+        transientReadFailure: false, sandboxFailure,
+      }
+    }
     if (previous) {
       return { ...previous, transientReadFailure: true }
     }
