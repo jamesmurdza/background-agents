@@ -127,6 +127,8 @@ model Chat {
   // Sandbox-related fields (synced cloud resources)
   branch              String? // Git branch name created for this chat
   sandboxId           String? // Daytona sandbox ID
+  sandboxCreationClaimId String? // Exclusive owner of allocation and attachment
+  sandboxCreationClaimedAt DateTime? // Recover abandoned creators after the worker lifetime
   sessionId           String? // Agent session ID for conversation continuity
   previewUrlPattern   String? // URL pattern for dev server previews
   backgroundSessionId String? // Active execution ID (for recovery)

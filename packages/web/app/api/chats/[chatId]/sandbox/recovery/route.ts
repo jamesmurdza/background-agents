@@ -49,7 +49,7 @@ export async function POST(req: Request, { params }: Context) {
   if (!apiKey) return serverConfigError("DAYTONA_API_KEY")
   const claimId = newMaintenanceLease("replace")
   const reserved = await prisma.chat.updateMany({
-    where: { id: chatId, userId: auth.userId, sandboxId: chat.sandboxId, status: { in: ["pending", "ready", "error"] },
+    where: { id: chatId, userId: auth.userId, sandboxId: chat.sandboxId, sandboxCreationClaimId: null, status: { in: ["pending", "ready", "error"] },
       backgroundSessionId: null, activeAssistantMessageId: null, queueDispatchId: null },
     data: { queueDispatchId: claimId, lastActiveAt: new Date() },
   })

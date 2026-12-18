@@ -47,6 +47,20 @@ databaseDescribe("explicit terminal queue recovery on a real database", () => {
     expect(b.queuePaused).toBe(true)
     expect(c.queueDispatchId).toBe("cleanup:live")
   })
+  it("unblocks dead creators without touching live creators or active executions", async () => {
+    const old = new Date(Date.now() - 8 * 60_000)
+    const create = (status: string, claimedAt: Date, backgroundSessionId: string | null = null) => prisma.chat.create({ data: {
+      userId, repo: "__new__", status, sandboxCreationClaimId: crypto.randomUUID(), sandboxCreationClaimedAt: claimedAt, backgroundSessionId, queuePaused: true,
+    } })
+    const dead = await create("creating", old)
+    const live = await create("creating", new Date())
+    const active = await create("running", old, "active-session")
+    await queue.recoverStaleClaims(new Date(Date.now() - 7 * 60_000))
+    const [a, b, c] = await Promise.all([dead, live, active].map((row) => prisma.chat.findUniqueOrThrow({ where: { id: row.id } })))
+    expect(a).toMatchObject({ status: "ready", sandboxCreationClaimId: null, sandboxCreationClaimedAt: null, queuePaused: true })
+    expect(b.sandboxCreationClaimId).toBe(live.sandboxCreationClaimId)
+    expect(c).toMatchObject({ status: "running", backgroundSessionId: "active-session", sandboxCreationClaimId: active.sandboxCreationClaimId })
+  })
   it("uses the embedded server lease clock even if PATCH activity moves to the past or future", async () => {
     const oldStamp = Date.now() - 8 * 60_000
     const freshStamp = Date.now()

@@ -3,7 +3,7 @@ import { expiredMaintenanceLease, newMaintenanceLease } from "./maintenance-leas
 const mocks = vi.hoisted(() => ({ prompts: vi.fn(), update: vi.fn() }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { queuedPrompt: { findMany: mocks.prompts }, chat: { updateMany: mocks.update } } }))
 import { recoverStaleClaims } from "./prompt-queue"
-beforeEach(() => { vi.resetAllMocks(); mocks.prompts.mockResolvedValue([]); mocks.update.mockResolvedValue({ count: 2 }) })
+beforeEach(() => { vi.resetAllMocks(); mocks.prompts.mockResolvedValue([]); mocks.update.mockResolvedValue({ count: 0 }).mockResolvedValueOnce({ count: 2 }) })
 describe("server-clock maintenance leases", () => {
   it("records a server timestamp in an immutable claim ID", () => {
     const before = Date.now()

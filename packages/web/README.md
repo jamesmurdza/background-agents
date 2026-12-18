@@ -81,6 +81,14 @@ errors and unknown recoverability never authorize replacement.
 Automatic replacement happens only after Daytona confirms that the sandbox
 no longer exists (HTTP 404). Lookup, start, and recovery failures retain the
 existing association rather than discarding its filesystem or session.
+First-time creation and recreation share a database-backed allocation claim.
+Concurrent requests wait and reread the chat to reuse the winning sandbox,
+including its current native session pointer. Allocation does not hold an open
+database transaction. Attachment checks claim ownership and the expected old
+sandbox ID; a failed attachment deletes only a confirmed unattached allocation.
+Creation claims expire after seven minutes, and queue maintenance releases dead
+creators without changing the queue's pause setting or interrupting active turns.
+An auxiliary start also preserves a send claim acquired while it was allocating.
 Recoverable Daytona error states are recovered in place only through the
 explicit recovery action. If starting a stopped sandbox puts it into an error
 state, ordinary starts return recovery guidance without attempting restoration.

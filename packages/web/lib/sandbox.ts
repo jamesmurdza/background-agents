@@ -434,7 +434,14 @@ export interface EnsureSandboxRunningOptions {
 export interface EnsuredSandboxRunning extends CreatedSandbox {
   /** True if a new sandbox had to be created; false if the existing one was reused. */
   createdSandbox: boolean
+  /** Fresh resume pointer when another request attached the sandbox we reuse. */
+  resolvedSessionId?: string | null
 }
+
+// API workers live at most five minutes. A dead creator can be replaced after
+// seven; attachment is fenced by its claim even if a late worker returns.
+const SANDBOX_CREATION_STALE_MS = 7 * 60_000
+const SANDBOX_CREATION_WAIT_MS = 120_000
 
 /**
  * Ensure a chat has a live, started sandbox: reuse the chat's existing one if
@@ -447,10 +454,9 @@ export interface EnsuredSandboxRunning extends CreatedSandbox {
  * concerns layered on top (see `recreateChatSandbox` and `ensureSandboxForChat`
  * for callers that add their own extra bookkeeping on top of this).
  *
- * KNOWN GAP: no locking/idempotency around creation — two concurrent callers
- * for the same chat could both decide there's nothing to reuse and each
- * create their own sandbox. Deliberately skipped for now; revisit if this
- * becomes a real race in practice.
+ * Allocation is serialized by a short database claim, without holding a
+ * transaction open during Daytona calls. Waiting requests reread the chat
+ * and reuse the winner; stale workers cannot overwrite a newer attachment.
  *
  * Returns null for the one genuinely unrecoverable case: a cloned repo with
  * no GitHub token to (re)clone from.
@@ -479,53 +485,90 @@ export async function ensureSandboxRunning(
     console.warn(`[sandbox] Sandbox ${chat.sandboxId} confirmed missing for chat ${chat.id}; creating a new one`)
   }
 
-  const isNewRepo = chat.repo === NEW_REPOSITORY || chat.repo === "__new__"
-
-  if (!isNewRepo && !githubToken) {
-    await prisma.chat.update({
-      where: { id: chat.id },
-      data: { sandboxId: null, branch: null, previewUrlPattern: null, status: "error" },
+  const deadline = Date.now() + SANDBOX_CREATION_WAIT_MS
+  const claimId = randomUUID()
+  while (Date.now() < deadline) {
+    const current = await prisma.chat.findUnique({ where: { id: chat.id }, select: {
+      userId: true, repo: true, baseBranch: true, branch: true, sandboxId: true,
+      previewUrlPattern: true, sessionId: true, status: true, queueDispatchId: true,
+      sandboxCreationClaimId: true, sandboxCreationClaimedAt: true, updatedAt: true,
+    } })
+    if (!current || current.userId !== userId) throw new SandboxOperationError("Chat changed before sandbox creation.", "SANDBOX_UNAVAILABLE")
+    // The input may predate another request's completed creation/replacement.
+    if (current.sandboxId && current.sandboxId !== chat.sandboxId) {
+      const existing = await getSandboxOrExpired(daytona, current.sandboxId)
+      if (!(existing instanceof Response)) {
+        await ensureSandboxStarted(existing)
+        return { sandbox: existing, sandboxId: current.sandboxId, branch: current.branch ?? "",
+          previewUrlPattern: current.previewUrlPattern ?? undefined, repoName: "project",
+          createdSandbox: false, resolvedSessionId: current.sessionId }
+      }
+    }
+    if (current.status === "running" || /^(cleanup|replace):/.test(current.queueDispatchId ?? "")) {
+      throw new SandboxOperationError("Chat is busy. Try again after the current operation finishes.", "SANDBOX_UNAVAILABLE")
+    }
+    const claimed = await prisma.chat.updateMany({
+      where: { id: chat.id, userId, sandboxId: current.sandboxId, updatedAt: current.updatedAt,
+        sandboxCreationClaimId: current.sandboxCreationClaimId, status: { not: "running" },
+        backgroundSessionId: null, activeAssistantMessageId: null, queueDispatchId: current.queueDispatchId,
+        OR: [{ sandboxCreationClaimId: null }, { sandboxCreationClaimedAt: { lt: new Date(Date.now() - SANDBOX_CREATION_STALE_MS) } }] },
+      data: { sandboxCreationClaimId: claimId, sandboxCreationClaimedAt: new Date(),
+        ...(current.status === "creating" && current.sandboxCreationClaimId && current.sandboxCreationClaimedAt &&
+          current.sandboxCreationClaimedAt.getTime() < Date.now() - SANDBOX_CREATION_STALE_MS ? { status: "ready" } : {}) },
     })
-    return null
+    if (claimed.count !== 1) { await sleep(250); continue }
+    let created: CreatedSandbox | undefined
+    let attached = false
+    try {
+      if (current.repo !== NEW_REPOSITORY && !githubToken) {
+        const unavailable = await prisma.chat.updateMany({ where: { id: chat.id, sandboxId: current.sandboxId, sandboxCreationClaimId: claimId },
+          data: { sandboxId: null, branch: null, previewUrlPattern: null, status: "error" } })
+        if (unavailable.count !== 1) throw new SandboxOperationError("Chat changed before sandbox creation.", "SANDBOX_UNAVAILABLE")
+        return null
+      }
+      created = await createSandboxForChat({ daytona, repo: current.repo, baseBranch: current.baseBranch,
+        newBranch: current.branch ?? newBranchHint ?? `agent/${randomUUID().slice(0, 8)}`,
+        githubToken: githubToken ?? undefined, userId, restoreExistingBranch: !!current.branch,
+        turnSecrets, memory: resources?.memory, disk: resources?.disk })
+      if (current.repo !== NEW_REPOSITORY) await installSkillsForRepo(created.sandbox, userId, current.repo)
+      const association = await prisma.chat.updateMany({
+        where: { id: chat.id, sandboxId: current.sandboxId, sandboxCreationClaimId: claimId,
+          status: { not: "running" }, backgroundSessionId: null, activeAssistantMessageId: null },
+        data: { sandboxId: created.sandboxId, branch: created.branch, previewUrlPattern: created.previewUrlPattern ?? null,
+          sessionId: null, sandboxCreationClaimId: null, sandboxCreationClaimedAt: null },
+      })
+      attached = association.count === 1
+      if (!attached) throw new SandboxOperationError("Chat changed before its sandbox could be attached.", "SANDBOX_UNAVAILABLE")
+      // A send may have claimed the chat while an auxiliary start was working.
+      // Preserve its creating status rather than allowing a second send in.
+      await prisma.chat.updateMany({ where: { id: chat.id, sandboxId: created.sandboxId,
+        status: { in: ["pending", "error"] }, backgroundSessionId: null, activeAssistantMessageId: null }, data: { status: "ready" } })
+      return { ...created, createdSandbox: true, resolvedSessionId: null }
+    } catch (error) {
+      if (created && !attached) {
+        try {
+          // A lost database response can mean attachment actually committed.
+          // Delete only after confirming this allocation is not referenced.
+          const owner = await prisma.chat.findUnique({ where: { id: chat.id }, select: { sandboxId: true } })
+          if (owner?.sandboxId !== created.sandboxId) await deleteSandboxQuietly(daytona, created.sandboxId)
+        } catch (cleanupError) {
+          // Retain compute when attachment cannot be checked; deleting might
+          // destroy a sandbox whose attachment committed successfully.
+          console.error("[sandbox] Could not check failed sandbox attachment:", { chatId: chat.id, sandboxId: created.sandboxId, ...sandboxErrorDetails(cleanupError) })
+        }
+      }
+      throw error
+    } finally {
+      try {
+        await prisma.chat.updateMany({ where: { id: chat.id, sandboxCreationClaimId: claimId },
+          data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null } })
+      } catch (error) {
+        // A dead database must not mask the original failure; the lease expires.
+        console.error("[sandbox] Could not release sandbox creation claim:", { chatId: chat.id, claimId, ...sandboxErrorDetails(error) })
+      }
+    }
   }
-
-  await prisma.chat.update({ where: { id: chat.id }, data: { status: "creating" } })
-
-  const restoreExistingBranch = !!chat.branch
-  const newBranch = chat.branch ?? newBranchHint ?? `agent/${randomUUID().slice(0, 8)}`
-
-  const created = await createSandboxForChat({
-    daytona,
-    repo: chat.repo,
-    baseBranch: chat.baseBranch ?? "main",
-    newBranch,
-    githubToken: githubToken ?? undefined,
-    userId,
-    restoreExistingBranch,
-    turnSecrets,
-    memory: resources?.memory,
-    disk: resources?.disk,
-  })
-
-  // Freshly created sandbox: no agent conversation history on disk, so any
-  // stale session pointer must be dropped (same reasoning as ensure-sandbox.ts)
-  // or the next turn's "resume" would point at a session the CLI can't find.
-  await prisma.chat.update({
-    where: { id: chat.id },
-    data: {
-      sandboxId: created.sandboxId,
-      branch: created.branch,
-      previewUrlPattern: created.previewUrlPattern ?? null,
-      sessionId: null,
-      status: "ready",
-    },
-  })
-
-  if (chat.repo !== NEW_REPOSITORY) {
-    await installSkillsForRepo(created.sandbox, userId, chat.repo)
-  }
-
-  return { ...created, createdSandbox: true }
+  throw new SandboxOperationError("Sandbox is still being prepared. Try again shortly.", "SANDBOX_UNAVAILABLE")
 }
 
 export interface RecreateChatSandboxOptions {

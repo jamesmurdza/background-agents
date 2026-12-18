@@ -14,6 +14,14 @@ const fixture = (): Parameters<typeof ensureSandboxForChat>[0] => ({ daytona: {}
   state: { sandboxId: "existing", branch: "agent/work", previewUrlPattern: null, createdSandbox: false } })
 beforeEach(() => { vi.resetAllMocks(); mocks.ensure.mockResolvedValue({ sandbox, sandboxId: "existing", branch: "agent/work", createdSandbox: false }) })
 describe("send-only sandbox capacity gate", () => {
+  it("adopts another creator's sandbox and current native session without claiming its allocation", async () => {
+    mocks.ensure.mockResolvedValueOnce({ sandbox, sandboxId: "other-creator", branch: "agent/shared", createdSandbox: false, resolvedSessionId: "current-native" })
+    const params = fixture()
+    expect(await ensureSandboxForChat(params)).toMatchObject({ sandboxId: "other-creator", createdSandbox: false })
+    expect(params.state).toMatchObject({ sandboxId: "other-creator", branch: "agent/shared", createdSandbox: false })
+    expect(params.chat.sessionId).toBe("current-native")
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
   it.each([true, false])("propagates branch restoration outcome %s and clears the old session on creation", async (branchRestored) => {
     mocks.ensure.mockResolvedValueOnce({ sandbox, sandboxId: "restored", branch: "agent/restored", previewUrlPattern: "https://preview.test", createdSandbox: true, branchRestored })
     const params = fixture()

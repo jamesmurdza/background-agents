@@ -196,5 +196,15 @@ export async function recoverStaleClaims(before: Date): Promise<number> {
     },
     data: { queueDispatchId: null },
   })
-  return recovered + reservations.count
+  const expiredCreation = {
+    sandboxCreationClaimId: { not: null }, sandboxCreationClaimedAt: { lt: before },
+    backgroundSessionId: null, activeAssistantMessageId: null,
+  }
+  // A direct-send worker can die after claiming creating but before persisting
+  // an execution. Release its expired allocation lease and unblock that chat.
+  const creators = await prisma.chat.updateMany({ where: { ...expiredCreation, status: "creating" },
+    data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null, status: "ready" } })
+  const idleCreators = await prisma.chat.updateMany({ where: { ...expiredCreation, status: { in: ["pending", "ready", "error"] } },
+    data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null } })
+  return recovered + reservations.count + creators.count + idleCreators.count
 }

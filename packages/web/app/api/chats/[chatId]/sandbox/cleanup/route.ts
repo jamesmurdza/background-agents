@@ -30,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ chatId:
   // An expired cleanup can be reclaimed explicitly if its worker was killed.
   const reserved = await prisma.chat.updateMany({
     where: {
-      id: chatId, userId: auth.userId, sandboxId: chat.sandboxId,
+      id: chatId, userId: auth.userId, sandboxId: chat.sandboxId, sandboxCreationClaimId: null,
       status: { in: ["pending", "ready", "error"] },
       backgroundSessionId: null, activeAssistantMessageId: null,
       OR: [

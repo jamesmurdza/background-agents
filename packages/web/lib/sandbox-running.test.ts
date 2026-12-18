@@ -1,15 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Daytona, Sandbox } from "@daytonaio/sdk"
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), create: vi.fn(), verifyStorage: vi.fn() }))
-vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { update: mocks.update } } }))
+const mocks = vi.hoisted(() => ({ update: vi.fn(), updateMany: vi.fn(), find: vi.fn(), create: vi.fn(), verifyStorage: vi.fn() }))
+vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.find } } }))
 vi.mock("@background-agents/sandbox-secrets", () => ({ createSandbox: mocks.create }))
 vi.mock("@background-agents/sandbox-image", () => ({ TOKSCALE_VERSION: "test", getActiveSnapshotName: async () => "snapshot" }))
 vi.mock("./sandbox-storage", () => ({ verifySandboxStorage: mocks.verifyStorage }))
 import { ensureSandboxRunning, ensureSandboxStarted, createSandboxForChat } from "./sandbox"
 
 const chat = { id: "chat", repo: "__new__", baseBranch: "main", branch: "agent/existing", sandboxId: "existing" }
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.find.mockResolvedValue({ ...chat, userId: "user", status: "ready", queueDispatchId: null, sessionId: "saved" })
+  mocks.updateMany.mockResolvedValue({ count: 1 })
+})
 
 describe("existing sandbox reuse", () => {
   it.each([true, null, undefined])("requires consent before recovering an errored sandbox with recoverability %s", async (recoverable) => {
@@ -124,7 +128,7 @@ describe("existing sandbox reuse", () => {
     const result = await ensureSandboxRunning({ daytona, chat, userId: "user", githubToken: null })
     expect(result).toMatchObject({ sandboxId: "replacement", createdSandbox: true })
     expect(mocks.create).toHaveBeenCalledOnce()
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ sandboxId: "replacement", sessionId: null }),
     }))
   })

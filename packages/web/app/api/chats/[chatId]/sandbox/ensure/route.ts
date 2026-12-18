@@ -81,7 +81,7 @@ export async function POST(
     // Never orphan a running turn because an auxiliary sandbox start failed.
     try {
       await prisma.chat.updateMany({
-        where: { id: chatId, status: { in: ["creating", "pending", "ready"] } }, data: { status: "error" },
+        where: { id: chatId, sandboxCreationClaimId: null, status: { in: ["creating", "pending", "ready"] } }, data: { status: "error" },
       })
     } catch (statusError) {
       // Status persistence is best-effort; still return the original sandbox failure.
