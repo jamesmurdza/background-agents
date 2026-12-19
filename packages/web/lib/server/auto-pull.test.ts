@@ -154,4 +154,28 @@ describe("autoPullBeforeRun", () => {
     expect(commands.some((c) => c.includes("fetch"))).toBe(false)
     expect(commands.some((c) => c.includes("git merge --no-edit"))).toBe(false)
   })
+  it("treats a branch that was never pushed as up-to-date", async () => {
+    const { sandbox, commands } = makeSandbox((cmd) => {
+      if (cmd.includes("fetch origin")) {
+        return { result: `fatal: couldn't find remote ref refs/heads/${BRANCH}\n`, exitCode: 128 }
+      }
+      return ok()
+    })
+
+    const res = await autoPullBeforeRun(sandbox, REPO, BRANCH, TOKEN)
+
+    expect(res).toEqual({ status: "up-to-date" })
+    expect(commands.some((c) => c.includes("git merge"))).toBe(false)
+  })
+
+  it("still throws on other fetch failures", async () => {
+    const { sandbox } = makeSandbox((cmd) => {
+      if (cmd.includes("fetch origin")) {
+        return { result: "fatal: unable to access 'https://github.com/': Could not resolve host\n", exitCode: 128 }
+      }
+      return ok()
+    })
+
+    await expect(autoPullBeforeRun(sandbox, REPO, BRANCH, TOKEN)).rejects.toThrow()
+  })
 })
