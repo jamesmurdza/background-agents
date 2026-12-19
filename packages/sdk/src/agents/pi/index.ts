@@ -30,6 +30,7 @@ export const piAgent: AgentDefinition = {
   capabilities: {
     supportsSystemPrompt: true,
     supportsResume: true,
+    supportsStdinPrompt: true,
   },
 
   buildCommand(options: RunOptions): CommandSpec {
@@ -54,8 +55,10 @@ export const piAgent: AgentDefinition = {
       args.push("--session", options.sessionId)
     }
 
-    // Add the prompt if provided
-    if (options.prompt) {
+    // `pi -p` with no message reads the prompt from stdin.
+    if (options.promptFromStdin) {
+      args.push("-p")
+    } else if (options.prompt) {
       args.push("-p")
       args.push(options.prompt)
     }

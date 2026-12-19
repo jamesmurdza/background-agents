@@ -10,7 +10,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { JobHandle, SandboxJobs, StartJobOptions } from "@background-agents/sandbox-jobs"
-import { claudeAgent, codexAgent } from "../src/agents/index.js"
+import { claudeAgent, codexAgent, droidAgent, geminiAgent, kimiAgent, piAgent } from "../src/agents/index.js"
 import { CLAUDE_OAUTH_RUNNER_SOURCE } from "../src/agents/claude/oauth-runner"
 import { createBackgroundSession } from "../src/background/session"
 import type { HistoryMessage } from "../src/background/types"
@@ -142,6 +142,32 @@ describe("buildCommand with promptFromStdin", () => {
 
   it("Codex reads the prompt from stdin via `-`", () => {
     expect(codexAgent.buildCommand({ promptFromStdin: true }).args.slice(-2)).toEqual(["--", "-"])
+  })
+
+  // Verified live (Gemini CLI 0.74.1, Pi 0.73.1, Droid 1.38.0): stdin carries the
+  // exact prompt, including on resume/fork, and `/command` prompts behave as
+  // they do from the argument.
+  it("Gemini keeps headless mode with an empty -p, which is appended to stdin", () => {
+    const { args } = geminiAgent.buildCommand({ promptFromStdin: true, sessionId: "s1" })
+    expect(args.slice(-2)).toEqual(["-p", ""])
+    expect(args).toContain("--resume")
+  })
+
+  it("Pi passes -p with no message", () => {
+    const { args } = piAgent.buildCommand({ promptFromStdin: true, sessionId: "s1" })
+    expect(args.at(-1)).toBe("-p")
+    expect(args).toContain("--session")
+  })
+
+  it("Droid passes no positional prompt, also when forking", () => {
+    const script = droidAgent.buildCommand({ promptFromStdin: true, sessionId: "s1", model: "gemini-3.5-flash-lite" }).args[1]
+    expect(script.split("\n").at(-1)).toMatch(/'--fork' 's1'$/)
+  })
+
+  it("Kimi stays on the argument: its CLI has no stdin prompt input", () => {
+    // `kimi -p -` sends a literal "-" and `kimi -p ""` is rejected (Kimi Code 2.10.1).
+    expect(kimiAgent.capabilities.supportsStdinPrompt).toBeFalsy()
+    for (const agent of [geminiAgent, piAgent, droidAgent]) expect(agent.capabilities?.supportsStdinPrompt).toBe(true)
   })
 })
 

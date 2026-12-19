@@ -10,6 +10,7 @@
  *
  * Requires DAYTONA_API_KEY in the environment.
  */
+import { createHash } from "node:crypto"
 import "dotenv/config"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Daytona, type Sandbox } from "@daytonaio/sdk"
@@ -259,5 +260,17 @@ describe.skipIf(!API_KEY)("sandbox-jobs (integration)", () => {
     // No further output after cancellation, and it never reached tick 100.
     expect(b.raw).toBe("")
     expect(a.raw.split("\n").filter(Boolean).length).toBeLessThan(100)
+  })
+
+  it("feeds stdin larger than the 128 KiB argument limit through a real upload", async () => {
+    const jobs = createSandboxJobs(sandbox)
+    const input = "history with 'quotes', $vars and `ticks`\n".repeat(6000)
+    expect(Buffer.byteLength(input)).toBeGreaterThan(200 * 1024)
+    const expectedHash = createHash("sha256").update(input).digest("hex")
+    const handle = await jobs.start({ command: "cat > copy.txt; sha256sum < copy.txt | cut -c1-64; wc -c < copy.txt; rm copy.txt", cwd: "/tmp", stdin: input })
+    await pollUntil(async () => (await jobs.status(handle)).state, "exited", 30_000)
+    const r = await jobs.read(handle)
+    expect(r.status.exitCode).toBe(0)
+    expect(r.raw.trim().split("\n")).toEqual([expectedHash, String(Buffer.byteLength(input))])
   })
 })

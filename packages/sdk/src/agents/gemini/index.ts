@@ -26,6 +26,7 @@ export const geminiAgent: AgentDefinition = {
     supportsSystemPrompt: false,
     supportsResume: true,
     supportsPlanMode: true,
+    supportsStdinPrompt: true,
   },
 
   buildCommand(options: RunOptions): CommandSpec {
@@ -56,8 +57,11 @@ export const geminiAgent: AgentDefinition = {
       args.push("--resume", options.sessionId)
     }
 
-    // Add prompt with -p flag if provided
-    if (options.prompt) {
+    // -p forces headless mode and its value is appended to stdin, so an empty
+    // -p runs exactly the prompt read from stdin.
+    if (options.promptFromStdin) {
+      args.push("-p", "")
+    } else if (options.prompt) {
       args.push("-p", options.prompt)
     }
 

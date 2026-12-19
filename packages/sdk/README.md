@@ -34,11 +34,13 @@ await sandbox.delete()
 ### Unreleased
 
 - Long prompts no longer fail to launch. For agents that declare
-  `capabilities.supportsStdinPrompt` (Claude and Codex), a background turn
+  `capabilities.supportsStdinPrompt` (Claude, Codex, Gemini, Pi and Droid), a background turn
   sends the prompt, including any `history`, to the CLI on stdin from a file
   in the sandbox instead of as a command-line argument, so it isn't limited by
   Linux's 128 KiB single-argument cap. A prompt starting with `/skill-name`
-  still runs that skill in Claude. Other agents keep the argument, and when
+  still runs that skill in Claude (and `/command` prompts behave the same in
+  Gemini and Pi). Other agents keep the argument (Kimi's CLI has no stdin
+  input), and when
   history would push the command past that cap, the oldest history messages
   are dropped and replaced with an "[N earlier messages omitted]" note.
 - New optional fields: `AgentCapabilities.supportsStdinPrompt` and

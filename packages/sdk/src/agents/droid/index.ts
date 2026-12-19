@@ -135,6 +135,8 @@ export const droidAgent: AgentDefinition = {
     // Resumable — but via `--fork`, not `-s` (see buildCommand).
     supportsResume: true,
     supportsPlanMode: false,
+    // `droid exec` with no prompt argument reads the prompt from stdin.
+    supportsStdinPrompt: true,
     // No setup(): settings.json depends on the per-run model, so it's written in
     // buildCommand's shell instead.
   },
@@ -162,8 +164,8 @@ export const droidAgent: AgentDefinition = {
       args.push("--fork", options.sessionId)
     }
 
-    // Prompt is the positional query argument.
-    if (options.prompt) {
+    // Prompt is the positional query argument (or stdin when omitted).
+    if (options.prompt && !options.promptFromStdin) {
       args.push(options.prompt)
     }
 
