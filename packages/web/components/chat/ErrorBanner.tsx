@@ -22,6 +22,7 @@ interface ErrorBannerProps {
   /** Where a "Report issue" link points (opens in a new tab), for failures a
    *  retry didn't fix. No link when omitted. */
   reportHref?: string
+  extraAction?: React.ReactNode
 }
 
 export function ErrorBanner({
@@ -33,6 +34,7 @@ export function ErrorBanner({
   actionPendingLabel = "Retrying…",
   onSkipToQueue,
   reportHref,
+  extraAction,
 }: ErrorBannerProps) {
   const [expanded, setExpanded] = useState(false)
   const [overflow, setOverflow] = useState(false)
@@ -75,7 +77,7 @@ export function ErrorBanner({
         >
           {message}
         </div>
-        <div className="mt-1 flex items-center gap-3">
+        <div className="mt-1 flex flex-wrap items-center gap-3">
           {(overflow || expanded) && (
             <button
               type="button"
@@ -107,6 +109,7 @@ export function ErrorBanner({
               {pending === "skip" ? "Skipping…" : "Skip to queued prompts"}
             </button>
           )}
+          {extraAction}
           {reportHref && (
             <a
               data-testid="chat-error-report"

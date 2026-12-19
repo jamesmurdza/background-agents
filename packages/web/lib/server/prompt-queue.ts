@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { expiredMaintenanceLease } from "./maintenance-lease"
 import type { QueuedPrompt } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import type { QueuedMessage } from "@/lib/types"
@@ -185,5 +186,25 @@ export async function recoverStaleClaims(before: Date): Promise<number> {
       recovered++
     })
   }
-  return recovered
+  // Cleanup requests are capped at three minutes and replacement requests at
+  // five. They do not have QueuedPrompt rows, so recover their leases directly.
+  const reservations = await prisma.chat.updateMany({
+    where: {
+      OR: [expiredMaintenanceLease("cleanup", before), expiredMaintenanceLease("replace", before)],
+      status: { in: ["pending", "ready", "error"] },
+      backgroundSessionId: null, activeAssistantMessageId: null,
+    },
+    data: { queueDispatchId: null },
+  })
+  const expiredCreation = {
+    sandboxCreationClaimId: { not: null }, sandboxCreationClaimedAt: { lt: before },
+    backgroundSessionId: null, activeAssistantMessageId: null,
+  }
+  // A direct-send worker can die after claiming creating but before persisting
+  // an execution. Release its expired allocation lease and unblock that chat.
+  const creators = await prisma.chat.updateMany({ where: { ...expiredCreation, status: "creating" },
+    data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null, status: "ready" } })
+  const idleCreators = await prisma.chat.updateMany({ where: { ...expiredCreation, status: { in: ["pending", "ready", "error"] } },
+    data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null } })
+  return recovered + reservations.count + creators.count + idleCreators.count
 }

@@ -36,6 +36,33 @@ check leaves it disabled; reopening the dialog retries the check. The POST
 endpoint checks the ledger before granting and uses the same unique reward
 key as admin grants to prevent repeat or concurrent claims.
 
+### Sandbox allocation
+
+Automatic replacement happens only after Daytona confirms that the sandbox
+no longer exists (HTTP 404). Lookup, start, and recovery failures retain the
+existing association rather than discarding its filesystem or session.
+First-time creation and recreation share a database-backed allocation claim.
+Concurrent requests wait and reread the chat to reuse the winning sandbox,
+including its current native session pointer. Allocation does not hold an open
+database transaction. Attachment checks claim ownership and the expected old
+sandbox ID; a failed attachment deletes only a confirmed unattached allocation.
+Creation claims expire after seven minutes, and queue maintenance releases dead
+creators without changing the queue's pause setting or interrupting active turns.
+An auxiliary start also preserves a send claim acquired while it was allocating.
+
+### Sandbox recovery
+
+A sandbox in an error state stays attached to its chat. Ordinary Retry does
+not restore a backup. Use **Check sandbox** to observe its state, then
+**Recover existing sandbox** when recovery is available. Recovery checks
+storage before reporting success. If free space is low, use the terminal
+or ask an admin to increase sandbox storage.
+
+**Replace sandbox** is offered for a confirmed unrecoverable sandbox and
+requires acknowledgment that local and unpushed work will not be carried
+over. Replacement preserves chat history and the sandbox resource settings.
+The original sandbox remains subject to its retention policy.
+
 ## Architecture
 
 - **Frontend**: Next.js 16 with React 19, Tailwind CSS 4, and Radix UI primitives

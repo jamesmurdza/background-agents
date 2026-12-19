@@ -86,3 +86,21 @@ export function secretsReportUrl(chatId: string, now: Date = new Date()): string
   })
   return `${GITHUB_REPO_URL}/issues/new?${params.toString()}`
 }
+
+
+/** Codes select controls for new failures. Text supports older saved history only. */
+export function isSandboxStorageFailure(reason: string | undefined, code?: string): boolean {
+  if (code !== undefined) return code === "SANDBOX_STORAGE_LOW" || code === "SANDBOX_STORAGE_UNKNOWN"
+  return !!reason && /sandbox disk is full|sandbox has too little free disk space|could not verify sandbox disk capacity|no space left on device/i.test(reason)
+}
+
+
+/** Selects UI controls only; server state checks decide whether recovery is safe. */
+export function isSandboxRecoveryFailure(reason: string | undefined, code?: string): boolean {
+  if (code !== undefined) return isSandboxStorageFailure(undefined, code) ||
+    code === "SANDBOX_UNAVAILABLE" || code === "SANDBOX_RECOVERY_REQUIRED" || code === "SANDBOX_UNRECOVERABLE"
+  // Missing sandboxes are recreated through Retry, never the recovery dialog.
+  if (reason && /\bsandbox (?:no longer exists|not found)\b/i.test(reason)) return false
+  if (isSandboxStorageFailure(reason)) return true
+  return !!reason && /\bsandbox (?:is no longer running|failed to start|start timed out|is in an? (?:unrecoverable )?error state)\b|\b(?:failed|could not|unable) to (?:start|recover|create) (?:the )?sandbox\b/i.test(reason)
+}
