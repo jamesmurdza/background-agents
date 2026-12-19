@@ -121,8 +121,9 @@ reconnection. These checks run on failure. The proactive warning below uses a se
 Manual **Stop** also meters usage after cancellation and final output
 persistence, before releasing the turn and its secrets. Attribution uses the
 stopped assistant's usage metadata and native session ID, with the saved session
-as a fallback. Metering failures are logged and do not prevent Stop from finishing;
-session usage cursors prevent duplicate charges if metering runs again.
+as a fallback. Metering failures are logged and do not prevent Stop from finishing.
+Session usage cursors prevent duplicate charges if metering runs again.
+After Stop succeeds, the app refreshes the displayed credit balance.
 
 Storage error banners include **Free disk space**. After confirmation, this
 owner-only action starts the same idle sandbox and removes only
