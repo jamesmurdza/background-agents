@@ -174,7 +174,9 @@ export async function ensureSandboxForChat(
     const res = await fetch(`/api/chats/${chatId}/sandbox/ensure`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resources: pendingResources?.resources }),
+      // Every caller materialized the chat as "creating" (materializeDraftChat);
+      // the server resolves that to "ready" once the sandbox is up.
+      body: JSON.stringify({ resources: pendingResources?.resources, releaseDraftCreating: true }),
     })
     const data = await res.json().catch(() => ({}))
     // Best-effort — the request already carried the staged resources above
