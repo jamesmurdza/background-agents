@@ -106,6 +106,7 @@ export function ChatPanel({ chat, settings, credentialFlags, showCreditDialog, o
     setSlashSelectedIndex,
     handleSlashCommandSelect,
     hasLinkedRepo,
+    hasBranch,
     planModeEnabled,
     setPlanModeEnabled,
     reasoningEffort,
@@ -202,6 +203,7 @@ export function ChatPanel({ chat, settings, credentialFlags, showCreditDialog, o
       }}
       onSlashSelectedIndexChange={setSlashSelectedIndex}
       hasLinkedRepo={hasLinkedRepo}
+      hasBranch={hasBranch}
       inConflict={inConflict}
       hasSlashCommands={!!onSlashCommand}
       // State flags
