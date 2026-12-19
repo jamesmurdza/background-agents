@@ -19,9 +19,8 @@ import {
  *
  * Make sure a chat has a running sandbox, without touching messages, agent
  * runs, or turns. For actions that need a live sandbox but aren't sending a
- * message — e.g. opening a Terminal or revealing the VS Code SSH link for a
- * chat that was just materialized from a draft, or the Merge dialog's
- * materialize-then-merge flow.
+ * message — e.g. opening a Terminal on a chat that was just materialized
+ * from a draft.
  *
  * Reuses the chat's existing sandbox if it's still alive; otherwise creates
  * one via the same path as first-time creation / recreation after expiry
@@ -31,10 +30,12 @@ import {
  * two routes are behaviorally identical, `recreate` just gives the preview
  * panel a URL matching its "recreate" mental model.
  *
- * Body: {} or { resources?: { memory?: number; disk?: number } } (chatId
- *   comes from the route param). `resources` only takes effect when a fresh
- *   sandbox is actually being created (ignored when reusing an existing
+ * Body: {} or { resources?: { memory?: number; disk?: number }, releaseDraftCreating?: boolean }
+ *   (chatId comes from the route param). `resources` only takes effect when a
+ *   fresh sandbox is actually being created (ignored when reusing an existing
  *   one) and only for admins — see `sanitizeInitialResources`.
+ *   `releaseDraftCreating` flips the "creating" status a just-materialized
+ *   draft was created with to "ready" once the sandbox is up.
  * Responses:
  *   200 { sandboxId, previewUrlPattern, branch }
  *   404 — chat not found / not owned by caller
@@ -70,6 +71,20 @@ export async function POST(
         { error: "SANDBOX_NOT_FOUND", message: "Sandbox not found. GitHub re-authentication required to recreate." },
         { status: 410 }
       )
+    }
+
+    // A draft materialized for this request is created as "creating" so the
+    // composer stays locked while the sandbox boots (materializeDraftChat in
+    // lib/sandbox-client.ts). ensureSandboxRunning deliberately leaves
+    // "creating" alone (it may belong to an in-flight send), so release it
+    // here — only on the caller's explicit say-so, since sends are rejected
+    // while a chat is "creating" and nothing else can own that status.
+    if (body?.releaseDraftCreating === true) {
+      await prisma.chat.updateMany({
+        where: { id: chatId, status: "creating", queueDispatchId: null, sandboxCreationClaimId: null,
+          backgroundSessionId: null, activeAssistantMessageId: null },
+        data: { status: "ready" },
+      })
     }
 
     return Response.json({

@@ -1,13 +1,11 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { PATHS } from "@/lib/constants"
 import { EMPTY_CONFLICT_STATE } from "@background-agents/common"
 import type { Chat } from "@/lib/types"
 import type { UseGitDialogsOptions, UseGitDialogsResult, PRDescriptionType, RebaseConflictState } from "./types"
 import { callSandboxGit } from "./api"
-import { materializeAndEnsureSandbox } from "@/lib/sandbox-client"
 
 // ============================================================================
 // useGitDialogs Hook
@@ -19,17 +17,12 @@ export function useGitDialogs({
   updateChatById,
   refetchMessages,
   setOnConflictStateChange,
-  isDraftChatId,
-  materializeDraft,
-  draftChatConfig,
-  updateDraftChatConfig,
 }: UseGitDialogsOptions): UseGitDialogsResult {
   const chatId = chat?.id ?? ""
   const branchName = chat?.branch ?? ""
   const baseBranch = chat?.baseBranch ?? ""
   const sandboxId = chat?.sandboxId ?? ""
   const repo = chat?.repo ?? ""
-  const queryClient = useQueryClient()
 
   // Helpers to look up another chat on the same repo by branch. We use this
   // both for friendly display names ("merged into <chatname>" rather than the
@@ -163,9 +156,7 @@ export function useGitDialogs({
   const runGitAction = useCallback(
     async (
       action: () => Promise<void>,
-      closeDialog?: (open: boolean) => void,
-      /** Overrides the chat id to refetch messages for (e.g. a chat just materialized from a draft). */
-      refetchChatId?: string
+      closeDialog?: (open: boolean) => void
     ) => {
       setActionLoading(true)
       try {
@@ -173,8 +164,7 @@ export function useGitDialogs({
       } catch {
         // Error message may have been created by the backend - the refetch shows it.
       } finally {
-        const idToRefetch = refetchChatId ?? chatId
-        if (idToRefetch) await refetchMessages?.(idToRefetch)
+        if (chatId) await refetchMessages?.(chatId)
         closeDialog?.(false)
         setActionLoading(false)
       }
@@ -196,50 +186,7 @@ export function useGitDialogs({
 
   // Handle merge
   const handleMerge = useCallback(async () => {
-    if (!selectedBranch) return
-
-    let activeSandboxId = sandboxId
-    let activeChatId = chatId
-    let activeBranchName = branchName
-
-    const isDraft = Boolean(chatId && isDraftChatId?.(chatId))
-
-    // A draft chat has no real branch yet (chat.branch is undefined until it
-    // materializes), so the branchName check below only makes sense for an
-    // already-real chat. For a draft, skip straight to materializing instead
-    // of bailing out here.
-    if (!isDraft && !branchName) return
-
-    // Draft chat (no DB row / sandbox yet): materialize it into a real chat
-    // row, then make sure it has a running sandbox, before merging. Kept
-    // deliberately independent of this hook's own lifecycle — if the dialog
-    // (and this hook) unmounts while this is in flight, the materialize +
-    // ensure + merge sequence below keeps running; it isn't tied to any
-    // component-unmount abort signal.
-    if ((!activeSandboxId || !activeChatId) && isDraft && materializeDraft) {
-      setActionLoading(true)
-      const ensured = await materializeAndEnsureSandbox(
-        chatId,
-        materializeDraft,
-        queryClient,
-        {
-          environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
-          clearPending: () => updateDraftChatConfig?.({ pendingEnvironmentVariables: undefined }),
-        },
-        { failureBody: "Merge not performed — try again." },
-        {
-          servers: draftChatConfig?.pendingMcpServers,
-          clearPending: () => updateDraftChatConfig?.({ pendingMcpServers: undefined }),
-        }
-      )
-      setActionLoading(false)
-      if (!ensured) return
-      activeChatId = ensured.chatId
-      activeSandboxId = ensured.sandboxId
-      activeBranchName = ensured.branch || activeBranchName
-    }
-
-    if (!activeSandboxId || !activeChatId || !activeBranchName) return
+    if (!selectedBranch || !branchName || !sandboxId || !chatId) return
 
     // Look up the *other* chat that owns the target branch in this repo (if any).
     // We use it both pre-merge (to block merging into a running chat) and
@@ -254,7 +201,7 @@ export function useGitDialogs({
     }
 
     // Resolve names for the success message
-    const sourceName = chat?.displayName || activeBranchName
+    const sourceName = chat?.displayName || branchName
     const targetName = resolveChatName(selectedBranch) || selectedBranch
 
     await runGitAction(async () => {
@@ -264,26 +211,21 @@ export function useGitDialogs({
         conflictedFiles?: string[]
         needsSync?: boolean
       }>({
-        sandboxId: activeSandboxId,
+        sandboxId,
         repoPath: `${PATHS.SANDBOX_HOME}/${repoName}`,
         action: "merge",
         targetBranch: selectedBranch,
-        currentBranch: activeBranchName,
+        currentBranch: branchName,
         squash: squashMerge,
         repoOwner,
         repoApiName,
         targetSandboxId: targetChat?.sandboxId ?? null,
-        chatId: activeChatId,
+        chatId,
         sourceName,
         targetName,
       })
 
-      // Use activeChatId/activeSandboxId rather than the syncRecreatedSandboxId
-      // helper here: for a chat just materialized from a draft, `chat.id` is
-      // still the stale draft id.
-      if (recreatedSandboxId && recreatedSandboxId !== activeSandboxId) {
-        void updateChatById(activeChatId, { sandboxId: recreatedSandboxId })
-      }
+      syncRecreatedSandboxId(recreatedSandboxId)
 
       if (status === 409 && data.conflict && data.inMerge) {
         setRebaseConflict({
@@ -305,78 +247,33 @@ export function useGitDialogs({
       // If this chat has no parent chat, advance its base branch to the merge
       // target so subsequent rebases/squashes use the right reference.
       if (!chat?.parentChatId) {
-        void updateChatById(activeChatId, { baseBranch: selectedBranch })
+        void updateChatById(chatId, { baseBranch: selectedBranch })
       }
-    }, setMergeOpen, activeChatId)
-  }, [selectedBranch, branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, squashMerge, findOtherChatOnBranch, chat, resolveChatName, updateChatById, runGitAction, isDraftChatId, materializeDraft, draftChatConfig, updateDraftChatConfig])
+    }, setMergeOpen)
+  }, [selectedBranch, branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, squashMerge, findOtherChatOnBranch, chat, resolveChatName, updateChatById, runGitAction, syncRecreatedSandboxId])
 
   // Shared rebase mechanics, parameterized on the target branch so callers
   // that already know it (the rebase-suggestion banner) can skip the
   // dialog's own selectedBranch state entirely.
   const performRebase = useCallback(async (targetBranch: string, closeDialog?: (open: boolean) => void) => {
-    if (!targetBranch) return
-
-    let activeSandboxId = sandboxId
-    let activeChatId = chatId
-    let activeBranchName = branchName
-
-    const isDraft = Boolean(chatId && isDraftChatId?.(chatId))
-
-    // A draft chat has no real branch yet (chat.branch is undefined until it
-    // materializes), so the branchName check below only makes sense for an
-    // already-real chat. For a draft, skip straight to materializing instead
-    // of bailing out here.
-    if (!isDraft && !branchName) return
-
-    // Draft chat (no DB row / sandbox yet): materialize it into a real chat
-    // row, then make sure it has a running sandbox, before rebasing. See
-    // handleMerge for why this is kept independent of this hook's lifecycle.
-    if ((!activeSandboxId || !activeChatId) && isDraft && materializeDraft) {
-      setActionLoading(true)
-      const ensured = await materializeAndEnsureSandbox(
-        chatId,
-        materializeDraft,
-        queryClient,
-        {
-          environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
-          clearPending: () => updateDraftChatConfig?.({ pendingEnvironmentVariables: undefined }),
-        },
-        { failureBody: "Rebase not performed — try again." },
-        {
-          servers: draftChatConfig?.pendingMcpServers,
-          clearPending: () => updateDraftChatConfig?.({ pendingMcpServers: undefined }),
-        }
-      )
-      setActionLoading(false)
-      if (!ensured) return
-      activeChatId = ensured.chatId
-      activeSandboxId = ensured.sandboxId
-      activeBranchName = ensured.branch || activeBranchName
-    }
-
-    if (!activeSandboxId || !activeChatId || !activeBranchName) return
+    if (!targetBranch || !branchName || !sandboxId || !chatId) return
 
     await runGitAction(async () => {
       const { ok, status, data, recreatedSandboxId } = await callSandboxGit<{
         conflict?: boolean
         conflictedFiles?: string[]
       }>({
-        sandboxId: activeSandboxId,
+        sandboxId,
         repoPath: `${PATHS.SANDBOX_HOME}/${repoName}`,
         action: "rebase",
         targetBranch,
-        currentBranch: activeBranchName,
+        currentBranch: branchName,
         repoOwner,
         repoApiName,
-        chatId: activeChatId,
+        chatId,
       })
 
-      // Use activeChatId/activeSandboxId rather than the syncRecreatedSandboxId
-      // helper here: for a chat just materialized from a draft, `chat.id` is
-      // still the stale draft id.
-      if (recreatedSandboxId && recreatedSandboxId !== activeSandboxId) {
-        void updateChatById(activeChatId, { sandboxId: recreatedSandboxId })
-      }
+      syncRecreatedSandboxId(recreatedSandboxId)
 
       if (status === 409 && data.conflict) {
         setRebaseConflict({
@@ -388,8 +285,8 @@ export function useGitDialogs({
       }
 
       if (!ok) return
-    }, closeDialog, activeChatId)
-  }, [branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, runGitAction, isDraftChatId, materializeDraft, draftChatConfig, updateDraftChatConfig, updateChatById])
+    }, closeDialog)
+  }, [branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, runGitAction, syncRecreatedSandboxId])
 
   // Handle rebase from the dialog, using its own selected target branch.
   const handleRebase = useCallback(async () => {

@@ -17,7 +17,7 @@ beforeEach(() => {
   mocks.internalError.mockImplementation(() => new Response(null, { status: 500 }))
   mocks.update.mockImplementation(async ({ where, data }) => {
     if (where.sandboxCreationClaimId === null && mocks.creationClaim !== null) return { count: 0 }
-    if (!where.status.in.includes(mocks.status)) return { count: 0 }
+    if (typeof where.status === "string" ? where.status !== mocks.status : !where.status.in.includes(mocks.status)) return { count: 0 }
     mocks.status = data.status
     return { count: 1 }
   })
@@ -50,5 +50,19 @@ describe("auxiliary sandbox ensure status ownership", () => {
     mocks.ensure.mockImplementationOnce(async () => { mocks.status = "running"; throw new Error("Start failed") })
     await POST(new Request("https://local", { method: "POST", body: "{}" }), { params: Promise.resolve({ chatId: "chat" }) })
     expect(mocks.status).toBe("running")
+  })
+})
+describe("auxiliary sandbox ensure for a materialized draft", () => {
+  const ensured = { sandboxId: "sandbox", branch: "agent/x", previewUrlPattern: null, createdSandbox: true }
+  const post = (body: unknown) => POST(new Request("https://local", { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ chatId: "chat" }) })
+  it("releases the draft's creating status once the sandbox is up", async () => {
+    mocks.status = "creating"; mocks.ensure.mockResolvedValue(ensured)
+    expect((await post({ releaseDraftCreating: true })).status).toBe(200)
+    expect(mocks.status).toBe("ready")
+  })
+  it("leaves a creating status it was not asked to release (e.g. an in-flight send)", async () => {
+    mocks.status = "creating"; mocks.ensure.mockResolvedValue(ensured)
+    expect((await post({})).status).toBe(200)
+    expect(mocks.status).toBe("creating")
   })
 })

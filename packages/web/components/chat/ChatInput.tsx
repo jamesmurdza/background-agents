@@ -80,6 +80,7 @@ interface ChatInputProps {
   onSlashClose: () => void
   onSlashSelectedIndexChange: (index: number) => void
   hasLinkedRepo: boolean
+  hasBranch: boolean
   inConflict: boolean
   hasSlashCommands: boolean
   // State flags
@@ -152,6 +153,7 @@ export function ChatInput({
   onSlashClose,
   onSlashSelectedIndexChange,
   hasLinkedRepo,
+  hasBranch,
   inConflict,
   hasSlashCommands,
   // State flags
@@ -511,6 +513,7 @@ export function ChatInput({
                 selectedIndex={slashSelectedIndex}
                 onSelectedIndexChange={onSlashSelectedIndexChange}
                 hasLinkedRepo={hasLinkedRepo}
+                hasBranch={hasBranch}
                 inConflict={inConflict}
                 isMobile={isMobile}
               />
