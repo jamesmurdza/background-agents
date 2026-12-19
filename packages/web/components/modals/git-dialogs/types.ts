@@ -1,5 +1,4 @@
 import type { Chat, PRDescriptionType } from "@/lib/types"
-import type { PendingMcpServer } from "@/lib/storage"
 import { type RebaseConflictState } from "@background-agents/common"
 
 // Re-export for convenience
@@ -36,21 +35,6 @@ export interface UseGitDialogsOptions {
   setOnConflictStateChange?: (
     callback: ((state: RebaseConflictState) => void) | null
   ) => void
-  /** True when `chat.id` is a draft (browser-only) chat id, not a real DB row. */
-  isDraftChatId?: (chatId: string | null) => boolean
-  /** Materializes a draft chat into a real one; see lib/hooks/useChatWithSync.ts. */
-  materializeDraft?: (draftId: string) => Promise<Chat | null>
-  /** Draft chat's staged config (repo, pending env vars, pending MCP servers, etc.), if there is one. */
-  draftChatConfig?: {
-    id: string
-    pendingEnvironmentVariables?: Record<string, string>
-    pendingMcpServers?: PendingMcpServer[]
-  }
-  /** Stage/update the draft chat's config. */
-  updateDraftChatConfig?: (updates: {
-    pendingEnvironmentVariables?: Record<string, string>
-    pendingMcpServers?: PendingMcpServer[]
-  }) => void
 }
 
 export interface UseGitDialogsResult {

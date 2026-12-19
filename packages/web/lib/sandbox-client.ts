@@ -1,7 +1,6 @@
 /**
- * Client-side helper shared by actions that need a running sandbox but
- * aren't sending a message — e.g. Terminal / "Open in VS Code" on a draft
- * chat, or the Merge dialog's materialize-then-merge flow.
+ * Client-side helpers for actions that need a running sandbox but aren't
+ * sending a message — e.g. opening a Terminal on a draft chat.
  *
  * Draft chats live in the browser only and have no sandbox. These callers
  * materialize the draft into a real chat row first, then hit
@@ -46,11 +45,6 @@ function patchChatCache(queryClient: QueryClient, chatId: string, patch: Partial
 
 type PendingMcp = {
   servers: PendingMcpServer[] | undefined
-  clearPending: () => void
-}
-
-type PendingResources = {
-  resources: { memory?: number; disk?: number } | undefined
   clearPending: () => void
 }
 
@@ -167,8 +161,7 @@ export async function materializeDraftChat(
  */
 export async function ensureSandboxForChat(
   chatId: string,
-  queryClient: QueryClient,
-  pendingResources?: PendingResources
+  queryClient: QueryClient
 ): Promise<EnsuredDraftSandbox | null> {
   try {
     const res = await fetch(`/api/chats/${chatId}/sandbox/ensure`, {
@@ -176,13 +169,9 @@ export async function ensureSandboxForChat(
       headers: { "Content-Type": "application/json" },
       // Every caller materialized the chat as "creating" (materializeDraftChat);
       // the server resolves that to "ready" once the sandbox is up.
-      body: JSON.stringify({ resources: pendingResources?.resources, releaseDraftCreating: true }),
+      body: JSON.stringify({ releaseDraftCreating: true }),
     })
     const data = await res.json().catch(() => ({}))
-    // Best-effort — the request already carried the staged resources above
-    // regardless of outcome, so there's nothing to retry by keeping them
-    // staged (and a failed ensure already surfaces its own error toast).
-    pendingResources?.clearPending()
     if (!res.ok) {
       console.error("[sandbox-client] Failed to ensure sandbox for materialized draft:", data)
       patchChatCache(queryClient, chatId, { status: "error" })
@@ -208,44 +197,4 @@ export async function ensureSandboxForChat(
     patchChatCache(queryClient, chatId, { status: "error" })
     return null
   }
-}
-
-/**
- * Materialize a draft chat (if `materializeDraft` resolves it), then ensure
- * the resulting chat has a running sandbox. Returns `null` if either step
- * fails.
- *
- * Owns the "Starting sandbox…" / "Couldn't start sandbox" toast pair for all
- * call sites (useSandboxActions, usePaletteProps, useGitDialogs) so they get
- * consistent UX for free instead of each re-implementing it. `failureBody`
- * lets a caller customize the failure toast's body text (e.g. the Merge
- * dialog's "Merge not performed — try again.").
- *
- * Callers that want the draft→real-chat screen transition to happen before
- * the sandbox finishes booting (e.g. opening the Terminal panel) should use
- * `materializeDraftChat` + `ensureSandboxForChat` directly instead, so they
- * can act on the chat id as soon as it's materialized.
- */
-export async function materializeAndEnsureSandbox(
-  draftId: string,
-  materializeDraft: (draftId: string, options?: { status?: Chat["status"] }) => Promise<{ id: string } | null>,
-  queryClient: QueryClient,
-  pendingEnv?: PendingEnv,
-  options?: { failureBody?: string },
-  pendingMcp?: PendingMcp,
-  pendingResources?: PendingResources
-): Promise<EnsuredDraftSandbox | null> {
-  useToastStore.getState().addToast({ title: "Starting sandbox…", body: "This only takes a moment." })
-
-  const chatId = await materializeDraftChat(draftId, materializeDraft, pendingEnv, pendingMcp)
-  const result = chatId ? await ensureSandboxForChat(chatId, queryClient, pendingResources) : null
-
-  if (!result) {
-    useToastStore.getState().addToast({
-      title: "Couldn't start sandbox",
-      body: options?.failureBody ?? "Try again.",
-    })
-  }
-
-  return result
 }

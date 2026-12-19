@@ -19,9 +19,8 @@ import {
  *
  * Make sure a chat has a running sandbox, without touching messages, agent
  * runs, or turns. For actions that need a live sandbox but aren't sending a
- * message — e.g. opening a Terminal or revealing the VS Code SSH link for a
- * chat that was just materialized from a draft, or the Merge dialog's
- * materialize-then-merge flow.
+ * message — e.g. opening a Terminal on a chat that was just materialized
+ * from a draft.
  *
  * Reuses the chat's existing sandbox if it's still alive; otherwise creates
  * one via the same path as first-time creation / recreation after expiry
