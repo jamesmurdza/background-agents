@@ -116,6 +116,16 @@ export interface StartJobOptions {
    * observable exit code, not a guess. Default: unlimited.
    */
   readonly timeoutSeconds?: number
+  /**
+   * Text fed to the command's standard input. It is uploaded as a file into
+   * the job directory, never placed on the command line, so it is not bound
+   * by the kernel's 128 KiB single-argument limit (`MAX_ARG_STRLEN`). Its
+   * hash is part of the attempt identity: retrying a job id with different
+   * stdin is rejected like a different command. Without this option the
+   * command's stdin is `/dev/null`. Only honored when
+   * {@link SandboxJobs.supportsStdin} is true.
+   */
+  readonly stdin?: string
 }
 
 /**
@@ -129,9 +139,16 @@ export interface StartJobOptions {
  *   exit          integer $?, also written after confirmed cancellation
  *   command-exit  wrapper-only foreground exit code (atomic publication)
  *   cancelling    retain full descendant liveness during explicit cancellation
+ *   stdin         the command's standard input, when `StartJobOptions.stdin` is set
  * ```
  */
 export interface SandboxJobs {
+  /**
+   * Whether `start` honors {@link StartJobOptions.stdin}. Callers must check
+   * this before relying on it: an implementation without stdin support would
+   * otherwise run the command with no input at all.
+   */
+  readonly supportsStdin?: boolean
   /** Launch a detached command; returns a serializable handle immediately. */
   start(opts: StartJobOptions): Promise<JobHandle>
   /**

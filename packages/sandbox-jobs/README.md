@@ -32,6 +32,7 @@ One job = one process = one directory:
   cancelling    retain full descendant liveness during explicit cancellation
   launch.lock   shared by launch and abort
   aborted       permanent no-future-launch marker for this attempt
+  stdin         the command's standard input, when `stdin` is passed to `start()`
 ```
 
 - **Detached + fully reapable.** Launched with `setsid` and placed in its own
@@ -46,13 +47,21 @@ One job = one process = one directory:
 - **Incremental, UTF-8-safe reads.** `read(handle, cursor)` returns only bytes
   after the cursor, truncated to the last complete line — so the cursor never
   splits a multi-byte character and you never re-read the whole log.
+- **Large input via stdin.** `start({ stdin })` uploads the text into the job
+  directory with `sandbox.fs.uploadFile` and runs the command with
+  `< <dir>/stdin`. Nothing large goes on the command line, so input is not
+  limited by Linux's 128 KiB single-argument cap (`MAX_ARG_STRLEN`), which a
+  command string over that size hits as `E2BIG`. The launch checks the uploaded
+  file's SHA-256 before running anything, so a failed or partial upload rejects
+  instead of running with truncated input. Requires `sha256sum` in the sandbox.
+  Without `stdin`, the command's stdin is `/dev/null` as before.
 - **Cold reconnect.** Everything needed to reattach is the serializable
   `JobHandle` + an integer cursor, or just the job id via `attach()`.
 - **Recoverable startup.** Pass a stable `jobId` before calling `start()`.
   The detached wrapper saves its identity before running the command. A retry
   with that id reattaches instead of running the command again, including when
   the original response was lost. Reusing an id with a different command,
-  working directory, or timeout is rejected rather than pretending new work
+  working directory, timeout, or stdin is rejected rather than pretending new work
   ran. `abort(jobId, root)` prevents a delayed
   launcher from starting and confirms any existing process stopped. This also
   works for an attempt that never launched. Keep the attempt's files until no
@@ -153,7 +162,10 @@ await jobs.abort(savedAttemptId)
 Without an explicit `jobId`, `start()` still generates a fresh id. `attach()`
 returns `null` only for an absent record; corrupt records and failed reads
 throw. Custom `SandboxJobs` implementations must provide `abort()` and
-`isAborted()` with the same launch-fencing guarantees.
+`isAborted()` with the same launch-fencing guarantees. Implementations that
+honor `StartJobOptions.stdin` must set `supportsStdin: true`; callers check it
+before passing input, since an implementation that ignores `stdin` would run
+the command with no input.
 
 ## Tests
 

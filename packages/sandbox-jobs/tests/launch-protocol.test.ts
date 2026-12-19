@@ -22,7 +22,11 @@ async function localSandbox() {
   // sudo is irrelevant to process groups; cgroup directories are temporary.
   await writeFile(join(bin, "sudo"), "#!/bin/sh\n[ \"$1\" = -n ] && shift\nif [ \"$1\" = mkdir ]; then \"$@\" || exit $?; for LAST; do :; done; printf 'populated 0\\n' > \"$LAST/cgroup.events\"; else \"$@\"; fi\n", { mode: 0o755 })
   let loseResponse = false
-  const sandbox = { process: { executeCommand: async (command: string) => {
+  let corruptUpload = false
+  const fs = { uploadFile: async (content: Buffer, path: string) => {
+    await writeFile(path, corruptUpload ? content.subarray(1) : content)
+  } }
+  const sandbox = { fs, process: { executeCommand: async (command: string) => {
     const script = command.replaceAll("/sys/fs/cgroup/", `${root}/cgroups/`)
     try {
       const result = await run("sh", ["-c", script], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, timeout: 15_000 })
@@ -42,7 +46,11 @@ async function localSandbox() {
     for (const handle of handles) { try { process.kill(-handle.pgid, "SIGKILL") } catch {} }
     await rm(root, { recursive: true, force: true })
   })
-  return { root, jobs, sandbox, handles, loseNextResponse: () => { loseResponse = true } }
+  return {
+    root, jobs, sandbox, handles,
+    loseNextResponse: () => { loseResponse = true },
+    corruptUploads: () => { corruptUpload = true },
+  }
 }
 
 describe("durable launch identity", () => {
@@ -138,5 +146,55 @@ describe("durable launch identity", () => {
     await expect(jobs.attach("unknown")).rejects.toThrow(/incomplete/)
     await expect(jobs.abort("unknown")).rejects.toThrow(/incomplete/)
     await expect(jobs.isAborted("unknown")).rejects.toThrow(/unknown/)
+  })
+})
+
+describe("stdin", () => {
+  async function waitForExit(jobs: ReturnType<typeof createSandboxJobs>, handle: Parameters<ReturnType<typeof createSandboxJobs>["status"]>[0]) {
+    for (let i = 0; i < 100; i++) {
+      const status = await jobs.status(handle)
+      if (!status.alive) return status
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    throw new Error("job did not exit")
+  }
+
+  it("feeds input larger than the 128 KiB single-argument limit to the command", async () => {
+    const test = await localSandbox()
+    expect(test.jobs.supportsStdin).toBe(true)
+    // A single argument this size would fail with E2BIG on Linux.
+    const input = "history line with 'quotes' and $vars\n".repeat(6000)
+    expect(Buffer.byteLength(input)).toBeGreaterThan(200 * 1024)
+    const handle = await test.jobs.start({ jobId: "large-stdin", root: test.root, command: "wc -c", stdin: input })
+    test.handles.push(handle)
+    expect((await waitForExit(test.jobs, handle)).exitCode).toBe(0)
+    expect((await readFile(handle.outputFile, "utf8")).trim()).toBe(String(Buffer.byteLength(input)))
+    expect(await readFile(join(handle.dir, "stdin"), "utf8")).toBe(input)
+  })
+
+  it("keeps /dev/null as stdin when no input is given", async () => {
+    const test = await localSandbox()
+    const handle = await test.jobs.start({ jobId: "no-stdin", root: test.root, command: "wc -c" })
+    test.handles.push(handle)
+    await waitForExit(test.jobs, handle)
+    expect((await readFile(handle.outputFile, "utf8")).trim()).toBe("0")
+  })
+
+  it("binds the input to the attempt identity", async () => {
+    const test = await localSandbox()
+    const options = { jobId: "bound-stdin", root: test.root, command: "cat; sleep 3", stdin: "first input" }
+    const first = await test.jobs.start(options); test.handles.push(first)
+    const retry = await createSandboxJobs(test.sandbox).start(options); test.handles.push(retry)
+    expect(retry.pgid).toBe(first.pgid)
+    await expect(test.jobs.start({ ...options, stdin: "other input" })).rejects.toThrow(/different command/)
+    expect(await readFile(first.outputFile, "utf8")).toBe("first input")
+  })
+
+  it("does not run the command when the uploaded input is not intact", async () => {
+    const test = await localSandbox()
+    test.corruptUploads()
+    await expect(test.jobs.start({ jobId: "bad-upload", root: test.root, command: "echo forbidden", stdin: "input" }))
+      .rejects.toThrow(/not uploaded intact/)
+    await expect(readFile(join(test.root, "bad-upload", "output.log"), "utf8")).rejects.toMatchObject({ code: "ENOENT" })
   })
 })

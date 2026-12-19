@@ -18,7 +18,7 @@
  * flush races to paper over.
  */
 import type { Sandbox } from "@daytonaio/sdk"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type {
   JobHandle,
   JobRead,
@@ -108,8 +108,15 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
     // Inner program: join cgroup; (cd &&) export env; run; record true exit.
     // `setsid` detaches the job into its own session and gives a stable leader
     // pid (== pgid) for liveness/crash detection.
+    const stdinFile = `${dir}/stdin`
+    const stdinSha256 = opts.stdin === undefined
+      ? undefined
+      : createHash("sha256").update(opts.stdin, "utf8").digest("hex")
+    // stdin is only part of the identity when present, so fingerprints of
+    // jobs launched without it stay unchanged across upgrades.
     const commandFingerprint = createHash("sha256").update(JSON.stringify({
       command: opts.command, cwd: opts.cwd ?? null, timeoutSeconds: opts.timeoutSeconds ?? null,
+      ...(stdinSha256 === undefined ? {} : { stdinSha256 }),
     })).digest("hex")
     const metaPrefix = Buffer.from(JSON.stringify({
       jobId, processName: opts.processName, outputFile, exitFile, dir,
@@ -125,7 +132,7 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
       `{ printf %s ${q(metaPrefix)} | base64 -d || exit 1; printf ',"pgid":%s}\\n' "$$"; } > ${q(metaFile)}."$$" && ` +
       `mv ${q(metaFile)}."$$" ${q(metaFile)} || exit 1; ` +
       `flock -u 9 || exit 1; exec 9>&-; ` +
-      `${cd}${envExports}${userCmd} >> ${q(outputFile)} 2>&1; RC=$?; ` +
+      `${cd}${envExports}${userCmd}${stdinSha256 === undefined ? "" : ` < ${q(stdinFile)}`} >> ${q(outputFile)} 2>&1; RC=$?; ` +
       // Only the foreground-command wrapper writes this completion record.
       // Unlike `exit`, cancel() never synthesizes it. Publish atomically so a
       // reader cannot confuse a partial write with successful completion.
@@ -141,13 +148,34 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
     // ("command execution timeout"). So: run the foreground setup (the job dir
     // and the cgroup create) first, then background only `setsid …` (fully
     // redirected), then print the pid.
-    const launch = `mkdir -p ${q(dir)} || exit 1; ` +
+    // stdin travels as a file, not on the command line, so its size is not
+    // capped by MAX_ARG_STRLEN. Each launcher uploads to its own temporary
+    // name; the launch verifies the bytes (a failed upload must not run the
+    // command with truncated input) and renames atomically, so a job already
+    // reading `stdin` keeps its open file when a retry replaces it.
+    let stdinSetup = ""
+    if (opts.stdin !== undefined && stdinSha256 !== undefined) {
+      const upload = `${dir}/stdin.upload-${randomUUID()}`
+      await exec(`mkdir -p ${q(dir)}`)
+      try {
+        await sandbox.fs.uploadFile(Buffer.from(opts.stdin, "utf8"), upload)
+      } catch (error) {
+        // Never include the input in the error: it can hold user content.
+        throw new Error(`Sandbox job input could not be uploaded: ${error instanceof Error ? error.message : "unknown error"}`)
+      }
+      stdinSetup =
+        `if [ "$(sha256sum < ${q(upload)} | cut -c1-64)" != ${q(stdinSha256)} ]; then ` +
+        `rm -f ${q(upload)}; printf 'SBJ-STDIN-MISMATCH\\n'; exit 0; fi; ` +
+        `mv -f ${q(upload)} ${q(stdinFile)} || exit 1; `
+    }
+    const launch = `mkdir -p ${q(dir)} || exit 1; ` + stdinSetup +
       `setsid sh -c ${q(inner)} < /dev/null > /dev/null 2>&1 & ` +
       `for ATTEMPT in $(seq 1 100); do ` +
       `if [ -f ${q(`${dir}/aborted`)} ]; then printf 'SBJ-ABORTED\\n'; exit 0; fi; ` +
       `if [ -f ${q(metaFile)} ]; then cat ${q(metaFile)}; exit $?; fi; sleep 0.05; done; exit 1`
     const result = (await exec(launch, 15)).trim()
     if (result === "SBJ-ABORTED") throw new Error("Sandbox job attempt was cancelled")
+    if (result === "SBJ-STDIN-MISMATCH") throw new Error("Sandbox job input was not uploaded intact")
     return parseHandle(result, jobId, root, commandFingerprint)
   }
 
@@ -261,7 +289,7 @@ export function createSandboxJobs(sandbox: Sandbox): SandboxJobs {
     if (handle) await cancel(handle)
   }
 
-  return { start, read, status, cancel, attach, abort, isAborted }
+  return { supportsStdin: true, start, read, status, cancel, attach, abort, isAborted }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
