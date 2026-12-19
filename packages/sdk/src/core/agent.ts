@@ -50,6 +50,13 @@ export interface RunOptions {
   reasoningEffort?: string
   /** When true, use read-only plan mode; this is not reasoning effort. */
   planMode?: boolean
+  /**
+   * The prompt arrives on the process's standard input instead of in
+   * `prompt` (which is then unset). Only passed to agents that declare
+   * `capabilities.supportsStdinPrompt`. The command must read the whole
+   * prompt from stdin, exactly as it would have used `prompt`.
+   */
+  promptFromStdin?: boolean
 }
 
 /**
@@ -62,6 +69,13 @@ export interface AgentCapabilities {
   supportsResume?: boolean
   /** Agent supports plan mode (read-only execution) */
   supportsPlanMode?: boolean
+  /**
+   * Agent can read its prompt from stdin (see `RunOptions.promptFromStdin`).
+   * Background sessions then deliver the prompt as a file on stdin, so long
+   * prompts (e.g. replayed history) aren't limited by Linux's 128 KiB
+   * single-argument cap.
+   */
+  supportsStdinPrompt?: boolean
   /** Agent requires special setup (e.g., login) */
   setup?: (sandbox: CodeAgentSandbox, env: Record<string, string>) => Promise<void>
 }

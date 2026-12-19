@@ -31,6 +31,21 @@ await sandbox.delete()
 
 ## Release notes
 
+### Unreleased
+
+- Long prompts no longer fail to launch. For agents that declare
+  `capabilities.supportsStdinPrompt` (Claude and Codex), a background turn
+  sends the prompt, including any `history`, to the CLI on stdin from a file
+  in the sandbox instead of as a command-line argument, so it isn't limited by
+  Linux's 128 KiB single-argument cap. A prompt starting with `/skill-name`
+  still runs that skill in Claude. Other agents keep the argument, and when
+  history would push the command past that cap, the oldest history messages
+  are dropped and replaced with an "[N earlier messages omitted]" note.
+- New optional fields: `AgentCapabilities.supportsStdinPrompt` and
+  `RunOptions.promptFromStdin` (see [Adding agents](./ADDING_AGENTS.md)).
+  Custom `jobs` implementations opt in with `SandboxJobs.supportsStdin`;
+  without it the prompt stays an argument.
+
 ### 0.1.3
 
 - `getSnapshot()` is read-only: it derives the native session ID from output
@@ -305,7 +320,7 @@ type Event =
 
 1. **Sandbox** — Create a Daytona sandbox for isolated execution
 2. **CLI install** — Provider CLI is installed in the sandbox automatically
-3. **Background execution** — Agent runs as a detached background job (via [`@background-agents/sandbox-jobs`](../sandbox-jobs), using `setsid` + a cgroup), outputs to a log file
+3. **Background execution** — Agent runs as a detached background job (via [`@background-agents/sandbox-jobs`](../sandbox-jobs), using `setsid` + a cgroup), outputs to a log file. Agents that support it get the prompt on stdin from a file, so prompt size isn't capped by the command line
 4. **Polling** — SDK polls the log file for new JSON events
 5. **Completion** — An `exit` file (holding the process exit code) signals when the agent finishes
 6. **Cleanup** — You call `sandbox.delete()` when done

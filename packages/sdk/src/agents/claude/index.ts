@@ -159,6 +159,7 @@ export const claudeAgent: AgentDefinition = {
     supportsSystemPrompt: true,
     supportsResume: true,
     supportsPlanMode: true,
+    supportsStdinPrompt: true,
     setup: claudeSetup,
   },
 
@@ -196,8 +197,12 @@ export const claudeAgent: AgentDefinition = {
       args.push("--resume", options.sessionId)
     }
 
-    // The "--" sentinel signals end-of-options to the Claude CLI's argument parser
-    if (options.prompt) {
+    // With the prompt on stdin, pass no prompt argument at all: `claude -p`
+    // then reads stdin. A trailing "--" or "-" would be taken as prompt text,
+    // so a `/skill` prompt would no longer start with "/" and not expand.
+    // The OAuth runner likewise reads stdin when it sees no "--".
+    if (options.prompt && !options.promptFromStdin) {
+      // The "--" sentinel signals end-of-options to the Claude CLI's argument parser
       args.push("--")
       args.push(options.prompt)
     }

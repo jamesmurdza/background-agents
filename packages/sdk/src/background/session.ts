@@ -45,6 +45,26 @@ import { debugLog } from "../debug"
 const STARTUP_GRACE_MS = 4000
 
 /**
+ * Budget for a prompt that has to travel in the command line. Linux rejects
+ * any single argument over 128 KiB (MAX_ARG_STRLEN), and the job launcher
+ * nests the command, quoted, inside two more `sh -c` arguments. The slack
+ * covers the launcher's own wrapper script.
+ */
+const COMMAND_LINE_BUDGET_BYTES = 96 * 1024
+
+/** cmd + quoted args. cwd and env are handled by jobs.start(), not inlined. */
+function renderCommand(spec: CommandSpec): string {
+  const args = spec.args.map((a) => quote(a)).join(" ")
+  return args ? `${spec.cmd} ${args}` : spec.cmd
+}
+
+/** Size of the command once nested and quoted twice more by the job launcher. */
+function commandLineBytes(spec: CommandSpec): number {
+  const env = Object.entries(spec.env ?? {}).map(([k, v]) => `export ${k}=${quote(v)}; `).join("")
+  return Buffer.byteLength(quote(quote(env + renderCommand(spec))), "utf8")
+}
+
+/**
  * Background session interface.
  */
 export interface BackgroundSession {
@@ -138,14 +158,19 @@ class BackgroundSessionImpl implements BackgroundSession {
 
   private async startTurn(prompt: string, options: Omit<StartOptions, "prompt">): Promise<TurnHandle> {
     const opts: RunOptions = { ...this.defaults, ...options, prompt }
-    // Prepend conversation history when injecting context.
-    if (options.history?.length) {
-      opts.prompt = this.formatHistory(options.history) + "\n\n" + (opts.prompt ?? "")
+    const history = options.history ?? []
+    // Prepend conversation history when injecting context, dropping the
+    // `omitted` oldest messages. Then synthesize a system prompt for agents
+    // without native support.
+    const composePrompt = (omitted: number): string => {
+      let text = prompt
+      if (history.length) text = this.formatHistory(history.slice(omitted), omitted) + "\n\n" + text
+      if (opts.systemPrompt && !this.agent.capabilities?.supportsSystemPrompt) {
+        text = opts.systemPrompt + "\n\n" + text
+      }
+      return text
     }
-    // Synthesize a system prompt for agents without native support.
-    if (opts.systemPrompt && !this.agent.capabilities?.supportsSystemPrompt) {
-      opts.prompt = opts.systemPrompt + "\n\n" + (opts.prompt ?? "")
-    }
+    opts.prompt = composePrompt(0)
 
     const prior = await this.readMeta()
     // Each turn is an independent job; the counter is cosmetic. Keep the first
@@ -164,7 +189,28 @@ class BackgroundSessionImpl implements BackgroundSession {
 
     // The native session can come from persisted metadata after reconnect, not
     // only from this call's options. Pass the same identity we track to the CLI.
-    const spec = this.agent.buildCommand({ ...opts, sessionId: sessionId ?? undefined })
+    const runOptions: RunOptions = { ...opts, sessionId: sessionId ?? undefined }
+    // Deliver the prompt on stdin when the agent and the job runner support
+    // it: a prompt in the command line (e.g. a long replayed history) fails to
+    // launch once it passes Linux's 128 KiB single-argument limit.
+    const promptViaStdin = !!opts.prompt &&
+      this.agent.capabilities?.supportsStdinPrompt === true && this.jobs.supportsStdin === true
+    let spec = promptViaStdin
+      ? this.agent.buildCommand({ ...runOptions, prompt: undefined, promptFromStdin: true })
+      : this.agent.buildCommand(runOptions)
+    if (!promptViaStdin && history.length && commandLineBytes(spec) > COMMAND_LINE_BUDGET_BYTES) {
+      // The prompt has to stay in the command line. Drop the oldest history
+      // until it fits, so the turn runs with less context instead of failing.
+      let omitted = 0
+      while (omitted < history.length && commandLineBytes(spec) > COMMAND_LINE_BUDGET_BYTES) {
+        omitted++
+        spec = this.agent.buildCommand({ ...runOptions, prompt: composePrompt(omitted) })
+      }
+      console.warn(
+        `[background-session] agent=${this.agent.name} omitted ${omitted} of ${history.length} ` +
+          "history messages to fit the command-line size limit"
+      )
+    }
     if (opts.cwd && !spec.cwd) spec.cwd = opts.cwd
 
     if (prior?.cancelled || (prior?.launchProtocol === 1 && prior.jobId &&
@@ -188,7 +234,8 @@ class BackgroundSessionImpl implements BackgroundSession {
     })
     const handle = await this.jobs.start({
       jobId,
-      command: this.renderCommand(spec),
+      command: renderCommand(spec),
+      ...(promptViaStdin ? { stdin: opts.prompt } : {}),
       cwd: spec.cwd,
       env: spec.env,
       processName: this.agent.name,
@@ -479,12 +526,6 @@ class BackgroundSessionImpl implements BackgroundSession {
   // Command rendering + crash synthesis + history
   // ─────────────────────────────────────────────────────────────────────────
 
-  /** cmd + quoted args. cwd and env are handled by jobs.start(), not inlined. */
-  private renderCommand(spec: CommandSpec): string {
-    const args = spec.args.map((a) => quote(a)).join(" ")
-    return args ? `${spec.cmd} ${args}` : spec.cmd
-  }
-
   private logCrash(rawOutput: string): void {
     // Always log the full raw tail so the real failure reason is visible in
     // server logs even when the CLI only emitted JSON.
@@ -531,10 +572,13 @@ class BackgroundSessionImpl implements BackgroundSession {
   /**
    * Format conversation history into a preamble for prompt injection.
    */
-  private formatHistory(history: readonly HistoryMessage[]): string {
+  private formatHistory(history: readonly HistoryMessage[], omitted = 0): string {
     const lines = history.map(
       (m) => `[${m.role === "user" ? "User" : "Assistant"}]: ${m.content}`
     )
+    if (omitted > 0) {
+      lines.unshift(`[${omitted} earlier message${omitted === 1 ? "" : "s"} omitted]`)
+    }
     return (
       "## Conversation History\n" +
       "The following is the conversation history from a previous session. " +

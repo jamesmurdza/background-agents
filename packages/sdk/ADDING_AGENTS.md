@@ -10,7 +10,12 @@ Understand installation method, auth env vars, JSON output flags, non-interactiv
 
 Create `src/agents/<provider>/`:
 
-- `index.ts` — Implement `buildCommand()` returning CLI command and flags. Set `parse()` to `return null`
+- `index.ts` — Implement `buildCommand()` returning CLI command and flags. Set `parse()` to `return null`.
+  If the CLI can read its whole prompt from stdin, set `capabilities.supportsStdinPrompt: true` and, when
+  `options.promptFromStdin` is set, build a command that reads stdin instead of taking `options.prompt`
+  (e.g. Claude omits the prompt argument; Codex passes `-`). Background turns then send long prompts
+  without hitting Linux's 128 KiB argument limit. Check that the CLI treats stdin exactly like the argument,
+  including when resuming a session and for prompts starting with `/`.
 - `parser.ts` — Export a `parse<Provider>Line()` function that returns `null`
 - `tools.ts` — Export `<PROVIDER>_TOOL_MAPPINGS = {}`
 

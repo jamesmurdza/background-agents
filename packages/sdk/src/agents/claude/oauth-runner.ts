@@ -82,10 +82,18 @@ async function recover(message) {
   }
 }
 
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const separator = args.indexOf("--");
-  const prompt = separator === -1 ? "" : args[separator + 1] ?? "";
+  // Without "--" the prompt is on stdin (a file for long prompts, /dev/null
+  // when there is none). Read it before Claude's stdin becomes our pipe.
+  const prompt = separator === -1 ? await readStdin() : args[separator + 1] ?? "";
   const cliArgs = separator === -1 ? args : args.slice(0, separator);
   cliArgs.push("--input-format", "stream-json");
   const env = { ...process.env };

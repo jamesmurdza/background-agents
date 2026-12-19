@@ -146,6 +146,7 @@ export const codexAgent: AgentDefinition = {
     supportsSystemPrompt: false,
     supportsResume: true,
     supportsPlanMode: true,
+    supportsStdinPrompt: true,
     setup: codexSetup,
   },
 
@@ -180,8 +181,12 @@ export const codexAgent: AgentDefinition = {
       args.push("resume", options.sessionId)
     }
 
-    // The "--" sentinel signals end-of-options to the Codex CLI's argument parser
-    if (options.prompt) {
+    // "-" makes `codex exec` (and `codex exec resume <id>`) read the whole
+    // prompt from stdin.
+    if (options.promptFromStdin) {
+      args.push("--", "-")
+    } else if (options.prompt) {
+      // The "--" sentinel signals end-of-options to the Codex CLI's argument parser
       args.push("--")
       args.push(options.prompt)
     }
