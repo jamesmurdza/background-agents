@@ -60,7 +60,7 @@ export async function readSandboxStorage(sandbox: Sandbox): Promise<SandboxStora
   } catch (error) {
     // Command output can contain sandbox data; expose only the actionable explanation.
     console.warn(`[sandbox-storage] Could not read capacity for sandbox ${sandbox.id}:`, sandboxErrorDetails(error))
-    throw new SandboxStorageError("Could not verify sandbox disk capacity. Check the sandbox in the terminal or ask an admin to check Sandbox resources.", "SANDBOX_STORAGE_UNKNOWN")
+    throw new SandboxStorageError("Could not verify sandbox disk capacity. Try Free disk space again or ask an admin to check Sandbox resources.", "SANDBOX_STORAGE_UNKNOWN")
   }
 }
 

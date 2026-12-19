@@ -36,7 +36,47 @@ check leaves it disabled; reopening the dialog retries the check. The POST
 endpoint checks the ledger before granting and uses the same unique reward
 key as admin grants to prevent repeat or concurrent claims.
 
-### Sandbox allocation
+### Sandbox recovery
+
+Starts from terminals, previews, files, git, cleanup, and agent sends can restart
+stopped or archived sandboxes, but never recover an error state automatically.
+Recovery requires **Recover existing sandbox** after the dialog explains that
+a backup may be restored and recent writes may be lost. The shared start helper
+defaults `allowRecover` to false; only the explicit recovery action enables it.
+Passive reads never start or recover a sandbox. Start/recovery retries share a
+single timeout budget; cleanup allows up to 120 seconds for startup within its
+180-second request limit.
+
+Sandbox and storage error banners offer **Check sandbox**; provider errors
+and time limits do not. A missing sandbox uses the turn's retry/continue action
+to recreate it instead. New send failures, saved turn failures, and stream
+completion events carry structured error codes for these controls; message
+matching is retained only for older saved failures without a code.
+**Check again** only refreshes Daytona state;
+**Recover existing sandbox** can start stopped sandboxes. For error states,
+it is offered only when Daytona confirms recoverability. Ordinary sends and
+Retry leave errored sandboxes intact and direct users to **Check sandbox**;
+they do not authorize recovery, including when recoverability is unknown.
+The recovery action starts or recovers in place and verifies capacity
+without sending a prompt. If recovery succeeds but capacity is still
+insufficient or cannot be verified, the dialog shows the storage explanation
+with cleanup guidance instead of a generic recovery error. If Daytona reports an
+unrecoverable error, the dialog recommends admin/Daytona support and existing
+backups first. **Replace sandbox** requires a data-loss acknowledgement and a
+fresh server-side confirmation of that state. It reserves the idle chat,
+prepares a replacement with the existing memory and disk allocations, restores
+its remote branch where possible, then
+atomically attaches it and clears execution/session pointers. The transcript
+is kept, queued work is paused, and local files/unpushed work are not copied.
+If attaching the replacement or saving its transcript notice fails, the newly
+created sandbox is deleted on a best-effort basis to avoid orphaned compute.
+Setup failures before a handle is returned also delete the allocated sandbox.
+Replacement installs the repository skills before it is attached to the chat.
+If the existing resource settings cannot be read, replacement is refused rather
+than silently using smaller defaults.
+The original sandbox ID is recorded in the transcript and is not deleted by
+replacement; its existing Daytona retention policy still applies. Transient
+errors and unknown recoverability never authorize replacement.
 
 Automatic replacement happens only after Daytona confirms that the sandbox
 no longer exists (HTTP 404). Lookup, start, and recovery failures retain the
@@ -49,21 +89,11 @@ sandbox ID; a failed attachment deletes only a confirmed unattached allocation.
 Creation claims expire after seven minutes, and queue maintenance releases dead
 creators without changing the queue's pause setting or interrupting active turns.
 An auxiliary start also preserves a send claim acquired while it was allocating.
-
-### Sandbox recovery
-
-A sandbox in an error state stays attached to its chat. Ordinary Retry does
-not restore a backup. Use **Check sandbox** to observe its state, then
-**Recover existing sandbox** when recovery is available. Recovery checks
-storage before reporting success. If free space is low, use the terminal
-or ask an admin to increase sandbox storage.
-
-**Replace sandbox** is offered for a confirmed unrecoverable sandbox and
-requires acknowledgment that local and unpushed work will not be carried
-over. Replacement preserves chat history and the sandbox resource settings.
-The original sandbox remains subject to its retention policy.
-
-### Agent turn failures and billing
+Recoverable Daytona error states are recovered in place only through the
+explicit recovery action. If starting a stopped sandbox puts it into an error
+state, ordinary starts return recovery guidance without attempting restoration.
+An explicit recovery request can recover once within its existing timeout budget.
+Daytona recovery may restore a backup; the newest writes are not guaranteed.
 
 Before an agent turn, the server checks free
 blocks and inodes for both the workspace and session storage. Each filesystem
@@ -72,7 +102,9 @@ total is positive; zero or unsupported totals mean there is no known fixed
 inode limit. Both statistics are read in one toolbox request. A failed,
 timed-out, or unreadable probe is logged and allows sending with capacity
 unknown; during-turn failure detection remains the fallback. Confirmed low
-capacity blocks every send, including Retry. Terminal access remains available when space is too low to run.
+capacity blocks every send, including Retry. Explicit recovery still reports
+when capacity cannot be verified instead of claiming storage is ready. Terminal
+access and explicit cleanup remain available when space is too low to run.
 
 After an agent output read or turn fails, the server checks Daytona state and,
 when reachable, available disk blocks and inodes. For interactive chats,
@@ -84,13 +116,51 @@ If this cannot be confirmed, it stops the sandbox through Daytona's control plan
 filesystem and session pointers are retained. Free space in the terminal or
 ask an admin to increase disk space using **Sandbox resources**, then retry.
 Temporary network or health-check failures retain the execution for
-reconnection. These checks run on failure.
+reconnection. These checks run on failure. The proactive warning below uses a separate bounded check.
 
 Manual **Stop** also meters usage after cancellation and final output
 persistence, before releasing the turn and its secrets. Attribution uses the
 stopped assistant's usage metadata and native session ID, with the saved session
-as a fallback. Metering failures are logged and do not prevent Stop from finishing;
-session usage cursors prevent duplicate charges if metering runs again.
+as a fallback. Metering failures are logged and do not prevent Stop from finishing.
+Session usage cursors prevent duplicate charges if metering runs again.
+After Stop succeeds, the app refreshes the displayed credit balance.
+
+Storage error banners include **Free disk space**. After confirmation, this
+owner-only action starts the same idle sandbox and removes only
+npm and pip download caches, `.next/cache`, and `node_modules/.cache`. It skips
+symlinked cache paths and preserves code, installed dependencies, credentials,
+agent sessions, and logs. It does not clear `/tmp` or install missing tools.
+If the sandbox is in an error state, recover it explicitly before cleanup.
+The dialog reports free space after cleanup and whether it is sufficient to
+retry. If no eligible caches exist or space remains low, use the terminal or
+ask an admin to increase **Sandbox resources**. Cleanup reserves the chat
+against concurrent sends and queue dispatch without changing its queue pause
+setting, including pause/resume choices made while cleanup is running. Success,
+failure, and insufficient capacity only release the cleanup reservation.
+Cleanup never sends another agent prompt directly; an unpaused queue may resume
+through its worker, with confirmed low capacity still blocking agent sends. The
+error-banner cleanup action refreshes chat/queue state after every attempt.
+Maintenance clears abandoned cleanup/replacement reservations after their
+workers can no longer be running. New lease IDs contain a server timestamp;
+client activity updates cannot shorten or extend them. Legacy leases use the
+server-managed update time.
+
+When disk usage reaches **80%** on either monitored filesystem, the selected
+chat shows an amber warning with the percentage used and free space. The
+warning offers **Free disk space**, **Refresh usage**, and, for admins,
+**Increase resources**. A running agent must be stopped explicitly before
+cleanup or resizing; reaching the warning threshold does not interrupt it.
+
+The authenticated, owner-only storage probe reads existing running sandboxes
+without starting or recovering them. Usage is checked every 30 seconds while
+the selected agent is running, with polling paused in background tabs and
+while the cleanup dialog is open. Idle chats check on opening or focus rather
+than polling: toolbox requests count as activity and must not prevent idle
+auto-stop. **Refresh usage** checks again after manual cleanup or resizing.
+A verified cleanup result updates the warning after its dialog closes. The
+warning clears below 80%. Failed refreshes retain the last known high usage
+with a stale-data explanation; an initial failed probe does not invent usage.
+Stopped sandboxes do not change the agent's state.
 
 ## Architecture
 

@@ -389,6 +389,8 @@ export function useMessageDispatch({
         return
       }
       if (!response.ok) throw new Error(`Stop failed (HTTP ${response.status})`)
+      // The Stop endpoint has already attempted final metering.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all })
       const stream = useStreamStore.getState().getStream(chatId)
       if (stream?.connectionParams?.backgroundSessionId === backgroundSessionId &&
           stream.connectionParams.assistantMessageId === assistantMessageId) {
