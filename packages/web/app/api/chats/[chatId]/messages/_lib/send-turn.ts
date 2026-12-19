@@ -1,12 +1,12 @@
 import { Daytona, type Sandbox as DaytonaSandbox } from "@daytonaio/sdk"
 import { randomUUID } from "node:crypto"
 import { PATHS } from "@/lib/constants"
+import { SandboxOperationError } from "@/lib/sandbox-error"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import {
   decryptUserCredentials,
   getChatWithAuth,
-  internalError,
   notFound,
   serverConfigError,
 } from "@/lib/db/api-helpers"
@@ -229,11 +229,15 @@ export async function sendChatTurn({
     return Response.json(response)
   } catch (error) {
     const failure = error instanceof SandboxSecretsPreparationError ? new TurnSecretsUnavailableError() : error
+    const failureResponse = () => Response.json({
+      error: failure instanceof Error ? failure.message : "Unknown error",
+      code: failure instanceof SandboxOperationError ? failure.code : "AGENT_ERROR",
+    }, { status: 500 })
     if (!(failure instanceof TurnSecretsUnavailableError)) console.error("[chats/messages] Error:", failure)
     // Once persisted, a failed start response does not prove the process
     // failed to launch. Keep its durable identity and sandbox so Stop/cron
     // can recover or fence the same attempt before another one is admitted.
-    if (turnPersisted) return internalError(failure)
+    if (turnPersisted) return failureResponse()
     try {
       const changed = await prisma.chat.updateMany({
         where: { id: chatId, status: "creating", queueDispatchId: claimedPromptId ?? null },
@@ -252,7 +256,7 @@ export async function sendChatTurn({
     if (failure instanceof TurnSecretsUnavailableError) {
       return Response.json({ error: failure.message, code: SECRETS_UNAVAILABLE_CODE }, { status: 503 })
     }
-    return internalError(failure)
+    return failureResponse()
   } finally {
     // The turn never started, so nothing else will detach the secret. A
     // persisted turn keeps it: Stop/cron finalize detach it with the turn.

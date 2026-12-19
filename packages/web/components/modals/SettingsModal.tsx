@@ -157,6 +157,7 @@ export function SettingsModal({ open, onClose, settings, credentialFlags, onSave
   const [notifyOnAgentFinished, setNotifyOnAgentFinished] = useState(settings.notifyOnAgentFinished)
   const [notifyOnAgentCommitted, setNotifyOnAgentCommitted] = useState(settings.notifyOnAgentCommitted)
   const [notificationSound, setNotificationSound] = useState(settings.notificationSound)
+  const [emailScheduledRuns, setEmailScheduledRuns] = useState(settings.emailScheduledRuns)
   const [showCommandPaletteButton, setShowCommandPaletteButton] = useState(settings.showCommandPaletteButton)
   const [elizaEnabled, setElizaEnabled] = useState(settings.elizaEnabled)
   const [maxAgentRunMinutes, setMaxAgentRunMinutes] = useState(settings.maxAgentRunMinutes)
@@ -217,6 +218,7 @@ export function SettingsModal({ open, onClose, settings, credentialFlags, onSave
       setNotifyOnAgentFinished(settings.notifyOnAgentFinished)
       setNotifyOnAgentCommitted(settings.notifyOnAgentCommitted)
       setNotificationSound(settings.notificationSound)
+      setEmailScheduledRuns(settings.emailScheduledRuns)
       setShowCommandPaletteButton(settings.showCommandPaletteButton)
       setElizaEnabled(settings.elizaEnabled)
       setMaxAgentRunMinutes(settings.maxAgentRunMinutes)
@@ -317,6 +319,7 @@ export function SettingsModal({ open, onClose, settings, credentialFlags, onSave
     if (notifyOnAgentFinished !== settings.notifyOnAgentFinished) settingsPatch.notifyOnAgentFinished = notifyOnAgentFinished
     if (notifyOnAgentCommitted !== settings.notifyOnAgentCommitted) settingsPatch.notifyOnAgentCommitted = notifyOnAgentCommitted
     if (notificationSound !== settings.notificationSound) settingsPatch.notificationSound = notificationSound
+    if (emailScheduledRuns !== settings.emailScheduledRuns) settingsPatch.emailScheduledRuns = emailScheduledRuns
     if (showCommandPaletteButton !== settings.showCommandPaletteButton) settingsPatch.showCommandPaletteButton = showCommandPaletteButton
     if (elizaEnabled !== settings.elizaEnabled) settingsPatch.elizaEnabled = elizaEnabled
     if (maxAgentRunMinutes !== settings.maxAgentRunMinutes) settingsPatch.maxAgentRunMinutes = maxAgentRunMinutes
@@ -358,7 +361,7 @@ export function SettingsModal({ open, onClose, settings, credentialFlags, onSave
   }, [
     defaultAgent, initialDefaultAgent, defaultModel, initialDefaultModel,
     selectedTheme, enablePrepushHooks, defaultPrDescriptionType, notifyOnAgentFinished, notifyOnAgentCommitted,
-    notificationSound, showCommandPaletteButton, elizaEnabled, maxAgentRunMinutes, settings, credValues, initialCreds,
+    notificationSound, emailScheduledRuns, showCommandPaletteButton, elizaEnabled, maxAgentRunMinutes, settings, credValues, initialCreds,
     isDesktopApp, licenseAutoDetectEnabled, licenseDetectResult, endpoints, endpointsChanged,
   ])
 
@@ -462,6 +465,9 @@ export function SettingsModal({ open, onClose, settings, credentialFlags, onSave
             setNotifyOnAgentCommitted={setNotifyOnAgentCommitted}
             notificationSound={notificationSound}
             setNotificationSound={setNotificationSound}
+            emailScheduledRuns={emailScheduledRuns}
+            setEmailScheduledRuns={setEmailScheduledRuns}
+            email={session?.user?.email ?? null}
           />
         )
       case "local-sync":

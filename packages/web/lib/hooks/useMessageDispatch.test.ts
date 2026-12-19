@@ -72,6 +72,24 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
+it("refreshes the credit balance after the server confirms Stop", async () => {
+  const { promise, resolve } = deferred<Response>()
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(promise))
+  const { dispatch, client } = setup({
+    currentChat: {
+      id: "chat-1", status: "running", backgroundSessionId: "background-1", activeAssistantMessageId: "assistant-1",
+    } as Chat,
+  })
+  client.setQueryData(queryKeys.settings.all, { creditBalanceUsd: 10 })
+
+  const stopping = dispatch.stopAgent()
+  expect(client.getQueryState(queryKeys.settings.all)?.isInvalidated).toBe(false)
+
+  resolve(Response.json({ success: true }))
+  await stopping
+  expect(client.getQueryState(queryKeys.settings.all)?.isInvalidated).toBe(true)
+})
+
 describe("direct-send failure ownership", () => {
   it("restores a failed materialization without dropping a newer draft or sending a message", async () => {
     const { promise: materialization, resolve: release } = deferred<null>()

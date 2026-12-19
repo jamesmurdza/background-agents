@@ -51,6 +51,7 @@ export function ScheduledJobForm({ open, job, onClose, onSuccess, isMobile = fal
     runAtDay,
     autoPR,
     continueFromLastRun,
+    emailNotifications,
     loading,
     error,
     fieldErrors,
@@ -65,7 +66,6 @@ export function ScheduledJobForm({ open, job, onClose, onSuccess, isMobile = fal
     effectiveIntervalMinutes,
     showContinueOption,
     showAutoPROption,
-    hasOptions,
     incomingWebhookUrl,
     setName,
     setPrompt,
@@ -80,6 +80,7 @@ export function ScheduledJobForm({ open, job, onClose, onSuccess, isMobile = fal
     setRunAtDay,
     setAutoPR,
     setContinueFromLastRun,
+    setEmailNotifications,
     setShowAgentDropdown,
     setShowModelDropdown,
     handleSubmit,
@@ -369,11 +370,12 @@ export function ScheduledJobForm({ open, job, onClose, onSuccess, isMobile = fal
               isRepoLess={isRepoLess}
               showContinueOption={showContinueOption}
               showAutoPROption={showAutoPROption}
-              hasOptions={hasOptions}
               continueFromLastRun={continueFromLastRun}
               setContinueFromLastRun={setContinueFromLastRun}
               autoPR={autoPR}
               setAutoPR={setAutoPR}
+              emailNotifications={emailNotifications}
+              setEmailNotifications={setEmailNotifications}
             />
 
           </form>

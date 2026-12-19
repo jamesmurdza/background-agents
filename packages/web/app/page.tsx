@@ -168,7 +168,6 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     chats,
     isDraftChatId,
     onOpenEnvVarsModal: () => modals.setEnvVarsModalOpen(true),
-    materializeDraft,
     draftChatConfig,
     updateDraftChatConfig,
   })
@@ -338,10 +337,6 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     updateChatById,
     refetchMessages,
     setOnConflictStateChange,
-    isDraftChatId,
-    materializeDraft,
-    draftChatConfig,
-    updateDraftChatConfig,
   })
 
   // Chat/job navigation: view-switching handlers, keyboard traversal,

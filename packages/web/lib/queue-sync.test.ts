@@ -19,14 +19,16 @@ describe("queue presentation across server transitions", () => {
   })
   it("retains failure details only while reconciling the same failed turn", () => {
     const failed = { ...chat, status: "error", backgroundSessionId: undefined,
-      activeAssistantMessageId: undefined, lastMessageId: "failed-reply", errorMessage: "Provider unavailable", errorKind: "crash" } as Chat
+      activeAssistantMessageId: undefined, lastMessageId: "failed-reply", errorMessage: "Provider unavailable", errorKind: "crash", errorCode: "AGENT_ERROR" } as Chat
     const snapshot = { ...remote, status: "error", backgroundSessionId: null,
       activeAssistantMessageId: null, lastMessageId: "failed-reply" } as PromptQueueResponse
     expect(applyQueueSnapshot(failed, snapshot).errorMessage).toBe("Provider unavailable")
     expect(applyQueueSnapshot(failed, snapshot).errorKind).toBe("crash")
+    expect(applyQueueSnapshot(failed, snapshot).errorCode).toBe("AGENT_ERROR")
     expect(applyQueueSnapshot(failed, { ...snapshot, status: "ready" }).errorMessage).toBeUndefined()
     expect(applyQueueSnapshot(failed, { ...snapshot, lastMessageId: "another-reply" }).errorMessage).toBeUndefined()
     expect(applyQueueSnapshot(failed, { ...remote, lastMessageId: "new-reply" }).errorKind).toBeUndefined()
+    expect(applyQueueSnapshot(failed, { ...remote, lastMessageId: "new-reply" }).errorCode).toBeUndefined()
   })
   it("keeps an unsaved failed send's error through polls until the server moves on", () => {
     const failed = { ...chat, status: "error", backgroundSessionId: undefined, activeAssistantMessageId: "never-saved",

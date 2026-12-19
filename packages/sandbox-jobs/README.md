@@ -10,6 +10,15 @@ entire run as files, so a **cold caller** — a serverless function, a restarted
 server, a different process — can reattach by id and read output incrementally
 without ever holding a connection open.
 
+## Release notes
+
+### 0.1.1
+
+`cancel(handle, { writeMetadata: false })` retains scoped termination and liveness
+verification while omitting filesystem cancellation/exit markers. Use only for
+an acknowledged job under exclusive ownership when the disk cannot be written.
+It does not prevent future launches; normal `abort()` remains the durable fence.
+
 ## Model
 
 One job = one process = one directory:

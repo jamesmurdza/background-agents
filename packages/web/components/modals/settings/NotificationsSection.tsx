@@ -2,9 +2,23 @@
 
 import { useState } from "react"
 import { Bell } from "lucide-react"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import type { EmailScheduledRuns } from "@/lib/types"
 import { SettingsRow, ToggleSwitch, MobileSectionHeader } from "./shared"
 import { requestBrowserNotificationPermission } from "@/lib/notify"
 import { usePushSubscription } from "@/lib/hooks/usePushSubscription"
+
+const emailScheduledRunsOptions: { value: EmailScheduledRuns; label: string }[] = [
+  { value: "failures", label: "Only failures" },
+  { value: "all", label: "Every run" },
+  { value: "off", label: "Off" },
+]
 
 interface NotificationsSectionProps {
   isMobile: boolean
@@ -14,6 +28,10 @@ interface NotificationsSectionProps {
   setNotifyOnAgentCommitted: (next: boolean) => void
   notificationSound: boolean
   setNotificationSound: (next: boolean) => void
+  emailScheduledRuns: EmailScheduledRuns
+  setEmailScheduledRuns: (next: EmailScheduledRuns) => void
+  /** The signed-in user's address, where scheduled-run emails go. */
+  email: string | null
 }
 
 /**
@@ -23,7 +41,8 @@ interface NotificationsSectionProps {
  * user has granted permission). "Push notifications" below additionally
  * reaches the user while the tab is closed (web-push), on a per-browser
  * opt-in — unlike the three toggles above, that one isn't a user setting:
- * it tracks this browser's own PushManager subscription.
+ * it tracks this browser's own PushManager subscription. Scheduled-run emails
+ * are sent server-side by the agent-lifecycle cron.
  */
 export function NotificationsSection({
   isMobile,
@@ -33,6 +52,9 @@ export function NotificationsSection({
   setNotifyOnAgentCommitted,
   notificationSound,
   setNotificationSound,
+  emailScheduledRuns,
+  setEmailScheduledRuns,
+  email,
 }: NotificationsSectionProps) {
   // Request browser notification permission inside the click (a user
   // gesture) when a toggle is turned on, so Electron's native notifications
@@ -101,6 +123,31 @@ export function NotificationsSection({
           />
         </SettingsRow>
       )}
+      <SettingsRow
+        label="Email for scheduled agents"
+        description={
+          email
+            ? `Email ${email} when a scheduled agent run finishes, with links to the chat and PR. Individual jobs can opt out in their options.`
+            : "Your account has no email address, so no emails can be sent."
+        }
+      >
+        <Select
+          value={emailScheduledRuns}
+          onValueChange={(v) => setEmailScheduledRuns(v as EmailScheduledRuns)}
+          disabled={!email}
+        >
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="Select" />
+          </SelectTrigger>
+          <SelectContent>
+            {emailScheduledRunsOptions.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
     </div>
   )
 }

@@ -29,7 +29,19 @@ while (true) {
 await sandbox.delete()
 ```
 
----
+## Release notes
+
+### 0.1.3
+
+- `getSnapshot()` is read-only: it derives the native session ID from output
+  without saving session metadata. Hosts that need persisted bookkeeping should
+  use `getEvents()` or `poll()`. Starting a later turn can recover the native ID
+  from the prior output, including from a cold SDK instance.
+- `cancel({ writeMetadata: false })` terminates an already-launched job and
+  verifies process-group/cgroup exit without writing session or job markers.
+  This option is for hosts holding exclusive execution ownership on a full disk.
+  It does not fence a future launch and rejects when no job handle is available;
+  hosts must then stop the sandbox. Default cancellation keeps its durable fence.
 
 ## Features
 

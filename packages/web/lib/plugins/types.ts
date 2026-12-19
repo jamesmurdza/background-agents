@@ -11,6 +11,22 @@ export type PreviewItem =
   | { type: "directory"; dirPath: string }
   | { type: "changes" }
 
+/** Get a unique key for a preview item, e.g. for deduping or React list keys. */
+export function getPreviewItemKey(item: PreviewItem): string {
+  switch (item.type) {
+    case "file":
+      return `file:${item.filePath}`
+    case "terminal":
+      return `terminal:${item.id}`
+    case "server":
+      return `server:${item.port}`
+    case "directory":
+      return `directory:${item.dirPath}`
+    case "changes":
+      return "changes"
+  }
+}
+
 /**
  * Props passed to every panel plugin component.
  */

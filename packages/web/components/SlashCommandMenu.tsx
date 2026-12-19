@@ -34,6 +34,8 @@ interface SlashCommandMenuProps {
   onSelectedIndexChange: (index: number) => void
   /** Whether the chat has a linked repo (git commands only show when true) */
   hasLinkedRepo?: boolean
+  /** Whether the chat has a working branch yet (branch git commands only show when true) */
+  hasBranch?: boolean
   /** Whether we're in a merge/rebase conflict */
   inConflict?: boolean
   /** Mobile mode */
@@ -48,12 +50,13 @@ export function SlashCommandMenu({
   selectedIndex,
   onSelectedIndexChange,
   hasLinkedRepo = true,
+  hasBranch = true,
   inConflict = false,
   isMobile = false,
 }: SlashCommandMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null)
   const filteredCommands = hasLinkedRepo
-    ? filterSlashCommandsWithConflict(input, inConflict)
+    ? filterSlashCommandsWithConflict(input, inConflict, { hasBranch })
     : filterSingleCommand(input, CREATE_REPO_COMMAND)
 
   // Close menu when clicking outside

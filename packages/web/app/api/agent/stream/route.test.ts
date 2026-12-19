@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), finalize: vi.fn(), cancel: vi.fn(), failure: vi.fn(), record: vi.fn() }))
+const mocks = vi.hoisted(() => ({ sandboxFailure: vi.fn(), auth: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), finalize: vi.fn(), cancel: vi.fn(), failure: vi.fn(), record: vi.fn() }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class { async get() { return { process: { executeCommand: async () => ({ result: "no" }) } } } } }))
 vi.mock("@/lib/db/api-helpers", () => ({ requireChatStreamAccess: mocks.auth, isAuthError: (value: unknown) => value instanceof Response }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: vi.fn(async () => null) } } }))
@@ -12,6 +12,8 @@ vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: vi.fn() }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: vi.fn() }))
 vi.mock("@/lib/server/turn-completion-notifier", () => ({ notifyTurnCompletion: vi.fn() }))
+vi.mock("@/lib/server/turn-secrets", () => ({ releaseTurnSecrets: vi.fn() }))
+vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
 import { GET } from "./route"
 
 const turn = { chatId: "chat", backgroundSessionId: "session", assistantMessageId: "assistant" }
@@ -31,6 +33,21 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers() }
 const stream = async () => (await GET(new Request("http://localhost/api/agent/stream?chatId=chat&assistantMessageId=assistant"))).text()
 
 describe("stream finalization durability", () => {
+  it("ends with a saved sandbox failure instead of reconnecting forever", async () => {
+    const failure = { kind: "disk-full", reason: "Sandbox disk is full", code: "SANDBOX_STORAGE_LOW" }
+    mocks.snapshot.mockResolvedValue({ status: "error", content: "last readable output", toolCalls: [], contentBlocks: [], sandboxFailure: failure })
+    mocks.sandboxFailure.mockResolvedValue(true)
+    const frames = await stream()
+    expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ turn, failure }))
+    expect(frames).toContain("event: complete")
+    expect(frames).toContain(failure.reason)
+    expect(frames).toContain('"code":"SANDBOX_STORAGE_LOW"')
+    expect(frames).toContain("last readable output")
+    expect(mocks.sandboxFailure).toHaveBeenCalledWith(expect.objectContaining({ snapshot: expect.objectContaining({ content: "last readable output" }) }))
+    expect(mocks.cancel).not.toHaveBeenCalled()
+    expect(mocks.snapshot).toHaveBeenCalledTimes(1)
+  })
+
   it("retains the recoverable turn when its final snapshot cannot be saved", async () => {
     mocks.persist.mockResolvedValue({ persisted: false })
     const frames = await stream()

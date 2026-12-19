@@ -276,6 +276,9 @@ export function useChatComposer({
 
   // Update slash menu visibility based on input.
   const hasLinkedRepo = isRealRepo(chat?.repo)
+  // A new chat has no branch until its first message, so git commands have
+  // nothing to act on yet.
+  const hasBranch = !!chat?.branch
   useEffect(() => {
     if (input.startsWith("/")) {
       setSlashMenuOpen(true)
@@ -288,9 +291,9 @@ export function useChatComposer({
   // Get filtered commands for keyboard navigation. When there's no linked repo,
   // the slash menu swaps in a single "Create repository" entry.
   const filteredCommands = useMemo(() => {
-    if (hasLinkedRepo) return filterSlashCommandsWithConflict(input, inConflict)
+    if (hasLinkedRepo) return filterSlashCommandsWithConflict(input, inConflict, { hasBranch })
     return filterSingleCommand(input, CREATE_REPO_COMMAND)
-  }, [input, hasLinkedRepo, inConflict])
+  }, [input, hasLinkedRepo, inConflict, hasBranch])
 
   // Handle slash command selection
   const handleSlashCommandSelect = useCallback((command: SlashCommandType) => {
@@ -469,6 +472,7 @@ export function useChatComposer({
     filteredCommands,
     handleSlashCommandSelect,
     hasLinkedRepo,
+    hasBranch,
     // plan mode
     planModeEnabled,
     setPlanModeEnabled,

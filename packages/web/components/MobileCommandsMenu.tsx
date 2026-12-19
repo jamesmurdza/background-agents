@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { GitMerge, GitBranch, GitPullRequest, GitCommitVertical, GitBranchPlus, XCircle, Share2, ChevronLeft, Copy, Check, Link2Off, Loader2 } from "lucide-react"
 import { MobileBottomSheet } from "./ui/MobileBottomSheet"
 import { cn } from "@/lib/utils"
-import { SLASH_COMMANDS, ABORT_COMMAND, type SlashCommand } from "@background-agents/common"
+import { filterSlashCommandsWithConflict, ABORT_COMMAND, type SlashCommand } from "@background-agents/common"
 import { useShareChat } from "@/lib/hooks/useShareChat"
 import type { Chat } from "@/lib/types"
 import type { SlashCommandType } from "./SlashCommandMenu"
@@ -74,8 +74,8 @@ export function MobileCommandsMenu({
       // During conflict, only show abort
       commands.push(slashCommandToItem(ABORT_COMMAND, "destructive"))
     } else {
-      // Normal git operations
-      SLASH_COMMANDS.forEach(cmd => {
+      // Normal git operations (branch ones only once the chat has a branch)
+      filterSlashCommandsWithConflict("", false, { hasBranch: !!chat?.branch }).forEach(cmd => {
         commands.push(slashCommandToItem(cmd))
       })
     }

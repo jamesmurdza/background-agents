@@ -36,6 +36,7 @@ export function useTriggerOptionsState({ isRepoLess, open }: UseTriggerOptionsSt
   const [runAtDay, setRunAtDay] = useState(1)
   const [autoPR, setAutoPR] = useState(true)
   const [continueFromLastRun, setContinueFromLastRun] = useState(false)
+  const [emailNotifications, setEmailNotifications] = useState(true)
   const [fieldErrors, setFieldErrors] = useState<ScheduledJobFormErrors>({})
 
   const [incomingToken, setIncomingToken] = useState<string | null>(null)
@@ -50,7 +51,6 @@ export function useTriggerOptionsState({ isRepoLess, open }: UseTriggerOptionsSt
 
   const showContinueOption = triggerType === "interval"
   const showAutoPROption = !isRepoLess
-  const hasOptions = showContinueOption || showAutoPROption
 
   // Reset to defaults every time the popover opens, so stale values from a
   // previous open don't linger (matches useScheduledJobForm's reset-on-open
@@ -67,6 +67,7 @@ export function useTriggerOptionsState({ isRepoLess, open }: UseTriggerOptionsSt
     setRunAtDay(1)
     setAutoPR(true)
     setContinueFromLastRun(false)
+    setEmailNotifications(true)
     setFieldErrors({})
     setIncomingToken(null)
   }, [open])
@@ -133,10 +134,11 @@ export function useTriggerOptionsState({ isRepoLess, open }: UseTriggerOptionsSt
     isRepoLess,
     showContinueOption,
     showAutoPROption,
-    hasOptions,
     continueFromLastRun,
     setContinueFromLastRun,
     autoPR,
     setAutoPR,
+    emailNotifications,
+    setEmailNotifications,
   }
 }

@@ -155,6 +155,8 @@ model Chat {
   // Sandbox-related fields (synced cloud resources)
   branch              String? // Git branch name created for this chat
   sandboxId           String? // Daytona sandbox ID
+  sandboxCreationClaimId String? // Exclusive owner of allocation and attachment
+  sandboxCreationClaimedAt DateTime? // Recover abandoned creators after the worker lifetime
   sessionId           String? // Agent session ID for conversation continuity
   previewUrlPattern   String? // URL pattern for dev server previews
   backgroundSessionId String? // Active execution ID (for recovery)
@@ -654,6 +656,11 @@ model ScheduledJob {
 
   // Continue from last run
   continueFromLastRun Boolean @default(false)
+
+  // Email the owner when a run finishes. Which runs (failures only / all) is
+  // the account-wide Settings.emailScheduledRuns preference — this per-job
+  // switch can only silence a job, never widen what the account allows.
+  emailNotifications Boolean @default(true)
 
   // Draft state — true while the user is still in the create-job modal after
   // materializing the row to attach MCP servers. Drafts are filtered out of
