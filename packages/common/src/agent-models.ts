@@ -166,13 +166,15 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "opencode" },
     // gemini-3-flash and gemini-3.1-pro are not in OpenCode's Zen catalog —
     // Zen only ever carried the numbered Flash tiers below plus the Gemini 4
-    // Argon/Carbon/Hydrogen/Neon tiers; there is no Zen "pro" tier at all.
+    // Argon/Carbon/Hydrogen/Neon tiers and Helium; there is no Zen "pro" tier at all.
     { value: "opencode/gemini-3.5-flash", label: "Gemini 3.5 Flash", requiresKey: "opencode" },
     { value: "opencode/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "opencode" },
     { value: "opencode/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "opencode" },
     // Current-gen Google tiers per Zen's own catalog, alongside Argon — were missing here.
     { value: "opencode/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "opencode" },
+    // Gemini Helium is also in Zen's catalog, alongside Argon/Carbon/Hydrogen/Neon — was missing here.
+    { value: "opencode/gemini-helium", label: "Gemini Helium", requiresKey: "opencode" },
     // Gemini 4 Neon is Zen's current flagship Google tier (listed ahead of
     // Argon/Carbon/Hydrogen in Zen's own catalog) — was missing here.
     { value: "opencode/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "opencode" },
@@ -276,6 +278,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Current Google flagship per Command Code's own model catalog, alongside
     // Carbon/Argon — was missing here.
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "commandcode" },
+    // Also in Command Code's own catalog, alongside Neon/Carbon/Argon — was missing here.
+    { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "commandcode" },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "commandcode" },
     { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "commandcode" },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "commandcode" },
@@ -332,11 +336,14 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // (→ Gemini 4 Hydrogen / Gemini 4 Carbon below) — see the same December
     // deprecation changelog cited above.
     { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "github" },
+    // Gemini Helium is GA in GitHub's own supported-models docs, alongside
+    // Carbon/Hydrogen/Neon — was missing here.
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "github" },
     { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "github" },
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "github" },
-    { value: "mai-code-1.1-flash", label: "MAI-Code 1.1 Flash", requiresKey: "github" },
-    // MAI Code 2 / MAI Code 2 Flash are GA in GitHub's own supported-models
-    // docs, superseding the 1.1 generation above — were missing here.
+    // MAI-Code-1.1-Flash retired from Copilot Dec 18, 2026 (no annual-plan
+    // exception) — see "Model retirement history" on GitHub's supported-models
+    // docs; MAI Code 2 / MAI Code 2 Flash below are its replacements.
     { value: "mai-code-2", label: "MAI Code 2", requiresKey: "github" },
     { value: "mai-code-2-flash", label: "MAI Code 2 Flash", requiresKey: "github" },
     // Kimi K3 retired from Copilot Dec 14, 2026; Kimi K3.1 Pro (the
@@ -490,6 +497,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Gemini 4 Neon is the current Google flagship (per docs.factory.com/docs/models),
     // already offered Factory-hosted below — was missing from BYOK.
     { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
+    // Gemini Helium is also in Factory's own model catalog, alongside
+    // Neon/Hydrogen/Carbon/Argon — was missing from BYOK.
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini" },
     // Current Google flagship alongside Neon, per docs.factory.com/docs/models — was missing from BYOK.
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
@@ -529,6 +539,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // own model catalog (lowest multiplier, default reasoning tier), alongside
     // Carbon/Argon — all three were missing here.
     { value: "factory/gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Factory)", requiresKey: "factory" },
+    // Gemini Helium is also in Factory's own model catalog (same 0.6x
+    // multiplier tier as Hydrogen) — was missing here.
+    { value: "factory/gemini-helium", label: "Gemini Helium (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-4-carbon", label: "Gemini 4 Carbon (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-4-argon", label: "Gemini 4 Argon (Factory)", requiresKey: "factory" },
     // Neon is Factory's fourth premium Gemini 4 tier per the same catalog — was missing here.
@@ -573,6 +586,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Carbon, and Neon are BYOK-only. Hydrogen is the new Flash-class flagship
     // (replaces 3.8 Flash per Google's announcement) — was missing here.
     { value: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    // Gemini Helium is also in Pi's own model catalog, at the same $1.5/M
+    // input rate as Hydrogen — was missing here.
+    { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "gemini" },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     // Current Google flagship per Pi's own model catalog, alongside
