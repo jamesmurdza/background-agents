@@ -41,6 +41,7 @@ export const SHARED_OPENCODE_ALLOWED = new Set<string>([
   // GLM-5.2 deprecated upstream (Nov 19, 2026) and dropped from Go's catalog —
   // GLM-5.3 below is the live successor (removed below too).
   "opencode-go/glm-5.3",
+  "opencode-go/kimi-k3.1-pro",
   // Kimi K2.7 Code retired from Go's catalog (Dec 1, 2026), so it's no longer
   // allowed here or listed below.
   "opencode-go/mimo-v2.6-flash",
@@ -156,6 +157,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/gpt-6-sol", label: "GPT-6 Sol", requiresKey: "opencode" },
     { value: "opencode/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "opencode" },
     { value: "opencode/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "opencode" },
+    { value: "opencode/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "opencode" },
     // Zen has no Gemini "pro" tier. gemini-3.5-flash (now routed to 3.6 Flash)
@@ -166,6 +168,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "opencode" },
+    { value: "opencode/gemini-helium", label: "Gemini Helium", requiresKey: "opencode" },
     // Other Zen models
     { value: "opencode/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode" },
     { value: "opencode/kimi-k3", label: "Kimi K3", requiresKey: "opencode" },
@@ -240,6 +243,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "commandcode" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "commandcode" },
     { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "commandcode" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "commandcode" },
     // ── OpenAI (Pro plan and above) ──
     // Current OpenAI flagships per the catalog (Astra marked flagship).
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "commandcode" },
@@ -256,6 +260,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Current Google flagship per Command Code's own model catalog, alongside
     // Carbon/Argon — was missing here.
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "commandcode" },
+    { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "commandcode" },
     // gemini-4-argon is deprecated upstream (routed to Carbon from Dec 15, 2026).
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "commandcode" },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "commandcode" },
@@ -271,6 +276,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // pricing (developers.openai.com/api/docs/pricing) — codex is a
     // SHARED_POOL_AGENTS entry (see shared-pool.ts), so these models need a
     // price the same way the Claude shared pool does.
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai", priceUsdPerM: 8 },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai", priceUsdPerM: 2 },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai", priceUsdPerM: 2 },
@@ -283,7 +289,6 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "auto", label: "Auto", requiresKey: "github" },
     { value: "claude-fable-5.2", label: "Claude Fable 5.2", requiresKey: "github" },
     { value: "claude-fable-5.1", label: "Claude Fable 5.1", requiresKey: "github" },
-    { value: "claude-fable-5", label: "Claude Fable 5", requiresKey: "github" },
     { value: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", requiresKey: "github" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "github" },
     { value: "claude-sonnet-4.6", label: "Claude Sonnet 4.6", requiresKey: "github" },
@@ -294,6 +299,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-opus-4.8", label: "Claude Opus 4.8", requiresKey: "github" },
     { value: "claude-haiku-5.5", label: "Claude Haiku 5.5", requiresKey: "github" },
     { value: "claude-haiku-4.5", label: "Claude Haiku 4.5", requiresKey: "github" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "github" },
     // Current OpenAI flagships per GitHub's own supported-models docs.
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "github" },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "github" },
@@ -309,20 +315,18 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // gpt-5.3-codex (deprecated by OpenAI, shutdown Apr 1, 2027) and
     // gemini-4-argon (deprecated by Google, routed to Carbon from Dec 15, 2026)
     // are left out even though GitHub still lists them.
-    { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "github" },
     // Current-gen Google flagships per GitHub's own supported-models docs,
     // alongside Carbon below — were missing here.
     { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "github" },
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "github" },
     { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "github" },
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "github" },
-    { value: "mai-code-1.1-flash", label: "MAI-Code 1.1 Flash", requiresKey: "github" },
     // MAI Code 2 / MAI Code 2 Flash are GA in GitHub's own supported-models
     // docs, superseding the 1.1 generation above — were missing here.
     { value: "mai-code-2", label: "MAI Code 2", requiresKey: "github" },
     { value: "mai-code-2-flash", label: "MAI Code 2 Flash", requiresKey: "github" },
-    { value: "kimi-k3", label: "Kimi K3", requiresKey: "github" },
+    { value: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "github" },
     { value: "grok-4.7", label: "Grok 4.7", requiresKey: "github" },
-    { value: "grok-4.6", label: "Grok 4.6", requiresKey: "github" },
     { value: "grok-4.5", label: "Grok 4.5", requiresKey: "github" },
   ],
   "gemini": [
@@ -344,6 +348,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
@@ -370,6 +375,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "kilo/anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-haiku-4.5", label: "Claude Haiku 4.5", requiresKey: "kilo" },
+    { value: "kilo/openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "kilo" },
     // OpenAI via Kilo gateway
     { value: "kilo/openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "kilo" },
     { value: "kilo/openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "kilo" },
@@ -445,6 +451,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
     { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
     { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
     // ── BYOK: Gemini (Google's OpenAI-compatible endpoint) ──
     // Flash tier also runs on the shared Gemini pool (see
@@ -453,6 +460,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // gemini-3.5-flash are deprecated upstream (rerouted to newer Flash models).
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini" },
     { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
     { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
@@ -477,17 +485,20 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "factory/gpt-6.1-sol", label: "GPT-6.1 Sol (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6.1-terra", label: "GPT-6.1 Terra (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6-astra", label: "GPT-6 Astra (Factory)", requiresKey: "factory" },
+    { value: "factory/gpt-6.3-astra", label: "GPT-6.3 Astra (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6-sol", label: "GPT-6 Sol (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6-luna", label: "GPT-6 Luna (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-5.6-sol", label: "GPT-5.6 Sol (Factory)", requiresKey: "factory" },
     // gemini-4-argon (routed to Carbon from Dec 15, 2026) and gemini-3.5-flash
     // (routed to 3.6 Flash) are deprecated upstream, so they're left out.
     { value: "factory/gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Factory)", requiresKey: "factory" },
+    { value: "factory/gemini-helium", label: "Gemini Helium (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-4-neon", label: "Gemini 4 Neon (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-4-carbon", label: "Gemini 4 Carbon (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-3.8-flash", label: "Gemini 3.8 Flash (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-3.6-flash", label: "Gemini 3.6 Flash (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (Factory)", requiresKey: "factory" },
+    { value: "factory/glm-5.4", label: "GLM 5.4 (Factory)", requiresKey: "factory" },
     { value: "factory/glm-5.3", label: "GLM 5.3 (Factory)", requiresKey: "factory" },
     { value: "factory/glm-5.2", label: "GLM 5.2 (Factory)", requiresKey: "factory" },
     { value: "factory/grok-4.7", label: "Grok 4.7 (Factory)", requiresKey: "factory" },
@@ -503,6 +514,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-fable-5", label: "Claude Fable 5", requiresKey: "anthropic" },
     { value: "claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "anthropic" },
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
+    { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     // OpenAI models. gpt-4o(-mini), o3, o3-mini and gpt-5 are shut down or
     // deprecated upstream.
     { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
@@ -515,6 +527,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Pro, Carbon, and Neon are BYOK-only. gemini-4-argon and gemini-2.5-flash
     // are deprecated upstream.
     { value: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
     { value: "google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
