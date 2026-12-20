@@ -8,12 +8,12 @@ import { resolveMcpOwner } from "@/lib/mcp/owner"
 import { attachGmailResponse } from "@/lib/mcp/connections"
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ chatId: string }> }
 ): Promise<Response> {
   const { chatId } = await params
 
   const resolved = await resolveMcpOwner({ kind: "chat", id: chatId })
   if (!resolved.ok) return resolved.response
-  return attachGmailResponse(resolved.owner, resolved.userId)
+  return attachGmailResponse(resolved.owner, resolved.userId, req)
 }

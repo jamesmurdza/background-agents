@@ -5,6 +5,7 @@
 
 import { prisma } from "@/lib/db/prisma"
 import { isSharedPoolAvailable } from "@/lib/claude-credentials"
+import { isCodexSharedPoolAvailable } from "@/lib/server/codex-credentials"
 import { decryptUserCredentials } from "@/lib/db/api-helpers"
 import { microToUsd } from "@/lib/server/credits"
 import { flagsFromCredentials, CREDENTIAL_KEYS, type CredentialFlags } from "@/lib/credentials"
@@ -83,6 +84,9 @@ export async function getSharedPoolFlags(): Promise<CredentialFlags> {
   if (await isSharedPoolAvailable()) {
     flags.CLAUDE_SHARED_POOL_AVAILABLE = true
   }
+  if (await isCodexSharedPoolAvailable()) {
+    flags.CODEX_SHARED_POOL_AVAILABLE = true
+  }
 
   return flags
 }
@@ -132,6 +136,9 @@ export async function getEffectiveCredentialFlags(userId: string): Promise<Effec
 
   if (await isSharedPoolAvailable()) {
     flags.CLAUDE_SHARED_POOL_AVAILABLE = true
+  }
+  if (await isCodexSharedPoolAvailable()) {
+    flags.CODEX_SHARED_POOL_AVAILABLE = true
   }
 
   // The balance is pooled across every shared pool, so track it for anyone who

@@ -69,19 +69,19 @@ describe("sharedPoolSecretForRun", () => {
   }
 
   it("returns the secret for a paid opencode-go model", () => {
-    expect(sharedPoolSecretForRun(markers, "opencode", "opencode-go/mimo-v2.5-pro")).toBe(SECRET_1)
+    expect(sharedPoolSecretForRun(markers, "opencode", "opencode-go/mimo-v2.6-flash")).toBe(SECRET_1)
   })
 
   it("returns the Gemini secret for a Gemini model, on any agent", () => {
-    expect(sharedPoolSecretForRun(markers, "gemini", "gemini-2.5-flash")).toBe(GEMINI_SECRET)
-    expect(sharedPoolSecretForRun(markers, "droid", "gemini-2.5-flash")).toBe(GEMINI_SECRET)
+    expect(sharedPoolSecretForRun(markers, "gemini", "gemini-3.5-flash-lite")).toBe(GEMINI_SECRET)
+    expect(sharedPoolSecretForRun(markers, "droid", "gemini-3.8-flash")).toBe(GEMINI_SECRET)
   })
 
   it("returns undefined for a free model, a provider without a pool, or a raw key", () => {
     expect(sharedPoolSecretForRun(markers, "opencode", "opencode/big-pickle")).toBeUndefined()
     expect(sharedPoolSecretForRun(markers, "claude-code", "sonnet")).toBeUndefined()
     expect(
-      sharedPoolSecretForRun({ OPENCODE_API_KEY: "raw" }, "opencode", "opencode-go/mimo-v2.5-pro")
+      sharedPoolSecretForRun({ OPENCODE_API_KEY: "raw" }, "opencode", "opencode-go/mimo-v2.6-flash")
     ).toBeUndefined()
   })
 })

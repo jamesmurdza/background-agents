@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 /**
  * These tests deliberately run the REAL `applyCodexSubscription` (and the real
@@ -88,6 +88,8 @@ import {
 
 /** The value that must never reach a sandbox. */
 const REAL_REFRESH_TOKEN = "rt.REAL-USER-GRANT-MUST-NOT-LEAK"
+/** The shared pool donor's refresh token — must never reach a sandbox either. */
+const DONOR_REFRESH_TOKEN = "rt.DONOR-REAL-GRANT-MUST-NOT-LEAK"
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -118,6 +120,13 @@ function seedSubscription(overrides: Partial<CodexStoredCredential> = {}) {
   vi.mocked(getUserCredentials).mockResolvedValue({
     OPENAI_API_KEY: "sk-1",
     CODEX_CREDENTIALS: blob,
+  })
+}
+
+/** Seed the shared pool donor's stored credential row (not the requesting user's). */
+function seedDonor(overrides: Partial<CodexStoredCredential> = {}) {
+  testState.store.set("donor", {
+    CODEX_CREDENTIALS: JSON.stringify(storedCredential({ refresh_token: DONOR_REFRESH_TOKEN, ...overrides })),
   })
 }
 
@@ -256,6 +265,72 @@ describe("shared Claude credential resolution", () => {
       expect(resolved.status).toBe(503)
       expect(await resolved.json()).toMatchObject({ error: "SHARED_CREDS_UNAVAILABLE" })
       expect(JSON.stringify(log.mock.calls)).not.toContain("private-connection-test")
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
+describe("shared Codex pool resolution", () => {
+  const ORIGINAL_DONOR_ENV = process.env.CODEX_SHARED_POOL_USER_ID
+
+  afterEach(() => {
+    if (ORIGINAL_DONOR_ENV === undefined) delete process.env.CODEX_SHARED_POOL_USER_ID
+    else process.env.CODEX_SHARED_POOL_USER_ID = ORIGINAL_DONOR_ENV
+  })
+
+  it("falls back to the donor's subscription when the user has neither one nor an API key", async () => {
+    process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+    seedDonor()
+    vi.mocked(getUserCredentials).mockResolvedValue({})
+    const resolved = await resolveSendCredentials("u1", { agent: "codex", model: "gpt-5.1-codex" } as never)
+    if (resolved instanceof Response) throw new Error("Expected resolved credentials")
+    expect(resolved.useSharedCodex).toBe(true)
+    expect(leaks(resolved.credentials)).toBe(false)
+    expect(JSON.stringify(resolved.credentials)).not.toContain(DONOR_REFRESH_TOKEN)
+    expect(resolved.credentials.CODEX_CREDENTIALS).toContain(CODEX_PLACEHOLDER_REFRESH_TOKEN)
+  })
+
+  it("prefers the user's own subscription over the shared pool", async () => {
+    process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+    seedDonor()
+    seedSubscription()
+    const resolved = await resolveSendCredentials("u1", { agent: "codex", model: "gpt-5.1-codex" } as never)
+    if (resolved instanceof Response) throw new Error("Expected resolved credentials")
+    expect(resolved.useSharedCodex).toBe(false)
+    expect(JSON.stringify(resolved.credentials)).not.toContain(DONOR_REFRESH_TOKEN)
+  })
+
+  it("prefers the user's own API key over the shared pool", async () => {
+    process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+    seedDonor()
+    vi.mocked(getUserCredentials).mockResolvedValue({ OPENAI_API_KEY: "sk-own" })
+    const resolved = await resolveSendCredentials("u1", { agent: "codex", model: "gpt-5.1-codex" } as never)
+    if (resolved instanceof Response) throw new Error("Expected resolved credentials")
+    expect(resolved.useSharedCodex).toBe(false)
+    expect(resolved.credentials.CODEX_CREDENTIALS).toBeUndefined()
+    expect(resolved.credentials.OPENAI_API_KEY).toBe("sk-own")
+  })
+
+  it("leaves the run with no credential when the pool isn't configured", async () => {
+    delete process.env.CODEX_SHARED_POOL_USER_ID
+    vi.mocked(getUserCredentials).mockResolvedValue({})
+    const resolved = await resolveSendCredentials("u1", { agent: "codex", model: "gpt-5.1-codex" } as never)
+    if (resolved instanceof Response) throw new Error("Expected resolved credentials")
+    expect(resolved.useSharedCodex).toBe(false)
+    expect(resolved.credentials.CODEX_CREDENTIALS).toBeUndefined()
+  })
+
+  it("fails safely before the turn when the pool is configured but the donor can't serve it", async () => {
+    process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+    seedDonor({ status: "needs_reconnect" })
+    vi.mocked(getUserCredentials).mockResolvedValue({})
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      const resolved = await resolveSendCredentials("u1", { agent: "codex", model: "gpt-5.1-codex" } as never)
+      if (!(resolved instanceof Response)) throw new Error("Expected a service error")
+      expect(resolved.status).toBe(503)
+      expect(await resolved.json()).toMatchObject({ error: "SHARED_CODEX_UNAVAILABLE" })
     } finally {
       log.mockRestore()
     }

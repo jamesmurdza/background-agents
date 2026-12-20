@@ -41,11 +41,9 @@ export const SHARED_OPENCODE_ALLOWED = new Set<string>([
   // GLM-5.2 deprecated upstream (Nov 19, 2026) and dropped from Go's catalog —
   // GLM-5.3 below is the live successor (removed below too).
   "opencode-go/glm-5.3",
-  // kimi-k2.7-code dropped from Go's catalog; kimi-k3.1-pro (the post-trained
-  // successor to K3) is the live replacement (removed below too).
   "opencode-go/kimi-k3.1-pro",
-  // mimo-v2.5(-pro) renamed to v2.6 upstream; the flash tier is the one
-  // cleared for the shared pool (the newly-restored pro tier isn't added here).
+  // Kimi K2.7 Code retired from Go's catalog (Dec 1, 2026), so it's no longer
+  // allowed here or listed below.
   "opencode-go/mimo-v2.6-flash",
   "opencode-go/minimax-m3",
   // Renamed upstream from Qwen3.6 Plus to Qwen3.7 Plus in Go's catalog.
@@ -65,6 +63,7 @@ export const SHARED_GEMINI_POOL_PRO_MODELS = new Set<string>([
   "gemini-2.5-pro",
   "gemini-3-pro-preview",
   "gemini-3.1-pro-preview",
+  "gemini-4-carbon",
   "gemini-4-neon",
   "google/gemini-3.1-pro-preview",
   "google/gemini-4-argon",
@@ -105,26 +104,28 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // closest live successor.
     { value: "opencode/nemotron-3.5-super-vl-free", label: "Nemotron 3.5 Super VL", requiresKey: "none", priceUsdPerM: 0 },
     { value: "opencode/mimo-v2.6-flash-free", label: "MiMo v2.6 Flash", requiresKey: "none", priceUsdPerM: 0 },
+    { value: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash", requiresKey: "none", priceUsdPerM: 0 },
+    { value: "opencode/nemotron-3.5-lightning-free", label: "Nemotron 3.5 Lightning", requiresKey: "none", priceUsdPerM: 0 },
+    { value: "opencode/hy4-flash-free", label: "Hy4 Flash", requiresKey: "none", priceUsdPerM: 0 },
+    { value: "opencode/flint-40b-free", label: "Flint 40B", requiresKey: "none", priceUsdPerM: 0 },
     // Curated OpenCode Go models (opencode-go/ prefix), runnable on the
     // server-shared Go subscription key. Shown first when OPENCODE_API_KEY is
     // available. These route through Go, not Zen — see SHARED_OPENCODE_ALLOWED.
     // priceUsdPerM is the input $/M-token rate from OpenCode's published Go rate card.
-    // GLM-5.2 deprecated upstream (Nov 19, 2026) and dropped from Go's catalog —
-    // GLM-5.4 (Z.ai's current flagship, launched Nov 23, 2026) is now the live
-    // successor, with 5.3 still offered alongside it.
-    { value: "opencode-go/glm-5.4", label: "GLM-5.4", requiresKey: "opencode" },
+    // GLM-5.2 deprecated upstream (Nov 19, 2026) and dropped from Go's catalog.
+    // GLM-5.4 (Dec 3, 2026) is the newest tier; GLM-5.3 is still offered.
+    { value: "opencode-go/glm-5.4", label: "GLM-5.4", requiresKey: "opencode", priceUsdPerM: 1.4 },
     { value: "opencode-go/glm-5.3", label: "GLM-5.3", requiresKey: "opencode", priceUsdPerM: 1.4 },
-    { value: "opencode-go/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode" },
+    { value: "opencode-go/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode", priceUsdPerM: 2 },
     { value: "opencode-go/kimi-k3", label: "Kimi K3", requiresKey: "opencode", priceUsdPerM: 3 },
-    // kimi-k2.7-code dropped from Go's catalog — kimi-k3.1-pro above is the
-    // live successor.
-    // Renamed upstream from v2.5(-pro) to v2.6; Go's catalog has since added
-    // back a "pro" tier for v2.6 alongside flash.
-    { value: "opencode-go/mimo-v2.6-pro", label: "MiMo v2.6 Pro", requiresKey: "opencode" },
+    // Kimi K2.7 Code retired from Go's catalog Dec 1, 2026.
+    { value: "opencode-go/mimo-v2.6-pro", label: "MiMo v2.6 Pro", requiresKey: "opencode", priceUsdPerM: 0.435 },
     { value: "opencode-go/mimo-v2.6-flash", label: "MiMo v2.6 Flash", requiresKey: "opencode", priceUsdPerM: 0.14 },
-    { value: "opencode-go/minimax-m4", label: "MiniMax M4", requiresKey: "opencode" },
+    { value: "opencode-go/minimax-m4", label: "MiniMax M4", requiresKey: "opencode", priceUsdPerM: 0.8 },
     { value: "opencode-go/minimax-m3", label: "MiniMax M3", requiresKey: "opencode", priceUsdPerM: 0.3 },
+    { value: "opencode-go/qwen4-max", label: "Qwen4 Max", requiresKey: "opencode", priceUsdPerM: 1.5 },
     { value: "opencode-go/qwen3.8-max", label: "Qwen3.8 Max", requiresKey: "opencode", priceUsdPerM: 2 },
+    { value: "opencode-go/step-5", label: "Step 5", requiresKey: "opencode", priceUsdPerM: 1 },
     // Renamed upstream from Qwen3.6 Plus to Qwen3.7 Plus in Go's catalog.
     { value: "opencode-go/qwen3.7-plus", label: "Qwen3.7 Plus", requiresKey: "opencode", priceUsdPerM: 0.4 },
     { value: "opencode-go/deepseek-v4-pro", label: "DeepSeek V4 Pro", requiresKey: "opencode", priceUsdPerM: 0.66 },
@@ -132,15 +133,13 @@ export const agentModels: Record<Agent, ModelOption[]> = {
 
     // Remaining paid models — route through OpenCode Zen (pay-as-you-go credits).
     // Preserve original order, excluding duplicates.
-    // claude-sonnet-4-5 retired on the Claude API Nov 30, 2026 (see
-    // platform.claude.com/docs/en/about-claude/model-deprecations) — removed;
-    // claude-sonnet-5-5 below is the recommended replacement.
+    // Claude Sonnet 4.5 retired from Zen (Dec 7, 2026); Opus 4.5 is deprecated
+    // upstream (retiring Jan 22, 2027) — both removed here and below.
     { value: "opencode/claude-sonnet-4-6", label: "Claude Sonnet 4.6", requiresKey: "opencode" },
     { value: "opencode/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "opencode" },
     { value: "opencode/claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "opencode" },
     { value: "opencode/claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "opencode" },
     { value: "opencode/claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "opencode" },
-    { value: "opencode/claude-opus-4-5", label: "Claude Opus 4.5", requiresKey: "opencode" },
     { value: "opencode/claude-opus-4-6", label: "Claude Opus 4.6", requiresKey: "opencode" },
     { value: "opencode/claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "opencode" },
     { value: "opencode/claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "opencode" },
@@ -149,44 +148,38 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/claude-fable-5", label: "Claude Fable 5", requiresKey: "opencode" },
     { value: "opencode/claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "opencode" },
     { value: "opencode/claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "opencode" },
-    { value: "opencode/gpt-5", label: "GPT-5", requiresKey: "opencode" },
-    { value: "opencode/gpt-5-nano", label: "GPT-5 Nano", requiresKey: "opencode" },
-    // gpt-5.4 retired platform-wide Aug 31, 2026 (replaced by gpt-6.1-sol) — unlike
-    // gpt-5.5, whose retirement is scoped to ChatGPT sign-in only, so it stays.
+    // gpt-5 and gpt-5-nano are deprecated by OpenAI (shutdown Dec 11, 2026).
     { value: "opencode/gpt-5.5", label: "GPT-5.5", requiresKey: "opencode" },
     { value: "opencode/gpt-5.6-sol", label: "GPT-5.6 Sol", requiresKey: "opencode" },
     { value: "opencode/gpt-5.6-terra", label: "GPT-5.6 Terra", requiresKey: "opencode" },
     { value: "opencode/gpt-5.6-luna", label: "GPT-5.6 Luna", requiresKey: "opencode" },
     { value: "opencode/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "opencode" },
+    { value: "opencode/gpt-6-sol", label: "GPT-6 Sol", requiresKey: "opencode" },
+    { value: "opencode/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "opencode" },
     { value: "opencode/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "opencode" },
-    // Current OpenAI flagships per OpenCode Zen's own catalog — was missing here.
-    // GPT-6.3 Astra (Dec 11, 2026) is now ahead of 6.2 Astra/Sol.
     { value: "opencode/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "opencode" },
-    // gemini-3-flash and gemini-3.1-pro are not in OpenCode's Zen catalog —
-    // Zen only ever carried the numbered Flash tiers below plus the Gemini 4
-    // Argon/Carbon/Hydrogen/Neon tiers and Helium; there is no Zen "pro" tier at all.
-    { value: "opencode/gemini-3.5-flash", label: "Gemini 3.5 Flash", requiresKey: "opencode" },
+    // Zen has no Gemini "pro" tier. gemini-3.5-flash (now routed to 3.6 Flash)
+    // and gemini-4-argon (routed to Carbon from Dec 15, 2026) are deprecated
+    // upstream, so they're left out.
+    { value: "opencode/gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "opencode" },
     { value: "opencode/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "opencode" },
-    { value: "opencode/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "opencode" },
-    // Current-gen Google tiers per Zen's own catalog, alongside Argon — were missing here.
+    { value: "opencode/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "opencode" },
-    // Gemini Helium is also in Zen's catalog, alongside Argon/Carbon/Hydrogen/Neon — was missing here.
     { value: "opencode/gemini-helium", label: "Gemini Helium", requiresKey: "opencode" },
-    // Gemini 4 Neon is Zen's current flagship Google tier (listed ahead of
-    // Argon/Carbon/Hydrogen in Zen's own catalog) — was missing here.
-    { value: "opencode/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "opencode" },
+    // Other Zen models
+    { value: "opencode/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode" },
+    { value: "opencode/kimi-k3", label: "Kimi K3", requiresKey: "opencode" },
+    { value: "opencode/qwen3.8-max", label: "Qwen3.8 Max", requiresKey: "opencode" },
+    { value: "opencode/grok-4.7", label: "Grok 4.7", requiresKey: "opencode" },
     // Anthropic direct models — route to Anthropic on the user's own Anthropic key
-    // claude-sonnet-4-5 retired on the Claude API Nov 30, 2026 — removed;
-    // claude-sonnet-5-5 below is the recommended replacement.
     { value: "anthropic/claude-sonnet-4-6", label: "Claude Sonnet 4.6", requiresKey: "anthropic" },
     { value: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "anthropic" },
     { value: "anthropic/claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
     { value: "anthropic/claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
-    { value: "anthropic/claude-opus-4-5", label: "Claude Opus 4.5", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-4-6", label: "Claude Opus 4.6", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "anthropic" },
@@ -195,29 +188,18 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "anthropic/claude-fable-5", label: "Claude Fable 5", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
-    // OpenAI direct models — route to OpenAI on the user's own OpenAI key
-    { value: "openai/gpt-3.5-turbo", label: "GPT-3.5 Turbo", requiresKey: "openai" },
-    { value: "openai/gpt-4", label: "GPT-4", requiresKey: "openai" },
-    { value: "openai/gpt-4-turbo", label: "GPT-4 Turbo", requiresKey: "openai" },
-    { value: "openai/gpt-4.1", label: "GPT-4.1", requiresKey: "openai" },
-    { value: "openai/gpt-4.1-mini", label: "GPT-4.1 Mini", requiresKey: "openai" },
-    { value: "openai/gpt-4.1-nano", label: "GPT-4.1 Nano", requiresKey: "openai" },
-    { value: "openai/gpt-4o", label: "GPT-4o", requiresKey: "openai" },
-    { value: "openai/gpt-4o-mini", label: "GPT-4o Mini", requiresKey: "openai" },
-    { value: "openai/gpt-5", label: "GPT-5", requiresKey: "openai" },
-    { value: "openai/gpt-5-mini", label: "GPT-5 Mini", requiresKey: "openai" },
-    { value: "openai/gpt-5-nano", label: "GPT-5 Nano", requiresKey: "openai" },
-    { value: "openai/gpt-5-pro", label: "GPT-5 Pro", requiresKey: "openai" },
-    { value: "openai/gpt-5.1", label: "GPT-5.1", requiresKey: "openai" },
-    { value: "openai/gpt-5.2", label: "GPT-5.2", requiresKey: "openai" },
-    { value: "openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
+    // OpenAI direct models — route to OpenAI on the user's own OpenAI key.
+    // The GPT-3.5/4/4o/4.1, GPT-5/5.1 and o-series ids are shut down or
+    // deprecated (see developers.openai.com/api/docs/deprecations).
+    { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
+    { value: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
-    { value: "openai/o1", label: "o1", requiresKey: "openai" },
-    { value: "openai/o1-pro", label: "o1 Pro", requiresKey: "openai" },
-    { value: "openai/o3", label: "o3", requiresKey: "openai" },
-    { value: "openai/o3-mini", label: "o3 Mini", requiresKey: "openai" },
-    { value: "openai/o3-pro", label: "o3 Pro", requiresKey: "openai" },
-    { value: "openai/o4-mini", label: "o4 Mini", requiresKey: "openai" },
+    { value: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
+    { value: "openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
+    { value: "openai/gpt-6-sol", label: "GPT-6 Sol", requiresKey: "openai" },
+    { value: "openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
+    { value: "openai/gpt-5.5", label: "GPT-5.5", requiresKey: "openai" },
+    { value: "openai/gpt-5.2", label: "GPT-5.2", requiresKey: "openai" },
   ],
   "command-code": [
     // Command Code's own catalog, routed through the user's Command Code plan
@@ -234,8 +216,6 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // ── Open models ──
     { value: "xiaomi/mimo-v2.6-pro", label: "MiMo v2.6 Pro", requiresKey: "commandcode" },
     { value: "xiaomi/mimo-v2.6-flash", label: "MiMo v2.6 Flash", requiresKey: "commandcode" },
-    // Current Z.ai flagship (Loop Transformer architecture, launched Nov 23, 2026),
-    // ahead of GLM-5.3 — see https://commandcode.ai/docs/reference/cli/models.
     { value: "zai-org/GLM-5.4", label: "GLM-5.4", requiresKey: "commandcode" },
     { value: "zai-org/GLM-5.3", label: "GLM-5.3", requiresKey: "commandcode" },
     { value: "z-ai/glm-5.3-flash", label: "GLM-5.3 Flash", requiresKey: "commandcode" },
@@ -245,11 +225,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", requiresKey: "commandcode" },
     { value: "moonshotai/Kimi-K3.1-Pro", label: "Kimi K3.1 Pro", requiresKey: "commandcode" },
     { value: "moonshotai/Kimi-K3", label: "Kimi K3", requiresKey: "commandcode" },
-    { value: "moonshotai/Kimi-K2.7-Code", label: "Kimi K2.7 Code", requiresKey: "commandcode" },
-    { value: "MiniMaxAI/MiniMax-M3", label: "MiniMax M3", requiresKey: "commandcode" },
-    // Current MiniMax flagship, listed under a separate lowercase `minimax/`
-    // namespace in the catalog (distinct from the `MiniMaxAI/` ids above).
     { value: "minimax/minimax-m4", label: "MiniMax M4", requiresKey: "commandcode" },
+    { value: "MiniMaxAI/MiniMax-M3", label: "MiniMax M3", requiresKey: "commandcode" },
+    { value: "stepfun/Step-5", label: "Step 5", requiresKey: "commandcode" },
     // Current Qwen flagship (per Command Code's own model catalog).
     { value: "Qwen/Qwen4-Max", label: "Qwen 4 Max", requiresKey: "commandcode" },
     { value: "Qwen/Qwen3.8-Max", label: "Qwen 3.8 Max", requiresKey: "commandcode" },
@@ -259,13 +237,15 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "commandcode" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "commandcode" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "commandcode" },
+    { value: "claude-opus-5", label: "Claude Opus 5", requiresKey: "commandcode" },
+    { value: "claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "commandcode" },
     { value: "claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "commandcode" },
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "commandcode" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "commandcode" },
     { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "commandcode" },
-    // ── OpenAI (Pro plan and above) ──
-    // GPT-6.3 Astra (Dec 11, 2026) is the current OpenAI flagship, ahead of 6.2 Astra.
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "commandcode" },
+    // ── OpenAI (Pro plan and above) ──
+    // Current OpenAI flagships per the catalog (Astra marked flagship).
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "commandcode" },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "commandcode" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "commandcode" },
@@ -273,40 +253,42 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "commandcode" },
     { value: "gpt-6-sol", label: "GPT-6 Sol", requiresKey: "commandcode" },
     { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "commandcode" },
-    { value: "gpt-5.3-codex", label: "GPT-5.3 Codex", requiresKey: "commandcode" },
+    // gpt-5.3-codex is deprecated by OpenAI (shutdown Apr 1, 2027).
+    // ── xAI ──
+    { value: "xai/grok-4.7", label: "Grok 4.7", requiresKey: "commandcode" },
     // ── Google (Pro plan and above) ──
     // Current Google flagship per Command Code's own model catalog, alongside
     // Carbon/Argon — was missing here.
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "commandcode" },
-    // Also in Command Code's own catalog, alongside Neon/Carbon/Argon — was missing here.
     { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "commandcode" },
+    // gemini-4-argon is deprecated upstream (routed to Carbon from Dec 15, 2026).
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "commandcode" },
-    { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "commandcode" },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "commandcode" },
     { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "commandcode" },
   ],
   "codex": [
     // GPT-5.5 retired from Codex/ChatGPT sign-in (Oct 14, 2026) — see
-    // https://learn.chatgpt.com/docs/models. GPT-6.3 Astra (launched Dec 11,
-    // 2026) is the current flagship, ahead of GPT-6.2 Astra/Sol; GPT-6.1
-    // Sol/Terra and GPT-6 Astra/Luna are still offered. There is no
-    // "GPT-6 Sol" — the Sol tier only ships as 6.1+.
+    // https://learn.chatgpt.com/docs/models. GPT-6.2 Astra/Sol are the
+    // current generation (Astra for demanding projects, Sol for everyday
+    // tasks); GPT-6.1 Sol/Terra and GPT-6 Astra/Luna are still offered.
+    // GPT-6 Sol exists upstream but has no Codex model card, so it's not listed.
+    // priceUsdPerM is the input $/M-token rate from OpenAI's published API
+    // pricing (developers.openai.com/api/docs/pricing) — codex is a
+    // SHARED_POOL_AGENTS entry (see shared-pool.ts), so these models need a
+    // price the same way the Claude shared pool does.
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
-    { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
-    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
-    { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
-    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
-    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
-    { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
-    { value: "gpt-5.5", label: "GPT-5.5 (API key only)", requiresKey: "openai" },
+    { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai", priceUsdPerM: 8 },
+    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai", priceUsdPerM: 2 },
+    { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai", priceUsdPerM: 2 },
+    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai", priceUsdPerM: 1 },
+    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai", priceUsdPerM: 10 },
+    { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai", priceUsdPerM: 0.1 },
+    { value: "gpt-5.5", label: "GPT-5.5 (API key only)", requiresKey: "openai", priceUsdPerM: 5 },
   ],
   "copilot": [
     { value: "auto", label: "Auto", requiresKey: "github" },
     { value: "claude-fable-5.2", label: "Claude Fable 5.2", requiresKey: "github" },
     { value: "claude-fable-5.1", label: "Claude Fable 5.1", requiresKey: "github" },
-    // Claude Fable 5 (bare) retired from Copilot Dec 14, 2026 — see
-    // "Upcoming deprecation of selected GitHub Copilot models in December"
-    // (github.blog/changelog). Fable 5.1/5.2 above are its replacements.
     { value: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", requiresKey: "github" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "github" },
     { value: "claude-sonnet-4.6", label: "Claude Sonnet 4.6", requiresKey: "github" },
@@ -317,9 +299,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-opus-4.8", label: "Claude Opus 4.8", requiresKey: "github" },
     { value: "claude-haiku-5.5", label: "Claude Haiku 5.5", requiresKey: "github" },
     { value: "claude-haiku-4.5", label: "Claude Haiku 4.5", requiresKey: "github" },
-    // Current OpenAI flagships per GitHub's own supported-models docs.
-    // GPT-6.3 Astra (Dec 11, 2026) is now ahead of 6.2 Astra/Sol.
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "github" },
+    // Current OpenAI flagships per GitHub's own supported-models docs.
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "github" },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "github" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "github" },
@@ -331,55 +312,47 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // GPT-5.6 Terra retired from Copilot 2026-11-16 (no annual-plan exception,
     // unlike Sonnet 4.6/Opus 4.8) — no longer in the supported-models GA table.
     { value: "gpt-5.6-luna", label: "GPT-5.6 Luna", requiresKey: "github" },
-    { value: "gpt-5.3-codex", label: "GPT-5.3 Codex", requiresKey: "github" },
-    // Gemini 3.8 Flash / Gemini 4 Argon retired from Copilot Dec 14, 2026
-    // (→ Gemini 4 Hydrogen / Gemini 4 Carbon below) — see the same December
-    // deprecation changelog cited above.
+    // gpt-5.3-codex (deprecated by OpenAI, shutdown Apr 1, 2027) and
+    // gemini-4-argon (deprecated by Google, routed to Carbon from Dec 15, 2026)
+    // are left out even though GitHub still lists them.
+    // Current-gen Google flagships per GitHub's own supported-models docs,
+    // alongside Carbon below — were missing here.
     { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "github" },
-    // Gemini Helium is GA in GitHub's own supported-models docs, alongside
-    // Carbon/Hydrogen/Neon — was missing here.
     { value: "gemini-helium", label: "Gemini Helium", requiresKey: "github" },
     { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "github" },
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "github" },
-    // MAI-Code-1.1-Flash retired from Copilot Dec 18, 2026 (no annual-plan
-    // exception) — see "Model retirement history" on GitHub's supported-models
-    // docs; MAI Code 2 / MAI Code 2 Flash below are its replacements.
+    // MAI Code 2 / MAI Code 2 Flash are GA in GitHub's own supported-models
+    // docs, superseding the 1.1 generation above — were missing here.
     { value: "mai-code-2", label: "MAI Code 2", requiresKey: "github" },
     { value: "mai-code-2-flash", label: "MAI Code 2 Flash", requiresKey: "github" },
-    // Kimi K3 retired from Copilot Dec 14, 2026; Kimi K3.1 Pro (the
-    // replacement GitHub's changelog initially listed as "to be announced")
-    // went GA on Copilot Dec 15, 2026.
     { value: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "github" },
     { value: "grok-4.7", label: "Grok 4.7", requiresKey: "github" },
-    // Grok 4.6 retired from Copilot Dec 14, 2026 — both 4.5 and 4.7 remain GA.
     { value: "grok-4.5", label: "Grok 4.5", requiresKey: "github" },
   ],
   "gemini": [
-    // The Gemini CLI only exposes these 4 model aliases (see
-    // geminicli.com/docs/cli/model) — the 3.x/4.x point releases offered
-    // directly by other agents' Gemini integrations (droid, pi, ...) aren't
-    // valid --model values here. Default first, then Flash tier, then Pro.
+    // Models with a built-in config in the Gemini CLI (see
+    // geminicli.com/docs/reference/configuration). Default first, then Flash
+    // tier, then Pro. gemini-2.5-flash/2.5-pro (deprecated, now rerouted to
+    // Flash models) and gemini-3-pro-preview (shut down Mar 9, 2026) are gone.
     // Flash-tier priceUsdPerM is the input $/M rate — these run on the shared
     // Gemini pool (see SHARED_GEMINI_POOL_PRO_MODELS). Pro is BYOK-only, so it
     // gets no label — its cost isn't drawn from our shared key.
-    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash", requiresKey: "gemini", priceUsdPerM: 0.3 },
+    { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "gemini", priceUsdPerM: 0.3 },
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
-    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro", requiresKey: "gemini" },
-    { value: "gemini-3-pro-preview", label: "Gemini 3 Pro", requiresKey: "gemini" },
+    { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
   ],
   "goose": [
-    { value: "gpt-4o", label: "GPT-4o", requiresKey: "openai" },
-    { value: "gpt-4-turbo", label: "GPT-4 Turbo", requiresKey: "openai" },
+    // gpt-4o/gpt-4-turbo and claude-sonnet-4-5/claude-opus-4-5 are shut down or
+    // deprecated upstream.
+    { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
+    { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
-    // Current OpenAI flagship (launched Dec 11, 2026).
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
-    // claude-sonnet-4-5 retired on the Claude API Nov 30, 2026 (see
-    // platform.claude.com/docs/en/about-claude/model-deprecations) —
-    // claude-sonnet-5-5 below is the recommended replacement.
-    { value: "claude-opus-4-5", label: "Claude Opus 4.5", requiresKey: "anthropic" },
-    { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
+    { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
+    { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
   ],
   "kilo": [
     // Auto-routers
@@ -388,43 +361,45 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "kilo/kilo-auto/efficient", label: "Auto Efficient", requiresKey: "kilo" },
     // Free models
     { value: "kilo/nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra", requiresKey: "none", priceUsdPerM: 0 },
+    { value: "kilo/nvidia/nemotron-3.5-super-vl:free", label: "Nemotron 3.5 Super VL", requiresKey: "none", priceUsdPerM: 0 },
     // Anthropic via Kilo gateway
     { value: "kilo/anthropic/claude-opus-5.5", label: "Claude Opus 5.5", requiresKey: "kilo" },
+    { value: "kilo/anthropic/claude-opus-5", label: "Claude Opus 5", requiresKey: "kilo" },
+    { value: "kilo/anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "kilo" },
-    { value: "kilo/anthropic/claude-fable-5", label: "Claude Fable 5", requiresKey: "kilo" },
-    // Fable 5.1 is Kilo's current top Fable tier — Kilo's catalog hasn't added
-    // Fable 5.2 yet (unlike direct-Anthropic agents above).
+    { value: "kilo/anthropic/claude-fable-5.2", label: "Claude Fable 5.2", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-fable-5.1", label: "Claude Fable 5.1", requiresKey: "kilo" },
+    { value: "kilo/anthropic/claude-fable-5", label: "Claude Fable 5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-opus-4.8", label: "Claude Opus 4.8", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-opus-4.7", label: "Claude Opus 4.7", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-sonnet-4.6", label: "Claude Sonnet 4.6", requiresKey: "kilo" },
+    { value: "kilo/anthropic/claude-haiku-5.5", label: "Claude Haiku 5.5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-haiku-4.5", label: "Claude Haiku 4.5", requiresKey: "kilo" },
-    // OpenAI via Kilo gateway
-    // Current OpenAI flagship (launched Dec 11, 2026), per Kilo's own gateway catalog.
     { value: "kilo/openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "kilo" },
-    { value: "kilo/openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "kilo" },
+    // OpenAI via Kilo gateway
+    { value: "kilo/openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "kilo" },
+    { value: "kilo/openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "kilo" },
     { value: "kilo/openai/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "kilo" },
-    // gpt-5.4 retired platform-wide Aug 31, 2026 (replaced by gpt-6.1-sol) — unlike
-    // gpt-5.5, whose retirement is scoped to ChatGPT sign-in only, so it stays.
+    { value: "kilo/openai/gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "kilo" },
+    { value: "kilo/openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "kilo" },
+    { value: "kilo/openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "kilo" },
     { value: "kilo/openai/gpt-5.5", label: "GPT-5.5", requiresKey: "kilo" },
-    // Google via Kilo gateway
-    // Current Google flagship per Kilo's own gateway catalog — was missing here.
+    // Google via Kilo gateway. gemini-2.5-pro/2.5-flash are deprecated upstream
+    // (rerouted to Flash models) and gemini-4-argon is being routed to Carbon,
+    // so they're left out.
     { value: "kilo/google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "kilo" },
+    { value: "kilo/google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "kilo" },
-    { value: "kilo/google/gemini-2.5-pro", label: "Gemini 2.5 Pro", requiresKey: "kilo" },
-    { value: "kilo/google/gemini-2.5-flash", label: "Gemini 2.5 Flash", requiresKey: "kilo" },
-    // DeepSeek via Kilo gateway — V4.1 Flash is Kilo's top-ranked DeepSeek tier
-    // on its own leaderboard (was missing here); V4 Pro ranks far lower but stays.
+    // DeepSeek via Kilo gateway
     { value: "kilo/deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", requiresKey: "kilo" },
     { value: "kilo/deepseek/deepseek-v4-pro", label: "DeepSeek V4 Pro", requiresKey: "kilo" },
     // Other notable models
+    { value: "kilo/moonshotai/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "kilo" },
     { value: "kilo/moonshotai/kimi-k3", label: "Kimi K3", requiresKey: "kilo" },
-    { value: "kilo/moonshotai/kimi-k2.6", label: "Kimi K2.6", requiresKey: "kilo" },
-    // Qwen's flagship (2.4T MoE) per Kilo's own model catalog. "Qwen3 Coder"
-    // doesn't appear anywhere in Kilo's catalog (removed below).
+    // Qwen4 Max is Qwen's current flagship in Kilo's catalog.
+    { value: "kilo/qwen/qwen4-max", label: "Qwen4 Max", requiresKey: "kilo" },
     { value: "kilo/qwen/qwen3.8-max", label: "Qwen3.8 Max", requiresKey: "kilo" },
-    // Grok 4.7 is now live in Kilo's gateway catalog, alongside 4.6.
     { value: "kilo/x-ai/grok-4.7", label: "Grok 4.7", requiresKey: "kilo" },
     { value: "kilo/x-ai/grok-4.6", label: "Grok 4.6", requiresKey: "kilo" },
   ],
@@ -433,10 +408,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // https://api.moonshot.ai/v1. Each value must match a [models."<id>"] entry
     // declared in the generated ~/.kimi-code/config.toml (see the kimi agent).
     { value: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "kimi" },
+    { value: "kimi-k3.1-pro-highspeed", label: "Kimi K3.1 Pro Highspeed", requiresKey: "kimi" },
     { value: "kimi-k3", label: "Kimi K3", requiresKey: "kimi" },
-    { value: "kimi-k2.7-code", label: "Kimi K2.7 Code", requiresKey: "kimi" },
-    { value: "kimi-k2.7-code-highspeed", label: "Kimi K2.7 Code Highspeed", requiresKey: "kimi" },
-    { value: "kimi-k2.6", label: "Kimi K2.6", requiresKey: "kimi" },
+    // K2 series is closed to new Moonshot users (Oct 31, 2026) and retires by
+    // end of December 2026, so it's no longer offered here or via resellers.
   ],
   "droid": [
     // Two paths, both selectable here:
@@ -454,6 +429,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     //    These are droid's built-in catalog ids — Factory bills the inference.
     //
     // ── BYOK: Anthropic (ids per the claude-api reference) ──
+    // claude-sonnet-4-5-20250929 was retired by Anthropic (Nov 30, 2026).
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     // Fable is Anthropic's most capable tier (per code.claude.com/docs/en/model-config)
     // and is a plain Anthropic API id like the rest of this block — sibling agents
@@ -465,46 +441,28 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "anthropic" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "anthropic" },
-    // claude-sonnet-4-5-20250929 retired on the Claude API Nov 30, 2026 (see
-    // platform.claude.com/docs/en/about-claude/model-deprecations) — requests
-    // now 404. claude-sonnet-5-5 above is the recommended replacement.
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
     { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
     // ── BYOK: OpenAI ──
-    // Astra is OpenAI's most capable model (API Access confirmed per
-    // learn.chatgpt.com/docs/models) — present for every other agent's OpenAI
-    // BYOK/direct list (codex, opencode, pi) but was missing here.
-    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
-    // GPT-6.2 Astra/Sol are the current OpenAI flagships (confirmed via
-    // learn.chatgpt.com/docs/models) — already present on every other
-    // agent's OpenAI BYOK/direct list (codex, command-code, copilot, pi) but
-    // were missing here.
-    // Current OpenAI flagship (launched Dec 11, 2026), confirmed via
-    // learn.chatgpt.com/docs/models.
-    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
+    // gpt-5, gpt-5-mini, gpt-4.1, gpt-4o, o3 and o4-mini are shut down or
+    // deprecated (developers.openai.com/api/docs/deprecations).
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
-    { value: "gpt-5", label: "GPT-5", requiresKey: "openai" },
-    { value: "gpt-5-mini", label: "GPT-5 Mini", requiresKey: "openai" },
-    { value: "gpt-4.1", label: "GPT-4.1", requiresKey: "openai" },
-    { value: "gpt-4o", label: "GPT-4o", requiresKey: "openai" },
-    { value: "o3", label: "o3", requiresKey: "openai" },
-    { value: "o4-mini", label: "o4 Mini", requiresKey: "openai" },
+    { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
+    { value: "gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
+    { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
+    { value: "gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
     // ── BYOK: Gemini (Google's OpenAI-compatible endpoint) ──
     // Flash tier also runs on the shared Gemini pool (see
-    // SHARED_GEMINI_POOL_PRO_MODELS), hence the priceUsdPerM; Pro is BYOK-only.
-    // Gemini 4 Neon is the current Google flagship (per docs.factory.com/docs/models),
-    // already offered Factory-hosted below — was missing from BYOK.
-    { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
-    // Gemini Helium is also in Factory's own model catalog, alongside
-    // Neon/Hydrogen/Carbon/Argon — was missing from BYOK.
-    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini" },
-    // Current Google flagship alongside Neon, per docs.factory.com/docs/models — was missing from BYOK.
+    // SHARED_GEMINI_POOL_PRO_MODELS), hence the priceUsdPerM; Pro-class models
+    // (Carbon, Neon, 3.1 Pro) are BYOK-only. gemini-2.5-flash and
+    // gemini-3.5-flash are deprecated upstream (rerouted to newer Flash models).
     { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
+    { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini" },
+    { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
-    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash", requiresKey: "gemini", priceUsdPerM: 0.3 },
-    { value: "gemini-3.5-flash", label: "Gemini 3.5 Flash", requiresKey: "gemini", priceUsdPerM: 0.3 },
     { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
     { value: "gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
@@ -516,104 +474,81 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "factory/claude-fable-5.2", label: "Claude Fable 5.2 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-fable-5.1", label: "Claude Fable 5.1 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-fable-5", label: "Claude Fable 5 (Factory)", requiresKey: "factory" },
+    { value: "factory/claude-opus-5", label: "Claude Opus 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-4-8", label: "Claude Opus 4.8 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-5-5", label: "Claude Sonnet 5.5 (Factory)", requiresKey: "factory" },
+    { value: "factory/claude-sonnet-5", label: "Claude Sonnet 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-4-6", label: "Claude Sonnet 4.6 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-haiku-5-5", label: "Claude Haiku 5.5 (Factory)", requiresKey: "factory" },
-    { value: "factory/gpt-6-astra", label: "GPT-6 Astra (Factory)", requiresKey: "factory" },
-    // GPT-6.2 Astra/Sol are now in Factory's own model catalog (docs.factory.com/docs/models),
-    // alongside the 6.1/6 generation below — were missing here.
-    // GPT-6.3 Astra (Dec 11, 2026) is the current flagship, ahead of 6.2 Astra.
-    { value: "factory/gpt-6.3-astra", label: "GPT-6.3 Astra (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6.2-astra", label: "GPT-6.2 Astra (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6.2-sol", label: "GPT-6.2 Sol (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6.1-sol", label: "GPT-6.1 Sol (Factory)", requiresKey: "factory" },
-    // Terra is the GPT-6.1 tier's other sibling alongside Sol (same generation,
-    // optimized for writing/vision/computer-use) — listed in Factory's own
-    // model table but was missing here.
     { value: "factory/gpt-6.1-terra", label: "GPT-6.1 Terra (Factory)", requiresKey: "factory" },
-    // Flagship per Factory's own "choosing your model" docs, alongside Astra/Sol above.
+    { value: "factory/gpt-6-astra", label: "GPT-6 Astra (Factory)", requiresKey: "factory" },
+    { value: "factory/gpt-6.3-astra", label: "GPT-6.3 Astra (Factory)", requiresKey: "factory" },
+    { value: "factory/gpt-6-sol", label: "GPT-6 Sol (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-6-luna", label: "GPT-6 Luna (Factory)", requiresKey: "factory" },
     { value: "factory/gpt-5.6-sol", label: "GPT-5.6 Sol (Factory)", requiresKey: "factory" },
-    // Gemini 4 Hydrogen is the Google section's current flagship in Factory's
-    // own model catalog (lowest multiplier, default reasoning tier), alongside
-    // Carbon/Argon — all three were missing here.
+    // gemini-4-argon (routed to Carbon from Dec 15, 2026) and gemini-3.5-flash
+    // (routed to 3.6 Flash) are deprecated upstream, so they're left out.
     { value: "factory/gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Factory)", requiresKey: "factory" },
-    // Gemini Helium is also in Factory's own model catalog (same 0.6x
-    // multiplier tier as Hydrogen) — was missing here.
     { value: "factory/gemini-helium", label: "Gemini Helium (Factory)", requiresKey: "factory" },
-    { value: "factory/gemini-4-carbon", label: "Gemini 4 Carbon (Factory)", requiresKey: "factory" },
-    { value: "factory/gemini-4-argon", label: "Gemini 4 Argon (Factory)", requiresKey: "factory" },
-    // Neon is Factory's fourth premium Gemini 4 tier per the same catalog — was missing here.
     { value: "factory/gemini-4-neon", label: "Gemini 4 Neon (Factory)", requiresKey: "factory" },
+    { value: "factory/gemini-4-carbon", label: "Gemini 4 Carbon (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-3.8-flash", label: "Gemini 3.8 Flash (Factory)", requiresKey: "factory" },
-    { value: "factory/gemini-3.5-flash", label: "Gemini 3.5 Flash (Factory)", requiresKey: "factory" },
+    { value: "factory/gemini-3.6-flash", label: "Gemini 3.6 Flash (Factory)", requiresKey: "factory" },
     { value: "factory/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (Factory)", requiresKey: "factory" },
-    // Current Z.ai flagship (Loop Transformer architecture, launched Nov 23,
-    // 2026), per Factory's own model catalog, alongside GLM 5.2 below.
     { value: "factory/glm-5.4", label: "GLM 5.4 (Factory)", requiresKey: "factory" },
+    { value: "factory/glm-5.3", label: "GLM 5.3 (Factory)", requiresKey: "factory" },
     { value: "factory/glm-5.2", label: "GLM 5.2 (Factory)", requiresKey: "factory" },
     { value: "factory/grok-4.7", label: "Grok 4.7 (Factory)", requiresKey: "factory" },
   ],
   "pi": [
-    // Anthropic models (default provider)
-    // claude-sonnet-4-5 retired on the Claude API Nov 30, 2026 (see
-    // platform.claude.com/docs/en/about-claude/model-deprecations) — removed;
-    // claude-sonnet-5-5 below is the recommended replacement.
-    { value: "claude-opus-4-5", label: "Claude Opus 4.5", requiresKey: "anthropic" },
-    { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
-    { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
+    // Anthropic models (default provider). claude-sonnet-4-5 is retired and
+    // claude-opus-4-5 deprecated upstream.
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
+    { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
+    { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
     { value: "claude-fable-5", label: "Claude Fable 5", requiresKey: "anthropic" },
     { value: "claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "anthropic" },
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
-    // OpenAI models
-    { value: "openai/gpt-4o", label: "GPT-4o", requiresKey: "openai" },
-    { value: "openai/gpt-4o-mini", label: "GPT-4o Mini", requiresKey: "openai" },
-    { value: "openai/o3", label: "o3", requiresKey: "openai" },
-    { value: "openai/o3-mini", label: "o3 Mini", requiresKey: "openai" },
-    { value: "openai/gpt-5", label: "GPT-5", requiresKey: "openai" },
-    // Current flagships per Pi's own model catalog.
     { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
+    // OpenAI models. gpt-4o(-mini), o3, o3-mini and gpt-5 are shut down or
+    // deprecated upstream.
     { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6-astra", label: "GPT-6 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
-    // Google models — Flash also runs on the shared Gemini pool; Pro, Argon,
-    // Carbon, and Neon are BYOK-only. Hydrogen is the new Flash-class flagship
-    // (replaces 3.8 Flash per Google's announcement) — was missing here.
+    { value: "openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
+    // Google models — Flash-class models also run on the shared Gemini pool;
+    // Pro, Carbon, and Neon are BYOK-only. gemini-4-argon and gemini-2.5-flash
+    // are deprecated upstream.
     { value: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
-    // Gemini Helium is also in Pi's own model catalog, at the same $1.5/M
-    // input rate as Hydrogen — was missing here.
     { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
-    { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "gemini" },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
-    // Current Google flagship per Pi's own model catalog, alongside
-    // Argon/Carbon/Hydrogen above — was missing here.
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
     { value: "google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
-    { value: "google/gemini-2.5-flash", label: "Gemini 2.5 Flash", requiresKey: "gemini", priceUsdPerM: 0.3 },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    { value: "google/gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
   ],
 }
 
-/** Default model per agent */
 export const defaultAgentModel: Record<Agent, string> = {
   "claude-code": "sonnet",
-  "opencode": "opencode-go/deepseek-v4-pro", // general coder tier; mimo-v2.6-pro is also back in Go's catalog (see above)
+  "opencode": "opencode-go/deepseek-v4-pro",
   "codex": "gpt-6.1-sol", // GPT-5.5 retired Oct 14, 2026; near-Astra quality at lower cost
   "command-code": "xiaomi/mimo-v2.6-pro", // widest plan availability of the catalog tiers
   "copilot": "gpt-6.1-terra", // gpt-5.6-terra retired from Copilot 2026-11-16; 6.1 Terra is the current everyday-writing tier
   "droid": "claude-sonnet-5-5", // BYOK default (user's ANTHROPIC_API_KEY); claude-sonnet-4-5 retired Nov 30, 2026
   "eliza": "eliza-classic-1.0", // Fake agent, no API key needed
-  "gemini": "gemini-2.5-flash", // fast/cheap Flash tier; one of only 4 ids the Gemini CLI accepts
-  "goose": "gpt-4o",
+  "gemini": "gemini-3.5-flash-lite", // fast/cheap Flash tier; where deprecated gemini-2.5-flash now routes
+  "goose": "gpt-6.2-sol", // gpt-4o deprecated upstream (shutdown Jan 14, 2027)
   "kilo": "kilo/kilo-auto/free", // Free auto-router, no API key needed
-  "kimi": "kimi-k2.7-code",
-  "pi": "claude-sonnet-5-5", // claude-sonnet-4-5 retired on the Claude API Nov 30, 2026
+  "kimi": "kimi-k3.1-pro", // K2 series retiring by end of December 2026
+  "pi": "claude-sonnet-5-5",
 }
 
 /** Whether each agent supports plan mode (read-only execution) */

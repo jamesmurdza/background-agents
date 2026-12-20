@@ -27,7 +27,7 @@ import { withUserLock } from "@/lib/server/codex-credentials"
 import { pruneClaudeOwnSecrets } from "@/lib/server/subscription-secrets"
 import { syncUserKeySecret } from "@/lib/server/user-key-secrets"
 import { getProviderMultipliers } from "@/lib/db/provider-pricing"
-import type { Settings } from "@/lib/types"
+import type { EmailScheduledRuns, Settings } from "@/lib/types"
 import { DEFAULT_SETTINGS } from "@/lib/storage"
 import type { CreditsMode } from "@/lib/server/credential-flags"
 
@@ -71,10 +71,13 @@ function readSettings(raw: unknown): Settings {
     notifyOnAgentCommitted: s.notifyOnAgentCommitted ?? DEFAULT_SETTINGS.notifyOnAgentCommitted,
     elizaEnabled: s.elizaEnabled ?? DEFAULT_SETTINGS.elizaEnabled,
     notificationSound: s.notificationSound ?? DEFAULT_SETTINGS.notificationSound,
+    emailScheduledRuns: s.emailScheduledRuns ?? DEFAULT_SETTINGS.emailScheduledRuns,
     showCommandPaletteButton: s.showCommandPaletteButton ?? DEFAULT_SETTINGS.showCommandPaletteButton,
     maxAgentRunMinutes: s.maxAgentRunMinutes ?? DEFAULT_SETTINGS.maxAgentRunMinutes,
   }
 }
+
+const EMAIL_SCHEDULED_RUNS_VALUES: readonly EmailScheduledRuns[] = ["all", "failures", "off"]
 
 /** Bounds for Settings.maxAgentRunMinutes — guards against a fat-fingered edit. */
 const MIN_MAX_AGENT_RUN_MINUTES = 1
@@ -145,6 +148,13 @@ export async function PATCH(req: NextRequest): Promise<Response> {
       const invalid = validateEndpoints(incoming)
       if (invalid) return badRequest(invalid.message)
       newEndpoints = encryptEndpointsForStorage(incoming) as unknown as Prisma.InputJsonValue
+    }
+
+    if (
+      body.settings?.emailScheduledRuns !== undefined &&
+      !EMAIL_SCHEDULED_RUNS_VALUES.includes(body.settings.emailScheduledRuns)
+    ) {
+      return badRequest(`emailScheduledRuns must be one of: ${EMAIL_SCHEDULED_RUNS_VALUES.join(", ")}`)
     }
 
     // maxAgentRunMinutes: admin-only, and validate up front for the same

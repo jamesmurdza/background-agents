@@ -20,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { PreviewItem, SelectMode } from "@/lib/plugins/types"
+import { getPreviewItemKey as getItemKey, type PreviewItem, type SelectMode } from "@/lib/plugins/types"
 
 // Re-export types from plugins for backwards compatibility
 export type { PreviewItem } from "@/lib/plugins/types"
@@ -51,22 +51,6 @@ export interface PreviewViewProps {
   onCloseItem?: (item: PreviewItem) => void
   /** All messages in the current chat, for plugins that need live content */
   messages?: import("@/lib/types").Message[]
-}
-
-/** Get a unique key for a preview item */
-function getItemKey(item: PreviewItem): string {
-  switch (item.type) {
-    case "file":
-      return `file:${item.filePath}`
-    case "terminal":
-      return `terminal:${item.id}`
-    case "server":
-      return `server:${item.port}`
-    case "directory":
-      return `directory:${item.dirPath}`
-    case "changes":
-      return "changes"
-  }
 }
 
 /** Get a display label for a preview item */

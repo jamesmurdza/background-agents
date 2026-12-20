@@ -102,6 +102,7 @@ Screenshots below are committed under `media/`; videos and GIFs are hosted on R2
 | File | Page(s) |
 |------|---------|
 | `chat-overview.png` | Overview |
+| `error-banner.png` | Error messages |
 | `jobs-list.png` | Jobs |
 | `scheduled-job-form.png` | Jobs |
 | `webhook-url-panel.png` | Jobs, Issue → pull request |

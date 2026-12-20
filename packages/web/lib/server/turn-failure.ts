@@ -20,6 +20,7 @@ export async function recordTurnFailure(
   claimId: string,
   reason: string,
   executionStopped: boolean,
+  code = "AGENT_ERROR",
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     const owned = await tx.chat.updateMany({
@@ -29,7 +30,7 @@ export async function recordTurnFailure(
     if (owned.count !== 1) return false
     const message = await tx.message.findUniqueOrThrow({ where: { id: turn.assistantMessageId }, select: { metadata: true } })
     const metadata = message.metadata && typeof message.metadata === "object" && !Array.isArray(message.metadata) ? message.metadata : {}
-    const outcome: TurnFailure = { state: "error", executionStopped, backgroundSessionId: turn.backgroundSessionId, assistantMessageId: turn.assistantMessageId, reason: stripNullBytes(reason) }
+    const outcome: TurnFailure = { state: "error", executionStopped, backgroundSessionId: turn.backgroundSessionId, assistantMessageId: turn.assistantMessageId, reason: stripNullBytes(reason), code }
     const previous = readFailureMarker(metadata.turnFinalization, turn.assistantMessageId, turn.backgroundSessionId)
     await tx.message.update({ where: { id: turn.assistantMessageId }, data: { metadata: {
       ...metadata, turnFinalization: mergeFailureMarkers(previous, outcome),

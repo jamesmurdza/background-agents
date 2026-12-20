@@ -92,12 +92,16 @@ const USAGE_METRICS: { key: UsageMetric; label: string }[] = [
  * and models against each other, but not a number that shows up on an invoice.
  * OpenCode and Gemini are both metered keys bought near list (see
  * lib/server/credits), so a dollar there is a dollar we were actually charged.
+ * Codex's shared pool is the same shape: the donor's ChatGPT plan is flat, but
+ * a shared run's cost figure comes from tokscale's per-token OpenAI rates, not
+ * a subscription cap, so it belongs here rather than with Claude.
  * Labelled as such rather than hidden, so nobody totals Claude's figure as
  * real spend.
  */
 const BILLED_PROVIDERS: ReadonlySet<UsageProvider> = new Set<UsageProvider>([
   "opencode",
   "gemini",
+  "codex",
 ])
 
 type SectionKey = "overview" | "leaderboard" | "users" | "activity" | "credentials" | "pricing" | "credits"

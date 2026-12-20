@@ -3,7 +3,10 @@
  *
  * - In the Electron desktop app: shows a native OS notification (clicking it
  *   focuses the window and navigates to the chat).
- * - In the browser: shows an in-app toast.
+ * - In the browser, while the tab is hidden and permission was granted: shows
+ *   a native browser notification (clicking it focuses the window and
+ *   navigates to the chat).
+ * - In the browser otherwise: shows an in-app toast.
  *
  * This is a plain module (not a hook) so it can be called from anywhere,
  * including inside event-source callbacks.
@@ -69,6 +72,28 @@ function playNotificationSound(): void {
   }
 }
 
+/**
+ * Request permission to show browser notifications. Must be called inside a
+ * user gesture (e.g. a click handler) — browsers ignore/ignore-with-warning a
+ * `requestPermission()` call made outside one.
+ *
+ * Returns "unsupported" when the Notification API isn't available, or when
+ * running in Electron (which uses its own native notifications instead).
+ * Never calls `requestPermission()` when permission has already been decided
+ * ("granted"/"denied") — it just returns the current value.
+ */
+export async function requestBrowserNotificationPermission(): Promise<
+  NotificationPermission | "unsupported"
+> {
+  if (typeof window === "undefined" || !("Notification" in window)) return "unsupported"
+  if (getElectronAPI()) return "unsupported"
+
+  if (Notification.permission === "default") {
+    return Notification.requestPermission()
+  }
+  return Notification.permission
+}
+
 export function notify({ title, body, chatId, sound }: NotifyOptions): void {
   if (sound) playNotificationSound()
 
@@ -78,6 +103,39 @@ export function notify({ title, body, chatId, sound }: NotifyOptions): void {
     // Native local notification in the desktop app
     electron.showNotification({ title, body: body ?? "", chatId })
     return
+  }
+
+  // Browser, tab hidden, permission already granted: a native OS
+  // notification can reach the user even though there's no visible toast
+  // host to render into.
+  if (
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    Notification.permission === "granted" &&
+    typeof document !== "undefined" &&
+    document.visibilityState === "hidden"
+  ) {
+    try {
+      const notification = new Notification(title, {
+        body,
+        tag: chatId ? `chat-${chatId}` : undefined,
+      })
+      notification.onclick = () => {
+        window.focus()
+        notification.close()
+        if (chatId) {
+          window.dispatchEvent(
+            new CustomEvent<NavigateToChatEventDetail>(NAVIGATE_TO_CHAT_EVENT, {
+              detail: { chatId },
+            })
+          )
+        }
+      }
+      return
+    } catch (err) {
+      console.warn("[notify] browser notification failed, falling back to toast", err)
+      // Fall through to the toast below.
+    }
   }
 
   // Browser: in-app toast

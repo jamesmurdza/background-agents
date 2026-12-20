@@ -13,10 +13,12 @@ import { createSandboxGit } from "@background-agents/sandbox-git"
 import { getRepoBranches } from "@background-agents/common"
 import { installSkills, discoverInstalledSkills } from "@background-agents/sandbox-skills/sandbox"
 import { TOKSCALE_VERSION, getActiveSnapshotName } from "@background-agents/sandbox-image"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { PATHS, SANDBOX_CONFIG } from "@/lib/constants"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import { sleep } from "@/lib/utils"
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { turnSecretsCreateParams, type ReadyTurnSecret } from "@/lib/server/turn-secrets"
 
 /**
@@ -80,6 +82,8 @@ async function ensureTokscaleInstalled(sandbox: Sandbox): Promise<void> {
   }
 }
 
+const SANDBOX_RECOVERY_REQUIRED_MESSAGE = "Sandbox is in an error state. Open Check sandbox and choose Recover existing sandbox. Recovery may restore a backup, so the newest writes are not guaranteed."
+
 /**
  * Ensure a sandbox is in the "started" state, handling the race condition
  * where multiple concurrent requests try to start the same sandbox.
@@ -89,12 +93,33 @@ async function ensureTokscaleInstalled(sandbox: Sandbox): Promise<void> {
  */
 export async function ensureSandboxStarted(
   sandbox: Sandbox,
-  timeoutSeconds = 120
+  timeoutSeconds = 120,
+  options: { installTools?: boolean; allowRecover?: boolean } = {},
 ): Promise<void> {
-  if (sandbox.state === "started") {
+  // Shared by explicit terminal, preview, cleanup, and send starts. Passive
+  // reads never call this helper. Only the explicit recovery action opts into
+  // restoring a backup. One deadline covers start/recovery/retries.
+  const deadline = Date.now() + timeoutSeconds * 1000
+  const remaining = () => {
+    const seconds = Math.ceil((deadline - Date.now()) / 1000)
+    if (seconds < 1) throw new SandboxOperationError("Sandbox start timed out. Check its state and try again.", "SANDBOX_UNAVAILABLE")
+    return seconds
+  }
+  let currentState = sandbox.state
+  if (currentState === "error") {
+    if (sandbox.recoverable === false) {
+      throw new SandboxOperationError("Sandbox is in an unrecoverable error state. Check Sandbox resources before trying again.", "SANDBOX_UNRECOVERABLE")
+    }
+    if (options.allowRecover !== true) throw new SandboxOperationError(SANDBOX_RECOVERY_REQUIRED_MESSAGE, "SANDBOX_RECOVERY_REQUIRED")
+    await sandbox.recover(remaining())
+    currentState = sandbox.state
+    console.warn(`[sandbox] Recovered existing sandbox ${sandbox.id} after an explicit recovery request`)
+  }
+
+  if (currentState === "started") {
     // Already warm — still make sure tokscale is present (covers sandboxes
     // created before tokscale was added to the snapshot). Cached per sandbox.
-    await ensureTokscaleInstalled(sandbox)
+    if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
     return
   }
 
@@ -103,8 +128,8 @@ export async function ensureSandboxStarted(
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      await sandbox.start(timeoutSeconds)
-      await ensureTokscaleInstalled(sandbox)
+      await sandbox.start(remaining())
+      if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
       return
     } catch (err: unknown) {
       // Handle race condition: another request is already starting this sandbox
@@ -113,12 +138,38 @@ export async function ensureSandboxStarted(
         ((err as { statusCode?: number }).statusCode === 409 ||
           err.message.includes("state change in progress"))
 
-      if (!isConflict) throw err
+      if (!isConflict) {
+        // start() can put a sandbox into an error state. Refresh to surface
+        // recovery guidance, or recover within an explicitly authorized action.
+        try {
+          await sandbox.refreshData()
+        } catch (refreshError) {
+          // Failed observation is not proof of recoverability; preserve the
+          // original start failure and the existing sandbox for another try.
+          console.warn(`[sandbox] Could not refresh state after start failed for ${sandbox.id}:`,
+            sandboxErrorDetails(refreshError))
+          throw err
+        }
+        // refreshData mutates the SDK object. Use a fresh state snapshot for
+        // both recovery and the already-started race below.
+        currentState = sandbox.state
+        if (currentState === "error" && sandbox.recoverable !== false) {
+          if (options.allowRecover !== true) throw new SandboxOperationError(SANDBOX_RECOVERY_REQUIRED_MESSAGE, "SANDBOX_RECOVERY_REQUIRED")
+          await sandbox.recover(remaining())
+          if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
+          return
+        }
+        if (currentState === "started") {
+          if (options.installTools !== false) await ensureTokscaleInstalled(sandbox)
+          return
+        }
+        throw err
+      }
 
       // Last attempt - give up
       if (attempt === maxAttempts - 1) {
-        throw new Error(
-          `Sandbox failed to start after ${maxAttempts} attempts (state change in progress)`
+        throw new SandboxOperationError(
+          `Sandbox failed to start after ${maxAttempts} attempts (state change in progress)`, "SANDBOX_UNAVAILABLE"
         )
       }
 
@@ -228,118 +279,125 @@ export async function createSandboxForChat(
     turnSecretsCreateParams(turnSecrets ?? [])
   )
 
-  await sandbox.process.executeCommand(`mkdir -p ${PATHS.LOGS_DIR}`)
+  try {
+    await sandbox.process.executeCommand(`mkdir -p ${PATHS.LOGS_DIR}`)
 
-  const repoPath = `${PATHS.SANDBOX_HOME}/${repoName}`
+    const repoPath = `${PATHS.SANDBOX_HOME}/${repoName}`
 
-  if (isNewRepo) {
-    await sandbox.process.executeCommand(`mkdir -p ${repoPath}`)
-    await sandbox.process.executeCommand(`cd ${repoPath} && git init -b main`)
-    await sandbox.process.executeCommand(
-      `cd ${repoPath} && git config user.email "agent@simplechat.dev" && git config user.name "Simple Chat Agent"`
-    )
-    await sandbox.process.executeCommand(
-      `cd ${repoPath} && echo "# Project" > README.md && git add . && git commit -m "Initial commit"`
-    )
-    await sandbox.process.executeCommand(
-      `cd ${repoPath} && git checkout -b ${newBranch}`
-    )
-  } else {
-    const cloneUrl = `https://github.com/${owner}/${repoApiName}.git`
-    const git = createSandboxGit(sandbox)
-
-    // A repo the user picked can still be empty (e.g. just created via
-    // "Create repository", no commits pushed yet) — there's nothing to
-    // clone. Seed it the same way NEW_REPOSITORY chats do: init locally and
-    // push, so this push is what creates `main`. That way there's never an
-    // independently-created history on GitHub's side for the sandbox's later
-    // work to conflict with.
-    const existingBranches = await getRepoBranches(githubToken!, owner!, repoApiName!, {
-      paginate: false,
-      perPage: 1,
-    })
-
-    if (existingBranches.length === 0) {
+    if (isNewRepo) {
       await sandbox.process.executeCommand(`mkdir -p ${repoPath}`)
-      await sandbox.process.executeCommand(`cd ${repoPath} && git init -b ${baseBranch}`)
+      await sandbox.process.executeCommand(`cd ${repoPath} && git init -b main`)
       await sandbox.process.executeCommand(
         `cd ${repoPath} && git config user.email "agent@simplechat.dev" && git config user.name "Simple Chat Agent"`
       )
       await sandbox.process.executeCommand(
         `cd ${repoPath} && echo "# Project" > README.md && git add . && git commit -m "Initial commit"`
       )
-      await sandbox.process.executeCommand(`cd ${repoPath} && git remote add origin "${cloneUrl}"`)
-      await git.push(repoPath, githubToken!)
+      await sandbox.process.executeCommand(
+        `cd ${repoPath} && git checkout -b ${newBranch}`
+      )
     } else {
-      await git.clone(cloneUrl, repoPath, baseBranch, undefined, githubToken!)
-    }
+      const cloneUrl = `https://github.com/${owner}/${repoApiName}.git`
+      const git = createSandboxGit(sandbox)
 
-    let gitName = "Simple Chat Agent"
-    let gitEmail = "noreply@example.com"
-    try {
-      const ghRes = await fetch("https://api.github.com/user", {
-        headers: {
-          Authorization: `Bearer ${githubToken}`,
-          Accept: "application/vnd.github.v3+json",
-        },
+      // A repo the user picked can still be empty (e.g. just created via
+      // "Create repository", no commits pushed yet) — there's nothing to
+      // clone. Seed it the same way NEW_REPOSITORY chats do: init locally and
+      // push, so this push is what creates `main`. That way there's never an
+      // independently-created history on GitHub's side for the sandbox's later
+      // work to conflict with.
+      const existingBranches = await getRepoBranches(githubToken!, owner!, repoApiName!, {
+        paginate: false,
+        perPage: 1,
       })
-      if (ghRes.ok) {
-        const ghUser = await ghRes.json()
-        gitName = ghUser.name || ghUser.login
-        gitEmail = `${ghUser.login}@users.noreply.github.com`
-      }
-    } catch {
-      /* use defaults */
-    }
-    await sandbox.process.executeCommand(
-      `cd ${repoPath} && git config user.email "${gitEmail}" && git config user.name "${gitName}"`
-    )
 
-    // Branch setup: either restore existing branch from remote or create new
-    if (restoreExistingBranch) {
-      try {
-        await git.fetchBranch(repoPath, newBranch, githubToken!)
-        await git.checkoutBranch(repoPath, newBranch)
-        branchRestored = true
-      } catch (err) {
-        // Could genuinely mean the branch doesn't exist on remote yet (never
-        // pushed) — but could also be a transient fetch/checkout failure that
-        // leaves us falling back to a stale `baseBranch` tip instead of the
-        // branch's real prior state. Log it so that divergence (silently
-        // committing on top of a stale tip, then failing to push later with
-        // "non-fast-forward") is diagnosable instead of vanishing here.
-        console.error(
-          `[sandbox] Branch restore failed for "${newBranch}" (falling back to baseBranch "${baseBranch}"):`,
-          err
+      if (existingBranches.length === 0) {
+        await sandbox.process.executeCommand(`mkdir -p ${repoPath}`)
+        await sandbox.process.executeCommand(`cd ${repoPath} && git init -b ${baseBranch}`)
+        await sandbox.process.executeCommand(
+          `cd ${repoPath} && git config user.email "agent@simplechat.dev" && git config user.name "Simple Chat Agent"`
         )
+        await sandbox.process.executeCommand(
+          `cd ${repoPath} && echo "# Project" > README.md && git add . && git commit -m "Initial commit"`
+        )
+        await sandbox.process.executeCommand(`cd ${repoPath} && git remote add origin "${cloneUrl}"`)
+        await git.push(repoPath, githubToken!)
+      } else {
+        await git.clone(cloneUrl, repoPath, baseBranch, undefined, githubToken!)
+      }
+
+      let gitName = "Simple Chat Agent"
+      let gitEmail = "noreply@example.com"
+      try {
+        const ghRes = await fetch("https://api.github.com/user", {
+          headers: {
+            Authorization: `Bearer ${githubToken}`,
+            Accept: "application/vnd.github.v3+json",
+          },
+        })
+        if (ghRes.ok) {
+          const ghUser = await ghRes.json()
+          gitName = ghUser.name || ghUser.login
+          gitEmail = `${ghUser.login}@users.noreply.github.com`
+        }
+      } catch {
+        /* use defaults */
+      }
+      await sandbox.process.executeCommand(
+        `cd ${repoPath} && git config user.email "${gitEmail}" && git config user.name "${gitName}"`
+      )
+
+      // Branch setup: either restore existing branch from remote or create new
+      if (restoreExistingBranch) {
+        try {
+          await git.fetchBranch(repoPath, newBranch, githubToken!)
+          await git.checkoutBranch(repoPath, newBranch)
+          branchRestored = true
+        } catch (err) {
+          // Could genuinely mean the branch doesn't exist on remote yet (never
+          // pushed) — but could also be a transient fetch/checkout failure that
+          // leaves us falling back to a stale `baseBranch` tip instead of the
+          // branch's real prior state. Log it so that divergence (silently
+          // committing on top of a stale tip, then failing to push later with
+          // "non-fast-forward") is diagnosable instead of vanishing here.
+          console.error(
+            `[sandbox] Branch restore failed for "${newBranch}" (falling back to baseBranch "${baseBranch}"):`,
+            err
+          )
+          await git.createBranch(repoPath, newBranch)
+          await git.checkoutBranch(repoPath, newBranch)
+          branchRestored = false
+        }
+      } else {
         await git.createBranch(repoPath, newBranch)
         await git.checkoutBranch(repoPath, newBranch)
-        branchRestored = false
       }
-    } else {
-      await git.createBranch(repoPath, newBranch)
-      await git.checkoutBranch(repoPath, newBranch)
     }
-  }
 
-  let previewUrlPattern: string | undefined
-  try {
-    const previewLink = await sandbox.getPreviewLink(SANDBOX_CONFIG.DEFAULT_PREVIEW_PORT)
-    previewUrlPattern = previewLink.url.replace(
-      String(SANDBOX_CONFIG.DEFAULT_PREVIEW_PORT),
-      "{port}"
-    )
-  } catch {
-    /* preview URLs not available */
-  }
+    let previewUrlPattern: string | undefined
+    try {
+      const previewLink = await sandbox.getPreviewLink(SANDBOX_CONFIG.DEFAULT_PREVIEW_PORT)
+      previewUrlPattern = previewLink.url.replace(
+        String(SANDBOX_CONFIG.DEFAULT_PREVIEW_PORT),
+        "{port}"
+      )
+    } catch {
+      /* preview URLs not available */
+    }
 
-  return {
-    sandbox,
-    sandboxId: sandbox.id,
-    branch: newBranch,
-    previewUrlPattern,
-    repoName,
-    branchRestored,
+    return {
+      sandbox,
+      sandboxId: sandbox.id,
+      branch: newBranch,
+      previewUrlPattern,
+      repoName,
+      branchRestored,
+    }
+  } catch (error) {
+    // Creation succeeded but setup did not; callers have no handle to clean up.
+    console.warn(`[sandbox] Setup failed for sandbox ${sandbox.id}:`, sandboxErrorDetails(error))
+    await deleteSandboxQuietly(daytona, sandbox.id)
+    throw error
   }
 }
 
@@ -376,7 +434,14 @@ export interface EnsureSandboxRunningOptions {
 export interface EnsuredSandboxRunning extends CreatedSandbox {
   /** True if a new sandbox had to be created; false if the existing one was reused. */
   createdSandbox: boolean
+  /** Fresh resume pointer when another request attached the sandbox we reuse. */
+  resolvedSessionId?: string | null
 }
+
+// API workers live at most five minutes. A dead creator can be replaced after
+// seven; attachment is fenced by its claim even if a late worker returns.
+const SANDBOX_CREATION_STALE_MS = 7 * 60_000
+const SANDBOX_CREATION_WAIT_MS = 120_000
 
 /**
  * Ensure a chat has a live, started sandbox: reuse the chat's existing one if
@@ -389,10 +454,9 @@ export interface EnsuredSandboxRunning extends CreatedSandbox {
  * concerns layered on top (see `recreateChatSandbox` and `ensureSandboxForChat`
  * for callers that add their own extra bookkeeping on top of this).
  *
- * KNOWN GAP: no locking/idempotency around creation — two concurrent callers
- * for the same chat could both decide there's nothing to reuse and each
- * create their own sandbox. Deliberately skipped for now; revisit if this
- * becomes a real race in practice.
+ * Allocation is serialized by a short database claim, without holding a
+ * transaction open during Daytona calls. Waiting requests reread the chat
+ * and reuse the winner; stale workers cannot overwrite a newer attachment.
  *
  * Returns null for the one genuinely unrecoverable case: a cloned repo with
  * no GitHub token to (re)clone from.
@@ -404,8 +468,10 @@ export async function ensureSandboxRunning(
 
   // Reuse the chat's existing sandbox if it's still there.
   if (chat.sandboxId) {
-    try {
-      const sandbox = await daytona.get(chat.sandboxId)
+    // Only a lookup 404 proves deletion. A failed start or recovery must
+    // preserve the original sandbox and its session, even if it returns 404.
+    const sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)
+    if (!(sandbox instanceof Response)) {
       await ensureSandboxStarted(sandbox)
       return {
         sandbox,
@@ -415,61 +481,94 @@ export async function ensureSandboxRunning(
         repoName: "project",
         createdSandbox: false,
       }
-    } catch {
-      // The recorded sandbox is gone (deleted out from under us, or Daytona
-      // auto-deleted it). Fall through and create a fresh one below,
-      // restoring the branch if we have one.
-      console.log(`[sandbox] Sandbox ${chat.sandboxId} not found for chat ${chat.id}; creating a new one`)
+    }
+    console.warn(`[sandbox] Sandbox ${chat.sandboxId} confirmed missing for chat ${chat.id}; creating a new one`)
+  }
+
+  const deadline = Date.now() + SANDBOX_CREATION_WAIT_MS
+  const claimId = randomUUID()
+  while (Date.now() < deadline) {
+    const current = await prisma.chat.findUnique({ where: { id: chat.id }, select: {
+      userId: true, repo: true, baseBranch: true, branch: true, sandboxId: true,
+      previewUrlPattern: true, sessionId: true, status: true, queueDispatchId: true,
+      sandboxCreationClaimId: true, sandboxCreationClaimedAt: true, updatedAt: true,
+    } })
+    if (!current || current.userId !== userId) throw new SandboxOperationError("Chat changed before sandbox creation.", "SANDBOX_UNAVAILABLE")
+    // The input may predate another request's completed creation/replacement.
+    if (current.sandboxId && current.sandboxId !== chat.sandboxId) {
+      const existing = await getSandboxOrExpired(daytona, current.sandboxId)
+      if (!(existing instanceof Response)) {
+        await ensureSandboxStarted(existing)
+        return { sandbox: existing, sandboxId: current.sandboxId, branch: current.branch ?? "",
+          previewUrlPattern: current.previewUrlPattern ?? undefined, repoName: "project",
+          createdSandbox: false, resolvedSessionId: current.sessionId }
+      }
+    }
+    if (current.status === "running" || /^(cleanup|replace):/.test(current.queueDispatchId ?? "")) {
+      throw new SandboxOperationError("Chat is busy. Try again after the current operation finishes.", "SANDBOX_UNAVAILABLE")
+    }
+    const claimed = await prisma.chat.updateMany({
+      where: { id: chat.id, userId, sandboxId: current.sandboxId, updatedAt: current.updatedAt,
+        sandboxCreationClaimId: current.sandboxCreationClaimId, status: { not: "running" },
+        backgroundSessionId: null, activeAssistantMessageId: null, queueDispatchId: current.queueDispatchId,
+        OR: [{ sandboxCreationClaimId: null }, { sandboxCreationClaimedAt: { lt: new Date(Date.now() - SANDBOX_CREATION_STALE_MS) } }] },
+      data: { sandboxCreationClaimId: claimId, sandboxCreationClaimedAt: new Date(),
+        ...(current.status === "creating" && current.sandboxCreationClaimId && current.sandboxCreationClaimedAt &&
+          current.sandboxCreationClaimedAt.getTime() < Date.now() - SANDBOX_CREATION_STALE_MS ? { status: "ready" } : {}) },
+    })
+    if (claimed.count !== 1) { await sleep(250); continue }
+    let created: CreatedSandbox | undefined
+    let attached = false
+    try {
+      if (current.repo !== NEW_REPOSITORY && !githubToken) {
+        const unavailable = await prisma.chat.updateMany({ where: { id: chat.id, sandboxId: current.sandboxId, sandboxCreationClaimId: claimId },
+          data: { sandboxId: null, branch: null, previewUrlPattern: null, status: "error" } })
+        if (unavailable.count !== 1) throw new SandboxOperationError("Chat changed before sandbox creation.", "SANDBOX_UNAVAILABLE")
+        return null
+      }
+      created = await createSandboxForChat({ daytona, repo: current.repo, baseBranch: current.baseBranch,
+        newBranch: current.branch ?? newBranchHint ?? `agent/${randomUUID().slice(0, 8)}`,
+        githubToken: githubToken ?? undefined, userId, restoreExistingBranch: !!current.branch,
+        turnSecrets, memory: resources?.memory, disk: resources?.disk })
+      if (current.repo !== NEW_REPOSITORY) await installSkillsForRepo(created.sandbox, userId, current.repo)
+      const association = await prisma.chat.updateMany({
+        where: { id: chat.id, sandboxId: current.sandboxId, sandboxCreationClaimId: claimId,
+          status: { not: "running" }, backgroundSessionId: null, activeAssistantMessageId: null },
+        data: { sandboxId: created.sandboxId, branch: created.branch, previewUrlPattern: created.previewUrlPattern ?? null,
+          sessionId: null, sandboxCreationClaimId: null, sandboxCreationClaimedAt: null },
+      })
+      attached = association.count === 1
+      if (!attached) throw new SandboxOperationError("Chat changed before its sandbox could be attached.", "SANDBOX_UNAVAILABLE")
+      // A send may have claimed the chat while an auxiliary start was working.
+      // Preserve its creating status rather than allowing a second send in.
+      await prisma.chat.updateMany({ where: { id: chat.id, sandboxId: created.sandboxId,
+        status: { in: ["pending", "error"] }, backgroundSessionId: null, activeAssistantMessageId: null }, data: { status: "ready" } })
+      return { ...created, createdSandbox: true, resolvedSessionId: null }
+    } catch (error) {
+      if (created && !attached) {
+        try {
+          // A lost database response can mean attachment actually committed.
+          // Delete only after confirming this allocation is not referenced.
+          const owner = await prisma.chat.findUnique({ where: { id: chat.id }, select: { sandboxId: true } })
+          if (owner?.sandboxId !== created.sandboxId) await deleteSandboxQuietly(daytona, created.sandboxId)
+        } catch (cleanupError) {
+          // Retain compute when attachment cannot be checked; deleting might
+          // destroy a sandbox whose attachment committed successfully.
+          console.error("[sandbox] Could not check failed sandbox attachment:", { chatId: chat.id, sandboxId: created.sandboxId, ...sandboxErrorDetails(cleanupError) })
+        }
+      }
+      throw error
+    } finally {
+      try {
+        await prisma.chat.updateMany({ where: { id: chat.id, sandboxCreationClaimId: claimId },
+          data: { sandboxCreationClaimId: null, sandboxCreationClaimedAt: null } })
+      } catch (error) {
+        // A dead database must not mask the original failure; the lease expires.
+        console.error("[sandbox] Could not release sandbox creation claim:", { chatId: chat.id, claimId, ...sandboxErrorDetails(error) })
+      }
     }
   }
-
-  const isNewRepo = chat.repo === NEW_REPOSITORY || chat.repo === "__new__"
-
-  if (!isNewRepo && !githubToken) {
-    await prisma.chat.update({
-      where: { id: chat.id },
-      data: { sandboxId: null, branch: null, previewUrlPattern: null, status: "error" },
-    })
-    return null
-  }
-
-  await prisma.chat.update({ where: { id: chat.id }, data: { status: "creating" } })
-
-  const restoreExistingBranch = !!chat.branch
-  const newBranch = chat.branch ?? newBranchHint ?? `agent/${randomUUID().slice(0, 8)}`
-
-  const created = await createSandboxForChat({
-    daytona,
-    repo: chat.repo,
-    baseBranch: chat.baseBranch ?? "main",
-    newBranch,
-    githubToken: githubToken ?? undefined,
-    userId,
-    restoreExistingBranch,
-    turnSecrets,
-    memory: resources?.memory,
-    disk: resources?.disk,
-  })
-
-  // Freshly created sandbox: no agent conversation history on disk, so any
-  // stale session pointer must be dropped (same reasoning as ensure-sandbox.ts)
-  // or the next turn's "resume" would point at a session the CLI can't find.
-  await prisma.chat.update({
-    where: { id: chat.id },
-    data: {
-      sandboxId: created.sandboxId,
-      branch: created.branch,
-      previewUrlPattern: created.previewUrlPattern ?? null,
-      sessionId: null,
-      status: "ready",
-    },
-  })
-
-  if (chat.repo !== NEW_REPOSITORY) {
-    await installSkillsForRepo(created.sandbox, userId, chat.repo)
-  }
-
-  return { ...created, createdSandbox: true }
+  throw new SandboxOperationError("Sandbox is still being prepared. Try again shortly.", "SANDBOX_UNAVAILABLE")
 }
 
 export interface RecreateChatSandboxOptions {
@@ -579,7 +678,7 @@ export async function deleteSandboxQuietly(
     const sandbox = await daytona.get(sandboxId)
     await sandbox.delete()
   } catch (err) {
-    console.error("[sandbox] Failed to delete sandbox:", sandboxId, err)
+    console.error("[sandbox] Failed to delete sandbox:", sandboxId, sandboxErrorDetails(err))
   }
 }
 

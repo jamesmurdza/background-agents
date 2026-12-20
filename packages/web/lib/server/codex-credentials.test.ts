@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 const { refreshCodexTokens, revokeCodexToken, pruneCodexSecrets } = vi.hoisted(() => ({
   refreshCodexTokens: vi.fn(),
@@ -99,6 +99,10 @@ vi.mock("@/lib/db/prisma", () => ({
 import {
   resolveCodexAuthJson,
   applyCodexSubscription,
+  applyCodexCredentials,
+  resolveSharedCodexAuthJson,
+  isCodexSharedPoolAvailable,
+  SharedCodexUnavailableError,
   storeCodexCredential,
   readCodexCredential,
   disconnectCodex,
@@ -220,6 +224,129 @@ describe("applyCodexSubscription", () => {
     )
     expect(out.OPENAI_API_KEY).toBe("sk-1")
     expect(out.ANTHROPIC_API_KEY).toBe("sk-ant")
+  })
+})
+
+describe("shared Codex pool", () => {
+  const ORIGINAL_DONOR_ENV = process.env.CODEX_SHARED_POOL_USER_ID
+
+  afterEach(() => {
+    if (ORIGINAL_DONOR_ENV === undefined) delete process.env.CODEX_SHARED_POOL_USER_ID
+    else process.env.CODEX_SHARED_POOL_USER_ID = ORIGINAL_DONOR_ENV
+  })
+
+  describe("isCodexSharedPoolAvailable", () => {
+    it("is false when no donor is configured", async () => {
+      delete process.env.CODEX_SHARED_POOL_USER_ID
+      expect(await isCodexSharedPoolAvailable()).toBe(false)
+    })
+
+    it("is false when the donor is configured but never connected", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      expect(await isCodexSharedPoolAvailable()).toBe(false)
+    })
+
+    it("is false when the donor's subscription needs reconnecting", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ status: "needs_reconnect" }))
+      expect(await isCodexSharedPoolAvailable()).toBe(false)
+    })
+
+    it("is true when the donor has a usable subscription", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred())
+      expect(await isCodexSharedPoolAvailable()).toBe(true)
+    })
+  })
+
+  describe("resolveSharedCodexAuthJson", () => {
+    it("returns null when the pool isn't configured", async () => {
+      delete process.env.CODEX_SHARED_POOL_USER_ID
+      expect(await resolveSharedCodexAuthJson()).toBeNull()
+    })
+
+    it("throws when a donor is configured but has no usable subscription", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await expect(resolveSharedCodexAuthJson()).rejects.toBeInstanceOf(SharedCodexUnavailableError)
+    })
+
+    it("renders the donor's auth.json, carrying the placeholder refresh token", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      const authJson = await resolveSharedCodexAuthJson()
+      expect(authJson).toContain(CODEX_PLACEHOLDER_REFRESH_TOKEN)
+      expect(authJson).not.toContain("rt.DONOR-REAL-GRANT")
+    })
+  })
+
+  describe("applyCodexCredentials", () => {
+    it("falls back to the shared pool when the user has neither a subscription nor an API key", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      const out = await applyCodexCredentials({}, "u1", "codex", "gpt-5.1-codex")
+      expect(out.useSharedCodex).toBe(true)
+      expect(out.credentials.CODEX_CREDENTIALS).toContain(CODEX_PLACEHOLDER_REFRESH_TOKEN)
+      expect(out.credentials.CODEX_CREDENTIALS).not.toContain("rt.DONOR-REAL-GRANT")
+    })
+
+    it("prefers the user's own subscription over the shared pool", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      await storeCodexCredential("u1", cred({ refresh_token: "rt.OWN-REAL-GRANT" }))
+      const out = await applyCodexCredentials(
+        { CODEX_CREDENTIALS: JSON.stringify(cred({ refresh_token: "rt.OWN-REAL-GRANT" })) },
+        "u1",
+        "codex",
+        "gpt-5.1-codex"
+      )
+      expect(out.useSharedCodex).toBe(false)
+      expect(out.credentials.CODEX_CREDENTIALS).not.toContain("rt.DONOR-REAL-GRANT")
+    })
+
+    it("prefers the user's own API key over the shared pool", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      const out = await applyCodexCredentials(
+        { OPENAI_API_KEY: "sk-own" },
+        "u1",
+        "codex",
+        "gpt-5.1-codex"
+      )
+      expect(out.useSharedCodex).toBe(false)
+      expect(out.credentials.CODEX_CREDENTIALS).toBeUndefined()
+      expect(out.credentials.OPENAI_API_KEY).toBe("sk-own")
+    })
+
+    it("never touches credentials for a non-codex agent, even with a pool configured", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      const out = await applyCodexCredentials({}, "u1", "claude-code", "sonnet")
+      expect(out.useSharedCodex).toBe(false)
+      expect(out.credentials.CODEX_CREDENTIALS).toBeUndefined()
+    })
+
+    it("never touches credentials for a custom codex endpoint, even with a pool configured", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ refresh_token: "rt.DONOR-REAL-GRANT" }))
+      const out = await applyCodexCredentials({}, "u1", "codex", "endpoint:c1")
+      expect(out.useSharedCodex).toBe(false)
+      expect(out.credentials.CODEX_CREDENTIALS).toBeUndefined()
+    })
+
+    it("throws when the pool is configured but the donor's subscription can't serve the run", async () => {
+      process.env.CODEX_SHARED_POOL_USER_ID = "donor"
+      await storeCodexCredential("donor", cred({ status: "needs_reconnect" }))
+      await expect(
+        applyCodexCredentials({}, "u1", "codex", "gpt-5.1-codex")
+      ).rejects.toBeInstanceOf(SharedCodexUnavailableError)
+    })
+
+    it("leaves the run with no credential when the pool isn't configured at all", async () => {
+      delete process.env.CODEX_SHARED_POOL_USER_ID
+      const out = await applyCodexCredentials({}, "u1", "codex", "gpt-5.1-codex")
+      expect(out.useSharedCodex).toBe(false)
+      expect(out.credentials.CODEX_CREDENTIALS).toBeUndefined()
+    })
   })
 })
 

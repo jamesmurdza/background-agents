@@ -1,15 +1,14 @@
 "use client"
 
 import { useEffect, useRef, useState, type ComponentType } from "react"
-import { Check, Loader2 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Loader2 } from "lucide-react"
 import { openOAuthPopup, pollUntilPopupCloses } from "@/lib/popup-poll"
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog"
-import { SettingsRow } from "./shared"
+import { clearIntervalRef, ConnectionStatusBadge, SettingsRow } from "./shared"
 
 type Phase =
   | { kind: "loading" }
-  | { kind: "connected"; error?: string }
+  | { kind: "connected"; readOnly?: boolean; error?: string }
   | { kind: "disconnected"; error?: string }
   | { kind: "awaiting" }
 
@@ -25,6 +24,19 @@ export interface McpConnectionRowConfig {
   connectApi: string
   /** Popup window name, also the postMessage `source` the callback sends. */
   popupName: string
+  /**
+   * The integration can also be linked read-only at the provider (Google
+   * Drive): GET then returns `readOnlyAuthUrl` and, once linked,
+   * `access: "read" | "full"`.
+   */
+  readOnlyOption?: boolean
+}
+
+interface Status {
+  connected: boolean
+  readOnly: boolean
+  url?: string
+  readOnlyUrl?: string
 }
 
 /**
@@ -36,20 +48,17 @@ export interface McpConnectionRowConfig {
  * not just one chat.
  */
 export function McpConnectionRow({ config }: { config: McpConnectionRowConfig }) {
-  const { name, description, icon: Icon, iconUrl, connectApi, popupName } = config
+  const { name, description, icon: Icon, iconUrl, connectApi, popupName, readOnlyOption } = config
   const [phase, setPhase] = useState<Phase>({ kind: "loading" })
   const [confirmOpen, setConfirmOpen] = useState(false)
   const mountedRef = useRef(true)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   function clearPoll() {
-    if (pollRef.current) {
-      clearInterval(pollRef.current)
-      pollRef.current = null
-    }
+    clearIntervalRef(pollRef)
   }
 
-  async function refreshStatus(): Promise<{ connected: boolean; url?: string } | null> {
+  async function refreshStatus(): Promise<Status | null> {
     try {
       const res = await fetch(connectApi)
       if (!res.ok) return null
@@ -57,8 +66,15 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
         connected: boolean
         authUrl?: string
         installUrl?: string
+        access?: "read" | "full"
+        readOnlyAuthUrl?: string
       }
-      return { connected: data.connected, url: data.installUrl ?? data.authUrl }
+      return {
+        connected: data.connected,
+        readOnly: data.access === "read",
+        url: data.installUrl ?? data.authUrl,
+        readOnlyUrl: data.readOnlyAuthUrl,
+      }
     } catch {
       return null
     }
@@ -68,7 +84,11 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
     mountedRef.current = true
     refreshStatus().then((status) => {
       if (!mountedRef.current) return
-      setPhase(status?.connected ? { kind: "connected" } : { kind: "disconnected" })
+      setPhase(
+        status?.connected
+          ? { kind: "connected", readOnly: status.readOnly }
+          : { kind: "disconnected" }
+      )
     })
     return () => {
       mountedRef.current = false
@@ -77,19 +97,20 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function connect() {
+  async function connect({ readOnly = false } = {}) {
     setPhase({ kind: "loading" })
     const status = await refreshStatus()
     if (!mountedRef.current) return
     if (status?.connected) {
-      setPhase({ kind: "connected" })
+      setPhase({ kind: "connected", readOnly: status.readOnly })
       return
     }
-    if (!status?.url) {
+    const url = readOnly ? status?.readOnlyUrl : status?.url
+    if (!url) {
       setPhase({ kind: "disconnected", error: `${name} is not configured on the server` })
       return
     }
-    const popup = openOAuthPopup(status.url, popupName)
+    const popup = openOAuthPopup(url, popupName)
     if (!popup) {
       setPhase({ kind: "disconnected" })
       return
@@ -102,7 +123,7 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
         if (!mountedRef.current) return
         setPhase(
           finished?.connected
-            ? { kind: "connected" }
+            ? { kind: "connected", readOnly: finished.readOnly }
             : { kind: "disconnected", error: `${name} wasn't connected. Please try again.` }
         )
       },
@@ -155,14 +176,9 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
       <div className="flex items-center justify-between gap-4">
         <div className="text-xs">
           {phase.kind === "connected" && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium",
-                "border-green-600/30 bg-green-600/10 text-green-700 dark:text-green-400"
-              )}
-            >
-              <Check className="h-3 w-3" />
-              Connected
+            <span className="inline-flex items-center gap-1.5">
+              <ConnectionStatusBadge variant="connected" />
+              {phase.readOnly && <span className="text-muted-foreground">Read-only</span>}
             </span>
           )}
           {phase.kind === "disconnected" && (
@@ -181,15 +197,27 @@ export function McpConnectionRow({ config }: { config: McpConnectionRowConfig })
             Disconnect
           </button>
         ) : !isAwaiting ? (
-          <button
-            type="button"
-            onClick={connect}
-            disabled={isBusy}
-            className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
-          >
-            {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
-            Connect
-          </button>
+          <div className="flex items-center gap-3">
+            {readOnlyOption && (
+              <button
+                type="button"
+                onClick={() => connect({ readOnly: true })}
+                disabled={isBusy}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline disabled:opacity-50"
+              >
+                Connect read-only
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => connect()}
+              disabled={isBusy}
+              className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+            >
+              {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+              Connect
+            </button>
+          </div>
         ) : null}
       </div>
 

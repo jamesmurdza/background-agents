@@ -5,7 +5,8 @@
  *
  * Replaces the old full-screen McpServersModal. Behaves like RepoCombobox:
  * a single button in the chat input opens a search dropdown over the servers
- * we support (GitHub App, Gmail and the vendor-hosted servers in MCP_VENDORS).
+ * we support (GitHub App, Gmail, Google Drive and the vendor-hosted servers in
+ * MCP_VENDORS).
  * Clicking a row toggles connect/disconnect; a checkmark marks rows currently
  * attached to this chat.
  */
@@ -18,15 +19,20 @@ import {
   Github,
   Loader2,
   Plug,
-  Settings,
-  Trash2,
 } from "lucide-react"
-import { type ComponentType, type ReactNode, type SyntheticEvent, useCallback, useEffect, useMemo, useState } from "react"
+import { type ComponentType, useCallback, useEffect, useMemo, useState } from "react"
 import {
   GMAIL_MCP_QUALIFIED_NAME,
+  GMAIL_POLICY_PRESETS,
   type GmailToolPolicy,
   parseGmailToolPolicy,
 } from "@background-agents/mcp/gmail/policy"
+import {
+  GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_DRIVE_POLICY_PRESETS,
+  type GoogleDriveToolPolicy,
+  parseGoogleDriveToolPolicy,
+} from "@background-agents/mcp/google-drive/policy"
 import { MCP_VENDORS, vendorQualifiedName } from "@background-agents/mcp"
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog"
 import type { PendingMcpServer } from "@/lib/storage"
@@ -38,14 +44,15 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { GmailIcon } from "@/components/icons/gmail-icon"
+import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
 import { ComboboxTriggerButton } from "./ComboboxTriggerButton"
 import { GmailSettingsDialog } from "./GmailSettingsDialog"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  type GoogleDriveAccountAccess,
+  GoogleDriveSettingsDialog,
+} from "./GoogleDriveSettingsDialog"
+import { RowSettingsButton, RowSettingsMenu, UnlinkMenuItem } from "./McpServerRowControls"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   Popover,
   PopoverContent,
@@ -90,6 +97,9 @@ interface AccountStatus {
   installUrl?: string
   authUrl?: string
   installationId?: string
+  /** Google Drive only: how the account is linked, and the read-only consent URL. */
+  access?: GoogleDriveAccountAccess
+  readOnlyAuthUrl?: string
 }
 
 const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
@@ -112,6 +122,16 @@ const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
     connectApi: "/api/mcp/connect/gmail",
     attachPath: "gmail",
     popupName: "gmail-oauth",
+  },
+  {
+    slug: GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+    name: "Google Drive",
+    description: "Find, read, create and organize files, scoped per chat",
+    iconUrl: null,
+    icon: GoogleDriveIcon,
+    connectApi: "/api/mcp/connect/google-drive",
+    attachPath: "google-drive",
+    popupName: "google-drive-oauth",
   },
   // Vendor-hosted servers we log in to over OAuth (Linear, Notion, ...).
   ...MCP_VENDORS.map(
@@ -240,6 +260,7 @@ export function McpServersCombobox({
   const githubInstallationId = accountStatus[GITHUB_QUALIFIED_NAME]?.installationId ?? null
 
   const [gmailSettingsOpen, setGmailSettingsOpen] = useState(false)
+  const [driveSettingsOpen, setDriveSettingsOpen] = useState(false)
   const [unlinkRequest, setUnlinkRequest] = useState<UnlinkRequest | null>(null)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -249,13 +270,30 @@ export function McpServersCombobox({
     return m
   }, [connected])
 
-  const gmailServer = connectedByName.get(GMAIL_MCP_QUALIFIED_NAME) ?? null
+  const gmailServer = isDraft ? undefined : connectedByName.get(GMAIL_MCP_QUALIFIED_NAME)
+  const pendingGmail = isDraft ? pendingServers?.find((s) => s.slug === GMAIL_MCP_QUALIFIED_NAME) : undefined
   // Keyed on the policy's content so a refetch of the same rows doesn't reset
   // unsaved edits in the open settings dialog.
-  const gmailPolicyJson = gmailServer ? JSON.stringify(gmailServer.toolPolicy ?? null) : null
+  const gmailPolicyJson = pendingGmail
+    ? JSON.stringify(pendingGmail.toolPolicy ?? GMAIL_POLICY_PRESETS.readDraft)
+    : gmailServer ? JSON.stringify(gmailServer.toolPolicy ?? null) : null
   const gmailPolicy = useMemo(
     () => (gmailPolicyJson === null ? null : parseGmailToolPolicy(JSON.parse(gmailPolicyJson))),
     [gmailPolicyJson]
+  )
+  const driveServer = isDraft ? undefined : connectedByName.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME)
+  const pendingDrive = isDraft ? pendingServers?.find((s) => s.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME) : undefined
+  const driveAccountAccess = accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.access
+  const defaultDraftDrivePolicy = GOOGLE_DRIVE_POLICY_PRESETS[
+    driveAccountAccess === "read" ? "readOnly" : "readCreate"
+  ]
+  const drivePolicyJson = pendingDrive
+    ? JSON.stringify(pendingDrive.toolPolicy ?? defaultDraftDrivePolicy)
+    : driveServer ? JSON.stringify(driveServer.toolPolicy ?? null) : null
+  const drivePolicy = useMemo(
+    () =>
+      drivePolicyJson === null ? null : parseGoogleDriveToolPolicy(JSON.parse(drivePolicyJson)),
+    [drivePolicyJson]
   )
 
   const loadConnectedFor = useCallback(async (id: string) => {
@@ -366,9 +404,14 @@ export function McpServersCombobox({
       // chat is the only part that needs a real entity id — on a draft, just
       // stage it instead of forcing materialization.
       if (isDraft) {
+        const toolPolicy = server.slug === GMAIL_MCP_QUALIFIED_NAME
+          ? GMAIL_POLICY_PRESETS.readDraft
+          : server.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME
+            ? GOOGLE_DRIVE_POLICY_PRESETS[status.access === "read" ? "readOnly" : "readCreate"]
+            : undefined
         updatePendingServers((prev) => [
           ...prev,
-          { slug: server.slug, name: server.name, iconUrl: server.iconUrl, attachPath: server.attachPath },
+          { slug: server.slug, name: server.name, iconUrl: server.iconUrl, attachPath: server.attachPath, toolPolicy },
         ])
         return
       }
@@ -393,6 +436,7 @@ export function McpServersCombobox({
     try {
       const res = await fetch(server.connectApi, { method: "DELETE" })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (isDraft) updatePendingServers((prev) => prev.filter((item) => item.slug !== server.slug))
       await Promise.all([loadAccountStatus(), loadConnected()])
     } catch (err) {
       console.error(`[McpServersCombobox] ${server.name} unlink failed:`, err)
@@ -403,7 +447,26 @@ export function McpServersCombobox({
   }
 
   /** Throws a user-facing message so the settings dialog can show it. */
-  async function handleUpdateToolPolicy(serverId: string, toolPolicy: GmailToolPolicy) {
+  async function saveToolPolicy(
+    slug: string,
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+  ) {
+    if (isDraft && pendingSlugs.has(slug) && onPendingServersChange) {
+      updatePendingServers((prev) => prev.map((server) =>
+        server.slug === slug ? { ...server, toolPolicy } : server
+      ))
+      return
+    }
+    const server = isDraft ? undefined : connectedByName.get(slug)
+    if (!server) throw new Error("This MCP server is no longer attached")
+    await handleUpdateToolPolicy(server, toolPolicy)
+  }
+
+  async function handleUpdateToolPolicy(
+    server: ConnectedServer,
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+  ) {
+    const serverId = server.id
     let res: Response
     try {
       res = await fetch(`${apiBase}/${effectiveId}/mcp-servers/${serverId}`, {
@@ -418,7 +481,7 @@ export function McpServersCombobox({
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) as { error?: string } | null
       console.error("[McpServersCombobox] tool policy update failed:", res.status, data?.error)
-      throw new Error(data?.error || "Couldn't save Gmail settings")
+      throw new Error(data?.error || `Couldn't save ${server.displayName} settings`)
     }
     setConnected((prev) =>
       prev.map((s) => (s.id === serverId ? { ...s, toolPolicy } : s))
@@ -430,6 +493,28 @@ export function McpServersCombobox({
     // into the dialog.
     setOpen(false)
     setGmailSettingsOpen(true)
+  }
+
+  function openDriveSettings() {
+    setOpen(false)
+    setDriveSettingsOpen(true)
+  }
+
+  /**
+   * Re-run Google's consent for Drive with the other access level. The
+   * callback replaces the stored link, so every chat and job follows it.
+   */
+  async function handleChangeDriveAccess(access: GoogleDriveAccountAccess) {
+    const status = accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]
+    const url = access === "read" ? status?.readOnlyAuthUrl : status?.authUrl
+    if (!url) throw new Error("Google Drive is not configured on the server")
+    const popup = openOAuthPopup(url, "google-drive-oauth")
+    if (!popup) throw new Error("Allow popups for this site, then try again.")
+    await waitForPopup(popup, "google-drive-oauth")
+    const next = (await loadAccountStatus())[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]
+    if (next?.access !== access) {
+      throw new Error("Google Drive access wasn't changed. Please try again.")
+    }
   }
 
   // ---------- render ----------
@@ -591,11 +676,19 @@ export function McpServersCombobox({
                       </RowSettingsMenu>
                     )}
                     {s.slug === GMAIL_MCP_QUALIFIED_NAME &&
-                      (connectedServer || accountStatus[s.slug]?.connected) && (
+                      (isConn || accountStatus[s.slug]?.connected) && (
                         <RowSettingsButton
                           label="Gmail settings"
                           disabled={isBusy}
                           onClick={openGmailSettings}
+                        />
+                      )}
+                    {s.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME &&
+                      (isConn || accountStatus[s.slug]?.connected) && (
+                        <RowSettingsButton
+                          label="Google Drive settings"
+                          disabled={isBusy}
+                          onClick={openDriveSettings}
                         />
                       )}
                     {/* Status indicator */}
@@ -627,11 +720,7 @@ export function McpServersCombobox({
       open={gmailSettingsOpen}
       onClose={() => setGmailSettingsOpen(false)}
       policy={gmailPolicy}
-      onSave={(policy) =>
-        gmailServer
-          ? handleUpdateToolPolicy(gmailServer.id, policy)
-          : Promise.reject(new Error("Gmail is no longer attached"))
-      }
+      onSave={(policy) => saveToolPolicy(GMAIL_MCP_QUALIFIED_NAME, policy)}
       onDisconnectAccount={
         accountStatus[GMAIL_MCP_QUALIFIED_NAME]?.connected
           ? () =>
@@ -647,12 +736,35 @@ export function McpServersCombobox({
       entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
       isMobile={isMobile}
     />
+    <GoogleDriveSettingsDialog
+      open={driveSettingsOpen}
+      onClose={() => setDriveSettingsOpen(false)}
+      policy={drivePolicy}
+      onSave={(policy) => saveToolPolicy(GOOGLE_DRIVE_MCP_QUALIFIED_NAME, policy)}
+      accountAccess={driveAccountAccess}
+      onChangeAccountAccess={handleChangeDriveAccess}
+      onDisconnectAccount={
+        accountStatus[GOOGLE_DRIVE_MCP_QUALIFIED_NAME]?.connected
+          ? () =>
+              setUnlinkRequest({
+                server: FIRST_PARTY_BY_SLUG.get(GOOGLE_DRIVE_MCP_QUALIFIED_NAME)!,
+                title: "Disconnect Google Drive?",
+                description:
+                  "Google Drive MCP will be removed from every chat and scheduled job. You can reconnect it at any time.",
+                confirmLabel: "Disconnect",
+              })
+          : undefined
+      }
+      entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
+      isMobile={isMobile}
+    />
     <ConfirmDialog
       open={!!unlinkRequest}
       onClose={() => setUnlinkRequest(null)}
       onConfirm={() => {
         if (!unlinkRequest) return
         setGmailSettingsOpen(false)
+        setDriveSettingsOpen(false)
         void handleUnlinkAccount(unlinkRequest.server)
       }}
       title={unlinkRequest?.title ?? ""}
@@ -665,94 +777,3 @@ export function McpServersCombobox({
   )
 }
 
-const ROW_SETTINGS_BUTTON =
-  "p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
-
-/**
- * Keeps events inside a row control from reaching the enclosing CommandItem.
- * React bubbles events through portals along the component tree, so without
- * this a click (or Enter) inside a portaled menu also fires cmdk's row
- * select, which toggles the server off.
- */
-function RowControl({ children }: { children: ReactNode }) {
-  const stop = (e: SyntheticEvent) => e.stopPropagation()
-  return (
-    <div
-      className="contents"
-      onClick={stop}
-      onPointerDown={stop}
-      onPointerUp={stop}
-      onKeyDown={stop}
-    >
-      {children}
-    </div>
-  )
-}
-
-/** Gear button that opens a settings dialog for a first-party row. */
-function RowSettingsButton({
-  label,
-  disabled,
-  onClick,
-}: {
-  label: string
-  disabled: boolean
-  onClick: () => void
-}) {
-  return (
-    <RowControl>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        className={ROW_SETTINGS_BUTTON}
-        aria-label={label}
-        title={label}
-      >
-        <Settings className="h-3.5 w-3.5" />
-      </button>
-    </RowControl>
-  )
-}
-
-/** Gear button + dropdown on a first-party row. */
-function RowSettingsMenu({
-  label,
-  disabled,
-  children,
-}: {
-  label: string
-  disabled: boolean
-  children: ReactNode
-}) {
-  return (
-    <RowControl>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            disabled={disabled}
-            className={ROW_SETTINGS_BUTTON}
-            aria-label={label}
-            title={label}
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">{children}</DropdownMenuContent>
-      </DropdownMenu>
-    </RowControl>
-  )
-}
-
-function UnlinkMenuItem({ label, onSelect }: { label: string; onSelect: () => void }) {
-  return (
-    <DropdownMenuItem
-      onSelect={onSelect}
-      className="flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer rounded-sm text-destructive focus:bg-destructive/10 focus:text-destructive"
-    >
-      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-      {label}
-    </DropdownMenuItem>
-  )
-}

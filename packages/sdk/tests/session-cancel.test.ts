@@ -7,6 +7,19 @@ import type { JobHandle, SandboxJobs } from "@background-agents/sandbox-jobs"
 afterEach(() => vi.restoreAllMocks())
 
 describe("background session cancellation", () => {
+  it("terminates an attached job without writing session metadata", async () => {
+    const handle = { jobId: "known" } as JobHandle
+    const cancel = vi.fn()
+    const executeCommand = vi.fn(async (command: string) => {
+      if (!command.startsWith("cat ")) throw new Error("Disk is full")
+      return { exitCode: 0, output: JSON.stringify({ currentTurn: 1, jobId: "known", launchProtocol: 1 }) }
+    })
+    const jobs = { attach: async () => handle, isAborted: async () => false, cancel } as unknown as SandboxJobs
+    const agent = { name: "test", toolMappings: {}, buildCommand: () => ({ cmd: "true", args: [] }), parse: () => null } satisfies AgentDefinition
+    await createBackgroundSession(agent, { jobs, executeCommand } as CodeAgentSandbox, "/tmp/codeagent-test").cancel({ writeMetadata: false })
+    expect(cancel).toHaveBeenCalledWith(handle, { writeMetadata: false })
+    expect(executeCommand).toHaveBeenCalledTimes(1)
+  })
   it.each([false, true])("records cancellation only after the process confirms it: success=%s", async (success) => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     const handle = { jobId: "job-1" } as JobHandle

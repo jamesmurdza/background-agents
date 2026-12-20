@@ -68,10 +68,11 @@ const crashAgent: AgentDefinition = {
 }
 
 describe.skipIf(!API_KEY)("background turn-manager (fast e2e)", () => {
-  const daytona = new Daytona({ apiKey: API_KEY! })
+  let daytona: Daytona
   let sandbox: Sandbox
 
   beforeAll(async () => {
+    daytona = new Daytona({ apiKey: API_KEY! })
     sandbox = await daytona.create()
   })
 

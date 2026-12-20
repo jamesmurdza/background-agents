@@ -1,17 +1,17 @@
 import { Daytona, type Sandbox as DaytonaSandbox } from "@daytonaio/sdk"
 import { randomUUID } from "node:crypto"
 import { PATHS } from "@/lib/constants"
+import { SandboxOperationError } from "@/lib/sandbox-error"
 import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import {
   decryptUserCredentials,
   getChatWithAuth,
-  internalError,
   notFound,
   serverConfigError,
 } from "@/lib/db/api-helpers"
 import { buildUsageMeta } from "@/lib/server/shared-pool"
-import { toSecretMarker } from "@background-agents/sandbox-secrets"
+import { SandboxSecretsPreparationError, toSecretMarker } from "@background-agents/sandbox-secrets"
 import {
   applyTurnSecretsToEnv,
   ensureTurnSecrets,
@@ -19,6 +19,7 @@ import {
   planTurnSecrets,
   poolSecretOf,
   releaseTurnSecrets,
+  TurnSecretsUnavailableError,
 } from "@/lib/server/turn-secrets"
 import { logActivityAsync } from "@/lib/db/activity-log"
 import { createBackgroundAgentSession, type Agent } from "@/lib/agent-session"
@@ -32,6 +33,7 @@ import {
   uploadFilesToSandbox,
 } from "@/lib/sandbox"
 import type { MessagePayload, SuccessResponse } from "./types"
+import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
 import { resolveSendCredentials } from "./resolve-credentials"
 import { ensureSandboxForChat, type SandboxState } from "./ensure-sandbox"
 import { runPreRunPull } from "./pre-run-pull"
@@ -74,7 +76,7 @@ export async function sendChatTurn({
   // already reserved it; its caller releases/pauses the claim on any failure.
   const resolved = await resolveSendCredentials(userId, payload)
   if (resolved instanceof Response) return resolved
-  const { credentials, githubToken, useSharedClaude, claudeToken } = resolved
+  const { credentials, githubToken, useSharedClaude, useSharedCodex, claudeToken } = resolved
   const customEndpoints = await getUserEndpoints(userId)
 
   if (!claimedPromptId) {
@@ -216,7 +218,7 @@ export async function sendChatTurn({
     await bgSession.start(agentPrompt, history ? { history } : undefined)
 
     logActivityAsync(userId, "message_sent", {
-      chatId, agent: payload.agent, model: payload.model, useSharedClaude,
+      chatId, agent: payload.agent, model: payload.model, useSharedClaude, useSharedCodex,
     })
 
     const response: SuccessResponse = {
@@ -226,11 +228,16 @@ export async function sendChatTurn({
     }
     return Response.json(response)
   } catch (error) {
-    console.error("[chats/messages] Error:", error)
+    const failure = error instanceof SandboxSecretsPreparationError ? new TurnSecretsUnavailableError() : error
+    const failureResponse = () => Response.json({
+      error: failure instanceof Error ? failure.message : "Unknown error",
+      code: failure instanceof SandboxOperationError ? failure.code : "AGENT_ERROR",
+    }, { status: 500 })
+    if (!(failure instanceof TurnSecretsUnavailableError)) console.error("[chats/messages] Error:", failure)
     // Once persisted, a failed start response does not prove the process
     // failed to launch. Keep its durable identity and sandbox so Stop/cron
     // can recover or fence the same attempt before another one is admitted.
-    if (turnPersisted) return internalError(error)
+    if (turnPersisted) return failureResponse()
     try {
       const changed = await prisma.chat.updateMany({
         where: { id: chatId, status: "creating", queueDispatchId: claimedPromptId ?? null },
@@ -244,7 +251,12 @@ export async function sendChatTurn({
         await deleteSandboxQuietly(daytona, state.sandboxId)
       }
     } catch { /* best effort; cron can recover a persisted turn */ }
-    return internalError(error)
+    // The turn refused to run without its secrets (see lib/server/turn-secrets).
+    // A distinct code lets the client offer Retry, then Report.
+    if (failure instanceof TurnSecretsUnavailableError) {
+      return Response.json({ error: failure.message, code: SECRETS_UNAVAILABLE_CODE }, { status: 503 })
+    }
+    return failureResponse()
   } finally {
     // The turn never started, so nothing else will detach the secret. A
     // persisted turn keeps it: Stop/cron finalize detach it with the turn.

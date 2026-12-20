@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, dirname } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import { inspectGitWorkingTree } from "./uncommitted-files"
@@ -16,7 +17,7 @@ function makeSandbox(root: string) {
 }
 
 function repoFixture() {
-  const root = mkdtempSync("/private/tmp/backgrounder-uncommitted-test-")
+  const root = mkdtempSync(join(tmpdir(), "backgrounder-uncommitted-test-"))
   execFileSync("git", ["init", "--initial-branch=main", root], { stdio: "pipe" })
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe", env: {
@@ -102,7 +103,7 @@ describe("inspectGitWorkingTree", () => {
   })
 
   it("is false for a repo with no commits beyond the scaffold's own baseline one", async () => {
-    const root = mkdtempSync("/private/tmp/backgrounder-uncommitted-test-")
+    const root = mkdtempSync(join(tmpdir(), "backgrounder-uncommitted-test-"))
     execFileSync("git", ["init", "--initial-branch=main", root], { stdio: "pipe" })
     const sandbox = makeSandbox(root)
     expect(await inspectGitWorkingTree(sandbox, root)).toEqual({ uncommittedFilesCount: 0, hasCommits: false })

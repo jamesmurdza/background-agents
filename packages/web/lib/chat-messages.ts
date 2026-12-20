@@ -8,6 +8,7 @@
 
 import type { Chat, Message } from "@/lib/types"
 import { generateBranchName } from "@/lib/utils"
+import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
 
 // =============================================================================
 // API contract
@@ -46,8 +47,11 @@ export type SendMessageResult =
       ok: false
       error: string
       isDailyLimit: boolean
+      code?: string
       /** The server did not accept or persist this turn because another turn won the claim. */
       isChatBusy?: boolean
+      /** The turn's secrets couldn't be set up, so it didn't run (see {@link SECRETS_UNAVAILABLE_CODE}). */
+      isSecretsUnavailable?: boolean
       /** Shared-pool provider that hit its limit (claude | gemini | opencode). */
       provider?: string
       /**
@@ -116,12 +120,16 @@ export async function sendMessageToApi(
 
     return {
       ok: false,
+      // `error` can be a code (CLAUDE_CREDENTIALS_EXPIRED); `message`, when sent,
+      // is the sentence written for the user.
       // Surface the HTTP status when the server didn't return a JSON error
       // message, so failures like 500/502/504 are identifiable instead of
       // collapsing into a bare "Failed to send message".
-      error: err.error || `Failed to send message (HTTP ${response.status})`,
+      error: err.message || err.error || `Failed to send message (HTTP ${response.status})`,
+      code: typeof err.code === "string" ? err.code : err.error === "SANDBOX_NOT_FOUND" ? "SANDBOX_NOT_FOUND" : "AGENT_ERROR",
       isDailyLimit: err.error === "DAILY_LIMIT_EXCEEDED",
       isChatBusy: response.status === 409 && err.error === "Chat is busy",
+      isSecretsUnavailable: err.code === SECRETS_UNAVAILABLE_CODE,
       provider: err.provider,
       creditBalance: typeof err.creditBalance === "number" ? err.creditBalance : undefined,
     }
@@ -160,7 +168,12 @@ export function applyOptimisticSend(
     activeAssistantMessageId: assistantMessage.id,
     lastActiveAt: now,
     errorMessage: undefined,
+    errorCode: undefined,
     errorKind: undefined,
+    failedSendMessageId: undefined,
+    failedSendFiles: undefined,
+    secretsFailureCount: chat.errorKind === "secrets" ? chat.secretsFailureCount : undefined,
+    secretsRetryAssistantMessageId: chat.errorKind === "secrets" ? assistantMessage.id : undefined,
   }
 }
 
@@ -195,6 +208,8 @@ export function applySendSuccess(
     model,
     status: "running",
     pendingSend: false,
+    // Claude may still fail proxy setup when it fetches its token.
+    secretsFailureCount: chat.secretsRetryAssistantMessageId ? chat.secretsFailureCount : undefined,
     // The saved paths replace the names shown while sending (none if the upload failed).
     messages: chat.messages.map((m) =>
       m.id === userMessageId && (m.uploadedFiles || data.uploadedFiles.length > 0)

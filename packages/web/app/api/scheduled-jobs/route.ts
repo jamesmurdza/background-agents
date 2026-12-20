@@ -61,6 +61,7 @@ interface CreateScheduledJobBody {
   intervalMinutes?: number // Required for interval trigger
   autoPR?: boolean
   continueFromLastRun?: boolean
+  emailNotifications?: boolean
   /** True when materializing via the MCP picker before the form is finished. */
   isDraft?: boolean
   /** Lets the form-side materialize keep the row inert until final submit. */
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         // Repo-less jobs have nothing to push to.
         autoPR: isRepoLess ? false : body.autoPR ?? true,
         continueFromLastRun: body.continueFromLastRun ?? false,
+        emailNotifications: body.emailNotifications ?? true,
         // Interval jobs schedule a real next run; incoming jobs sit far in
         // the future so the nextRunAt sweeper never picks them up.
         nextRunAt:

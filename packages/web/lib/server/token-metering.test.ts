@@ -100,6 +100,38 @@ function sandboxReporting(sessionId: string) {
   } as unknown as Parameters<typeof meterAssistantTurn>[0]
 }
 
+/**
+ * A sandbox whose tokscale reports a Codex session the way it actually does
+ * in production: id prefixed with the rollout filename
+ * (`rollout-<timestamp>-<thread_id>`), not the bare thread_id Codex's own
+ * `thread.started` event exposes and that Chat.sessionId stores. Verified
+ * against real tokscale output for session 01a23d95-b7c4-75b0-bcdd-f5c6d0026ba5.
+ */
+function sandboxReportingCodexRollout(threadId: string) {
+  const output = {
+    entries: [
+      {
+        client: "codex",
+        sessionId: `rollout-2026-12-03T20-25-51-${threadId}`,
+        model: "gpt-6.1-sol",
+        provider: "openai",
+        input: 31965,
+        output: 131,
+        cacheRead: 42496,
+        cacheWrite: 0,
+        reasoning: 83,
+        cost: 0.0703196,
+        messageCount: 4,
+      },
+    ],
+  }
+  return {
+    process: {
+      executeCommand: vi.fn(async () => ({ exitCode: 0, result: JSON.stringify(output) })),
+    },
+  } as unknown as Parameters<typeof meterAssistantTurn>[0]
+}
+
 describe("meterAssistantTurn", () => {
   beforeEach(() => {
     inTransaction = false
@@ -133,5 +165,36 @@ describe("meterAssistantTurn", () => {
     })
 
     expect(readInsideTransaction).toEqual([false])
+  })
+
+  it("matches a Codex session reported under its rollout filename, not the bare thread_id", async () => {
+    // Reproduces a real production gap: tokscale parses Codex sessions fine
+    // and reports real usage, but under `rollout-<timestamp>-<thread_id>`
+    // rather than the bare thread_id Chat.sessionId stores — an exact-match
+    // filter silently dropped every Codex turn as "no matching session".
+    const threadId = "01a23d95-b7c4-75b0-bcdd-f5c6d0026ba5"
+    const written = await meterAssistantTurn(sandboxReportingCodexRollout(threadId), {
+      userId: "u1",
+      chatId: "c1",
+      messageId: "m1",
+      messageMetadata: { usage: { pool: "shared", provider: "codex", model: "gpt-6.1-sol" } },
+      agent: "codex",
+      sessionId: threadId,
+    })
+
+    expect(written).toBe(1)
+  })
+
+  it("does not match an unrelated session whose id happens to end differently", async () => {
+    const written = await meterAssistantTurn(sandboxReportingCodexRollout("not-the-right-thread-id"), {
+      userId: "u1",
+      chatId: "c1",
+      messageId: "m1",
+      messageMetadata: { usage: { pool: "shared", provider: "codex", model: "gpt-6.1-sol" } },
+      agent: "codex",
+      sessionId: "01a23d95-b7c4-75b0-bcdd-f5c6d0026ba5",
+    })
+
+    expect(written).toBe(0)
   })
 })

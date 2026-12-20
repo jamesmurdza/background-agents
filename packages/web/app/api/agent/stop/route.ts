@@ -1,9 +1,13 @@
 import { Daytona } from "@daytonaio/sdk"
+import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
+import { finalizeSandboxFailure } from "@/lib/server/sandbox-failure"
 import { PATHS } from "@/lib/constants"
 import { cancelBackgroundAgent, snapshotBackgroundAgent } from "@/lib/agent-session"
 import { persistAgentSnapshot } from "../stream/_lib/persist-snapshot"
 import { prisma } from "@/lib/db/prisma"
 import { releaseTurnSecrets } from "@/lib/server/turn-secrets"
+import { meterAssistantTurn } from "@/lib/server/token-metering"
+import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { abandonFinalization, claimTurnFinalization, releaseTurn } from "@/lib/server/turn-ownership"
 import {
@@ -43,6 +47,8 @@ export async function POST(req: Request) {
     where: { id: chatId },
     select: {
       userId: true,
+      agent: true,
+      sessionId: true,
       status: true,
       sandboxId: true,
       backgroundSessionId: true,
@@ -82,32 +88,21 @@ export async function POST(req: Request) {
       return Response.json({ error: "Agent turn changed; reload the chat" }, { status: 409 })
     }
 
-    const daytona = new Daytona({ apiKey: daytonaApiKey })
+    const daytona = new Daytona({ apiKey: daytonaApiKey, requestTimeoutMs: 15_000 })
 
-    // A turn that's genuinely still "running" should be keeping its sandbox
-    // alive — the cron monitor calls sandbox.refreshActivity() on every tick
-    // specifically to prevent auto-stop mid-turn. So by the time Stop is
-    // clicked, if the sandbox isn't started, the agent process inside it is
-    // already dead (stopping a sandbox kills everything in it) — there is
-    // nothing left to cancel, whether the sandbox expired outright or merely
-    // auto-stopped. Booting it back up just to perform a now-pointless
-    // "cancel" on an already-gone process isn't worth the boot latency; just
-    // finalize the turn immediately, same as the confirmed-expired case.
-    //
-    // Abandoning the claim alone (the old behavior on any failure here)
-    // isn't enough: it leaves queuePaused=true and status="running" stuck
-    // forever, since nothing else in a retry would ever start the sandbox
-    // either. getSandboxOrExpired only short-circuits like this on a
-    // confirmed 404 or a resolved-but-not-started sandbox below — a genuine
-    // timeout/transient failure still throws and keeps the existing
-    // retry-friendly path, since that case might actually recover on its own.
+    // A confirmed unavailable sandbox has no writable job metadata to cancel.
+    // Persist its failure before release; transitional states remain retryable.
     const sandboxOrExpired = await getSandboxOrExpired(daytona, chat.sandboxId)
     if (sandboxOrExpired instanceof Response || sandboxOrExpired.state !== "started") {
-      await releaseTurn(turn, claimId, "error", null, { pauseQueue: true })
-      return Response.json({
-        success: true,
-        warning: "The agent's sandbox was no longer running; its last saved output (if any) was kept, but the run could not be cleanly stopped.",
-      })
+      const failure = sandboxOrExpired instanceof Response
+        ? MISSING_SANDBOX_FAILURE
+        : await inspectSandboxFailure(sandboxOrExpired)
+      if (!failure) throw new Error("Sandbox is changing state; retry Stop")
+      if (!await finalizeSandboxFailure({
+        daytona, turn, sandbox: sandboxOrExpired instanceof Response ? undefined : sandboxOrExpired,
+        failure, claimId,
+      })) throw new Error("Could not save the sandbox failure; retry Stop")
+      return Response.json({ success: true, warning: failure.reason })
     }
     const sandbox = sandboxOrExpired
 
@@ -120,18 +115,53 @@ export async function POST(req: Request) {
     // Otherwise periodic/SSE writers lose ownership when Stop releases the
     // turn, leaving the user with a visible reply that vanishes on refresh.
     const before = await snapshotBackgroundAgent(sandbox, backgroundSessionId, sessionOpts)
+    if (before.sandboxFailure) {
+      if (!await finalizeSandboxFailure({ daytona, turn, sandbox, failure: before.sandboxFailure, snapshot: before, claimId })) {
+        throw new Error("Could not save the sandbox failure; retry Stop")
+      }
+      return Response.json({ success: true, warning: before.sandboxFailure.reason })
+    }
     if (before.transientReadFailure) throw new Error("Cannot read the agent output; retry Stop")
     if (!before.startupPending && !(await persistAgentSnapshot({ prisma, turn, snapshot: before, finalizationClaimId: claimId })).persisted) {
       throw new Error("Cannot save the agent output; retry Stop")
     }
     // Prepared launches have no output yet. The SDK must fence that exact
     // attempt before release, so a delayed start cannot run after Stop.
-    await cancelBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, true)
+    try {
+      await cancelBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, true)
+    } catch (error) {
+      const failure = await inspectSandboxFailure(sandbox)
+      if (!failure) throw error
+      if (!await finalizeSandboxFailure({ daytona, turn, sandbox, failure, snapshot: before, claimId })) {
+        throw new Error("Could not save the sandbox failure; retry Stop")
+      }
+      return Response.json({ success: true, warning: failure.reason })
+    }
     const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, before)
+    if (after.sandboxFailure) {
+      if (!await finalizeSandboxFailure({ daytona, turn, sandbox, failure: after.sandboxFailure, snapshot: after, claimId })) {
+        throw new Error("Could not save the sandbox failure; retry Stop")
+      }
+      return Response.json({ success: true, warning: after.sandboxFailure.reason })
+    }
     if (after.transientReadFailure) throw new Error("Agent stopped but final output could not be read; retry Stop")
     if (after.status === "running") throw new Error("Cannot confirm the agent stopped; retry Stop")
     if (!(await persistAgentSnapshot({ prisma, turn, snapshot: after, finalizationClaimId: claimId })).persisted) {
       throw new Error("Agent stopped but final output could not be saved; retry Stop")
+    }
+    try {
+      const message = await prisma.message.findUnique({ where: { id: assistantMessageId }, select: { metadata: true } })
+      await meterAssistantTurn(sandbox, {
+        userId: chat.userId, chatId, messageId: assistantMessageId,
+        messageMetadata: message?.metadata, agent: chat.agent,
+        sessionId: after.sessionId || before.sessionId || chat.sessionId,
+      })
+    } catch (error) {
+      // Billing is best-effort. A failed read or meter must not strand a
+      // confirmed stopped turn; usage cursors make later metering safe.
+      console.warn("[agent/stop] Could not meter stopped turn:", {
+        chatId, assistantMessageId, sandboxId: chat.sandboxId, ...sandboxErrorDetails(error),
+      })
     }
     // Detach the turn secrets before the chat is released below.
     await releaseTurnSecrets(daytona, sandbox)

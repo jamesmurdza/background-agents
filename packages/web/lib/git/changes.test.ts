@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join, dirname } from "node:path"
 import { describe, expect, it } from "vitest"
 import { inspectChanges } from "./changes"
@@ -16,7 +17,7 @@ const env = {
 
 /** A remote with a `main` branch, and a clone on an agent branch, like the sandbox. */
 function sandboxFixture() {
-  const root = mkdtempSync("/private/tmp/backgrounder-changes-test-")
+  const root = mkdtempSync(join(tmpdir(), "backgrounder-changes-test-"))
   const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe", env })
   const write = (dir: string, path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(dir, path)), { recursive: true })

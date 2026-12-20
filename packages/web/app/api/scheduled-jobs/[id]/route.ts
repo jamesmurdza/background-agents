@@ -77,6 +77,7 @@ interface UpdateScheduledJobBody {
   intervalMinutes?: number
   autoPR?: boolean
   continueFromLastRun?: boolean
+  emailNotifications?: boolean
   enabled?: boolean
   /** Flip from true → false when the user clicks Create on a materialized draft. */
   isDraft?: boolean
@@ -123,6 +124,7 @@ export async function PATCH(
       intervalMinutes?: number
       autoPR?: boolean
       continueFromLastRun?: boolean
+      emailNotifications?: boolean
       enabled?: boolean
       nextRunAt?: Date
       consecutiveFailures?: number
@@ -179,6 +181,7 @@ export async function PATCH(
     }
      if (body.autoPR !== undefined) updateData.autoPR = body.autoPR
      if (body.continueFromLastRun !== undefined) updateData.continueFromLastRun = body.continueFromLastRun
+     if (typeof body.emailNotifications === "boolean") updateData.emailNotifications = body.emailNotifications
      if (body.isDraft !== undefined) {
       updateData.isDraft = body.isDraft
       // Reset the schedule when promoting a draft so the first run lands a

@@ -29,7 +29,19 @@ while (true) {
 await sandbox.delete()
 ```
 
----
+## Release notes
+
+### 0.1.3
+
+- `getSnapshot()` is read-only: it derives the native session ID from output
+  without saving session metadata. Hosts that need persisted bookkeeping should
+  use `getEvents()` or `poll()`. Starting a later turn can recover the native ID
+  from the prior output, including from a cold SDK instance.
+- `cancel({ writeMetadata: false })` terminates an already-launched job and
+  verifies process-group/cgroup exit without writing session or job markers.
+  This option is for hosts holding exclusive execution ownership on a full disk.
+  It does not fence a future launch and rejects when no job handle is available;
+  hosts must then stop the sandbox. Default cancellation keeps its durable fence.
 
 ## Features
 
@@ -279,13 +291,13 @@ type Event =
 | **Codex** | `model: "gpt-6.1-sol"` (Backgrounder default), `model: "gpt-6-astra"`, `model: "gpt-6-luna"`, `model: "gpt-5.5"`; `gpt-5.5` was retired from ChatGPT subscription sign-in, but is still available via `OPENAI_API_KEY` | [Codex CLI models](https://learn.chatgpt.com/docs/models) |
 | **Command Code** | `model: "xiaomi/mimo-v2.6-pro"`, `model: "claude-sonnet-5"`, `model: "deepseek/deepseek-v4-flash"` | [Command Code models](https://commandcode.ai/docs/reference/cli/models) |
 | **Copilot** | `model: "claude-sonnet-5"`, `model: "gpt-6.1-sol"`, `model: "gpt-6.1-terra"` | [GitHub Copilot](https://docs.github.com/en/copilot) |
-| **Droid** | `model: "claude-sonnet-4-5-20250929"` (BYOK), `model: "gpt-5"`, `model: "factory/<id>"` (Factory-hosted) | [Factory Droid](https://docs.factory.ai/cli/) |
-| **Gemini** | `model: "gemini-3.5-flash-lite"`, `model: "gemini-3.8-flash"`, `model: "gemini-3.1-pro-preview"` | [Gemini CLI model](https://geminicli.com/docs/cli/model) |
-| **Goose** | `model: "gpt-4o"`, `model: "claude-sonnet-4-5"`, `model: "claude-opus-4-7"` | [Goose providers](https://goose-docs.ai/docs/getting-started/providers/) |
+| **Droid** | `model: "claude-sonnet-5-5"` (BYOK, default), `model: "gpt-6.2-sol"`, `model: "factory/<id>"` (Factory-hosted) | [Factory Droid](https://docs.factory.ai/cli/) |
+| **Gemini** | `model: "gemini-3.5-flash-lite"` (Backgrounder default), `model: "gemini-3-flash-preview"`, `model: "gemini-3.8-flash"`, `model: "gemini-3.1-pro-preview"` | [Gemini CLI model](https://geminicli.com/docs/cli/model) |
+| **Goose** | `model: "gpt-6.2-sol"`, `model: "claude-sonnet-5-5"`, `model: "claude-opus-4-7"` | [Goose providers](https://goose-docs.ai/docs/getting-started/providers/) |
 | **Kilo** | `model: "kilo/kilo-auto/free"`, `model: "kilo/anthropic/claude-opus-4.7"` | [Kilo](https://kilo.codes/docs/) |
-| **Kimi** | `model: "kimi-k3"`, `model: "kimi-k2.7-code"`, `model: "kimi-k2.7-code-highspeed"`, `model: "kimi-k2.6"` | [Kimi Code](https://code.kimi.com/) |
-| **OpenCode** | `model: "opencode/big-pickle"` (free), `model: "anthropic/claude-sonnet-4-5"` | [OpenCode models](https://opencode.ai/docs/models/) |
-| **Pi** | `model: "claude-sonnet-4-5"`, `model: "openai/gpt-4o"`, `model: "google/gemini-3.1-pro-preview"` | [Pi CLI models](https://pi.dev/models) |
+| **Kimi** | `model: "kimi-k3.1-pro"` (default), `model: "kimi-k3.1-pro-highspeed"`, `model: "kimi-k3"` | [Kimi Code](https://code.kimi.com/) |
+| **OpenCode** | `model: "opencode/big-pickle"` (free), `model: "anthropic/claude-sonnet-5-5"` | [OpenCode models](https://opencode.ai/docs/models/) |
+| **Pi** | `model: "claude-sonnet-5-5"`, `model: "openai/gpt-6.2-sol"`, `model: "google/gemini-3.1-pro-preview"` | [Pi CLI models](https://pi.dev/models) |
 
 ---
 
@@ -349,6 +361,8 @@ It also sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=0`, so every var you pass in `env
 ### Shared hosts: token recovery instead of a static credential
 
 Instead of `CLAUDE_CODE_CREDENTIALS`, a host running sessions for many users can set `CLAUDE_CODE_TOKEN_URL` (an HTTPS endpoint returning `{ "accessToken": "..." }`) and `CLAUDE_CODE_TOKEN_AUTH` (the endpoint's bearer capability) in the session environment. The SDK fetches an access token at startup and refreshes it automatically if a request is rejected, so there's no refresh token or `CLAUDE_CODE_CREDENTIALS` blob to manage per session. This requires Node 20.3+ (for `AbortSignal.any`/`AbortSignal.timeout`). Access tokens stay in memory; the endpoint capability is kept out of the child CLI's environment.
+
+When the host cannot set up its credential proxy, it can return HTTP 503 with `{ "code": "SECRETS_UNAVAILABLE" }`. The SDK reports that code as the terminal error if the failure prevents Claude from starting or recovering its token.
 
 The credential endpoint should authenticate and authorize every read, disable caching, return only a valid access token, and keep refresh tokens on the host.
 

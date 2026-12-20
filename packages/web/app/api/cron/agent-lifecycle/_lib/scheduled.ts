@@ -14,7 +14,7 @@ import { getSharedClaudeAccessToken } from "@/lib/claude-credentials"
 import { buildSharedClaudeEnv } from "@/lib/server/claude-token-auth"
 import type { ClaudeRunToken } from "@/lib/server/subscription-secrets"
 import { getUserClaudeAccessToken } from "@/lib/server/user-claude-credentials"
-import { applyCodexSubscription } from "@/lib/server/codex-credentials"
+import { applyCodexCredentials } from "@/lib/server/codex-credentials"
 import { meterAssistantTurn } from "@/lib/server/token-metering"
 import { meterTurnNow } from "./meter-turn"
 import { buildUsageMeta } from "@/lib/server/shared-pool"
@@ -36,6 +36,7 @@ import {
 } from "@/lib/agent-session"
 import { stripNullBytes, stripNullBytesDeep } from "@/lib/db/pg-sanitize"
 import { loadMcpConnections } from "@/lib/mcp/agent-servers"
+import { notifyScheduledRunFinished } from "@/lib/server/email/scheduled-run-notify"
 
 import { getUserPushOptions } from "@/lib/git/push-options"
 import type { ScheduledJobRunWithJob } from "./types"
@@ -175,17 +176,19 @@ export async function startJobExecution(
     }
   }
 
-  // Codex ChatGPT subscription. This ALWAYS strips the stored CODEX_CREDENTIALS
-  // blob (which carries the user's real refresh token) and only then re-adds a
-  // freshly rendered auth.json when the subscription applies to this run. See
+  // Codex ChatGPT subscription — the user's own, or the shared pool's donor.
+  // This ALWAYS strips the stored CODEX_CREDENTIALS blob (which carries the
+  // user's real refresh token) and only then re-adds a freshly rendered
+  // auth.json when a subscription applies to this run. See
   // applyCodexSubscription for why the strip must be unconditional. Done
   // before planning the run's secrets, which go by the final credentials.
-  credentials = await applyCodexSubscription(
-    credentials,
-    job.userId,
-    job.agent,
-    job.model
-  )
+  // Throws SharedCodexUnavailableError (propagated like
+  // SharedClaudeCredentialsUnavailableError above) when the pool is
+  // configured but currently unusable — the caller fails the run rather than
+  // starting Codex with no credential at all.
+  credentials = (
+    await applyCodexCredentials(credentials, job.userId, job.agent, job.model)
+  ).credentials
 
   // Resolved before the sandbox exists so the run's secrets can be mounted
   // at creation (see lib/server/turn-secrets).
@@ -596,6 +599,9 @@ export async function finalizeScheduledRun(
     data: { consecutiveFailures: 0 },
   })
 
+  // Email the owner if they opted in (best-effort, never throws).
+  await notifyScheduledRunFinished(run.id)
+
   // 5. Prune old runs (keep last 50)
   const oldRuns = await prisma.scheduledJobRun.findMany({
     where: { jobId: run.jobId },
@@ -672,6 +678,7 @@ export async function failScheduledRun(
   }
 
   // Track consecutive failures, auto-disable after 3
+  let autoDisabled = false
   if (countFailure) {
     const job = run.job
     const failures = job.consecutiveFailures + 1
@@ -682,7 +689,12 @@ export async function failScheduledRun(
         enabled: failures < 3,
       },
     })
+    // Only the failure that flips the job off says so in the email.
+    autoDisabled = job.enabled && failures >= 3
   }
+
+  // Email the owner if they opted in (best-effort, never throws).
+  await notifyScheduledRunFinished(run.id, { autoDisabled })
 
   // Delete sandbox now that run is complete
   if (run.sandboxId && daytona) {

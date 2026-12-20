@@ -1,6 +1,6 @@
 # @background-agents/mcp
 
-Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and a Gmail MCP server with per-connection tool limits.
+Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and Gmail and Google Drive MCP servers with per-connection tool limits.
 
 ## How it works
 
@@ -11,6 +11,7 @@ An agent reaches an MCP server over HTTP with a bearer token. This package gets 
 | [Vendor servers](#vendor-servers) | The vendor (e.g. `mcp.linear.app`) | OAuth login on the vendor's site | One OAuth client per vendor, and each user's refresh token |
 | [GitHub](#github) | GitHub (`api.githubcopilot.com/mcp/`) | Installs your GitHub App | Each user's installation id |
 | [Gmail](#gmail) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
+| [Google Drive](#google-drive) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
 
 Every one ends up as the same thing in the agent's MCP config: a URL and a bearer token.
 
@@ -22,7 +23,7 @@ npm install @background-agents/mcp
 
 ## Vendor servers
 
-These vendors host their own MCP server and let a new app register itself as an OAuth client, so you don't set anything up with them first:
+These vendors host their own MCP servers and support OAuth clients without manual registration:
 
 | Vendor | Slug | The agent can |
 |--|--|--|
@@ -38,8 +39,9 @@ These vendors host their own MCP server and let a new app register itself as an 
 | Exa | `exa` | Search the web and fetch pages |
 | Context7 | `context7` | Look up current library documentation |
 | Paddle | `paddle` | Work with billing, subscriptions and customers |
+| Vercel | `vercel` | Inspect projects, deployments and logs |
 
-Each one was tested with a real login. Not listed: Figma, Intercom, Vercel and Canva only accept clients or redirect URIs they've approved, and Slack, Asana, HubSpot and Google need an app registered with them by hand.
+The vendors other than Vercel use dynamic client registration via `oauth.registerClient`. For [Vercel](https://vercel.com/docs/agent-resources/vercel-mcp#client-identification-with-cimd), serve a public HTTPS Client ID Metadata Document containing your redirect URI. Pass `{ clientId: metadataUrl, clientSecret: null, authMethod: "none" }` to the OAuth methods below. Backgrounder serves this document automatically at `<NEXTAUTH_URL>/api/mcp/vercel/client-metadata.json` when `NEXTAUTH_URL` is HTTPS.
 
 ### Connect a user
 
@@ -221,12 +223,106 @@ Presets: `GMAIL_POLICY_PRESETS.readOnly` (the default for a missing or invalid p
 
 In Testing mode Google expires refresh tokens after 7 days; publishing the app with Gmail scopes requires Google's verification.
 
+## Google Drive
+
+A Google Drive MCP server you host yourself, built the same way as [Gmail](#gmail): the agent holds a short-lived connection token, never a Google credential, and the server only registers the tools the connection's policy allows.
+
+```typescript
+import {
+  createGoogleDriveMcpProvider,
+  serveGoogleDriveMcp,
+  parseGoogleDriveToolPolicy,
+  GOOGLE_DRIVE_READONLY_OAUTH_SCOPE,
+  isGoogleDriveReadOnlyGrant,
+} from "@background-agents/mcp"
+
+const drive = createGoogleDriveMcpProvider({
+  clientId: process.env.GOOGLE_CLIENT_ID!,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+  jwtSecret: process.env.GOOGLE_DRIVE_MCP_JWT_SECRET!,
+})
+
+// Same methods as the Gmail provider: signOAuthState, getAuthUrl,
+// exchangeCode, revokeToken, signConnectionToken, verifyConnectionToken,
+// getAccessToken.
+
+// Optional: link read-only at Google, then keep the granted scope.
+const readOnlyUrl = drive.getAuthUrl(redirectUri, state, GOOGLE_DRIVE_READONLY_OAUTH_SCOPE)
+const { refreshToken, scope } = await drive.exchangeCodeForGrant(code, redirectUri)
+
+return serveGoogleDriveMcp(req, {
+  policy: parseGoogleDriveToolPolicy(row.toolPolicy),
+  getAccessToken: () => drive.getAccessToken(userId, refreshToken),
+  readOnly: isGoogleDriveReadOnlyGrant(scope), // hides the write tools
+})
+```
+
+Drive and Gmail use separate grants and separate token audiences, so linking one never lets an agent reach the other.
+
+### Tools
+
+| Tool | Does |
+|--|--|
+| `search_files` | Search My Drive and shared drives (Drive query syntax), or list a folder. Skips the trash by default |
+| `get_file` | A file's metadata: name, type, parents, owners, link |
+| `read_file` | Read contents as text: Docs as Markdown, Sheets as CSV (first sheet), Slides as plain text, and text files as-is |
+| `download_file` | Issue a five-minute URL to download a file into the agent's workspace (up to 20 MB); Google-native files export to PDF by default, or the requested `exportMimeType` |
+| `upload_file` | Issue a five-minute URL to upload raw bytes from the agent's workspace as a new Drive file (up to 4 MB), optionally in a destination folder |
+| `create_folder` | Create a folder |
+| `create_file` | Create a file from text, optionally converted to a Google Doc or Sheet |
+| `copy_file` | Copy a file |
+| `update_file_content` | Overwrite a text file, Doc or Sheet (the old version stays in Drive's version history) |
+| `rename_file` | Rename a file or folder |
+| `move_file` | Move a file or folder to another folder |
+| `trash_file` | Move a file or folder to the trash |
+
+There is no tool to permanently delete a file, empty the trash, or change sharing. The most destructive thing an agent can do is move files to the trash, where Google keeps them for 30 days.
+
+### Tool policy
+
+| Field | Effect |
+|--|--|
+| `allowedTools` | Only these tools are registered; others don't exist for the agent |
+| `allowedFolderIds` | Allows these folders and their descendants. The listed folders themselves are protected from direct changes. Creation defaults to the single allowed folder or requires a destination when several are listed. A copy stays in an allowed source folder when possible. `parseDriveFolderId` gets the id from a folder link |
+| `restrictToFolderId` | Legacy single-folder limit, used when `allowedFolderIds` is absent |
+| `includeSharedDrives` | Also reach shared drives. Off (the default) means My Drive and files shared with the user |
+| `onlyOwnedFiles` | Edit, rename, move and trash only files the user owns |
+| `maxResults` | Caps search page size |
+
+Presets: `GOOGLE_DRIVE_POLICY_PRESETS.readOnly` (the default for a missing or invalid policy), `readCreate` (adds new files and folders but never changes existing ones), and `full`. Client code can import the policy without the server via `@background-agents/mcp/google-drive/policy`.
+
+Downloads are included in all presets; uploads are included in `readCreate` and `full`. Existing explicit tool lists stay unchanged until edited. The web app's Drive settings have separate **Download files** and **Upload files** switches.
+
+### File transfers
+
+The agent calls `download_file` with `fileId` and optionally `exportMimeType`, then fetches the returned URL with `curl --fail --output <local-path> '<url>'`. For uploads it calls `upload_file` with `name`, `mimeType` and optionally `parentId`, then runs `curl --fail --upload-file <local-path> '<url>'`. The upload response contains the new file's metadata. Uploads preserve raw bytes and do not convert files to Google formats or overwrite existing files.
+
+Google credentials stay on the server. Each URL is a bearer capability signed for one connection and one operation, expires after five minutes, and may be retried until expiry. Treat it as a credential. The web endpoint rechecks the current connection, Google grant, tool permission, folder allowlist and shared-drive access each time it is used. Actual byte counts are bounded even when file size or Content-Length is missing. File download restrictions set by Google are respected.
+
+When hosting this package yourself, provide `getTransferUrl` to `serveGoogleDriveMcp`. Use `GoogleDriveMcpProvider.signTransferToken` to sign the transfer parameters, verify with `verifyTransferToken` at your HTTP endpoint, reload the connection's current policy and credentials, and call `serveGoogleDriveTransfer`. Without a URL callback the transfer tools return a configuration error. Backgrounder's `/api/mcp/google-drive` endpoint implements this flow with GET for downloads and PUT for uploads; transfer tokens have a separate audience from MCP connection tokens and OAuth state. No additional OAuth scopes are needed beyond `drive` (or `drive.readonly` for downloads).
+
+### Read-only links
+
+Saving the **Read only** preset limits the agent's tools for that chat or scheduled job using the existing Google connection. To make Google enforce read-only access across all chats and scheduled jobs, authorize `GOOGLE_DRIVE_READONLY_OAUTH_SCOPE` (`drive.readonly`). This changes the account-wide OAuth scope and uses Google's consent screen. Passing `readOnly: true` to `serveGoogleDriveMcp` hides write tools for that grant.
+
+Gmail and Drive share one OAuth client, and revoking a token can remove the user's whole grant to it. Only call `revokeToken` on disconnect when the user doesn't still have the other service linked.
+
+### Google OAuth setup
+
+Use the same Google Cloud project and OAuth client as Gmail (or follow the [Gmail steps](#google-oauth-setup) to create one), then:
+
+1. Enable the **Google Drive API**.
+2. Add the `https://www.googleapis.com/auth/drive` scope to the OAuth consent screen, and `https://www.googleapis.com/auth/drive.readonly` if you offer read-only links. Organizing existing files needs the full scope (`drive.file` only reaches files the app created); the tool policy narrows it per connection.
+3. Add the redirect URI `<NEXTAUTH_URL>/api/mcp/connect/google-drive/callback` to the OAuth client.
+
+`drive` is a restricted scope: in Testing mode refresh tokens expire after 7 days, and publishing the app requires Google's verification (including a security assessment).
+
 ## In Backgrounder
 
 The web app (`packages/web`) uses this package like this:
 
 - **Vendors:** `/api/mcp/connect/<slug>` starts and finishes the login. Clients live in `McpOAuthClient` (one per vendor and redirect URI) and logins in `McpCredential` (one per user and integration), both encrypted. `lib/mcp/vendors.ts` holds the refresh lock.
-- **GitHub and Gmail:** same `McpCredential` table, keyed `github` (installation id) and `gmail` (Google refresh token).
+- **GitHub, Gmail and Google Drive:** same `McpCredential` table, keyed `github` (installation id), `gmail` and `google-drive` (one Google refresh token per service).
 - **Per run:** `lib/mcp/agent-servers.ts` turns a chat's or job's attached servers into `{ name, url, bearerToken }` for the agent.
 
 Environment variables:
@@ -248,6 +344,13 @@ GMAIL_MCP_JWT_SECRET="..." # any random 32+ byte string
 # Optional: public base URL agents use to reach /api/mcp/gmail. Defaults to
 # NEXTAUTH_URL; local dev needs a tunnel since sandboxes can't reach localhost.
 GMAIL_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
+
+# Google Drive (see Google Drive's Google OAuth setup; reuses GOOGLE_CLIENT_ID
+# and GOOGLE_CLIENT_SECRET)
+GOOGLE_DRIVE_MCP_JWT_SECRET="..." # any random 32+ byte string
+# Optional: public base URL agents use to reach /api/mcp/google-drive.
+# Defaults to NEXTAUTH_URL.
+GOOGLE_DRIVE_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
 ```
 
 ## Utilities
