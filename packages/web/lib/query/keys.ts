@@ -47,6 +47,7 @@ export const queryKeys = {
   // Sandbox
   sandbox: {
     all: ["sandbox"] as const,
+    storage: (chatId: string, sandboxId: string) => [...queryKeys.sandbox.all, "storage", chatId, sandboxId] as const,
     servers: (sandboxId: string) => [...queryKeys.sandbox.all, "servers", sandboxId] as const,
     files: (sandboxId: string, filePath: string) =>
       [...queryKeys.sandbox.all, "files", sandboxId, filePath] as const,

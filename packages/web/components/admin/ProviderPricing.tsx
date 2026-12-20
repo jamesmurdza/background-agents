@@ -13,6 +13,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   claude: "Claude",
   opencode: "OpenCode",
   gemini: "Gemini",
+  codex: "Codex",
 }
 
 /**
@@ -37,9 +38,12 @@ function multiplierSummary(multiplier: number): string {
  * chargeTurnToCredits charges nothing and checkSharedPoolUsage never blocks a
  * send on balance for it (see lib/db/provider-pricing).
  *
- * Scoped to the shared-pool providers (claude/opencode/gemini) — nothing else
- * is ever charged, so a multiplier for another provider would be a knob that
- * does nothing.
+ * Scoped to the shared-pool providers (claude/opencode/gemini/codex) —
+ * nothing else is ever charged, so a multiplier for another provider would be
+ * a knob that does nothing. Codex only draws on this at all when an admin has
+ * configured a donor's subscription (CODEX_SHARED_POOL_USER_ID) — otherwise
+ * every Codex run is on the user's own key/subscription and this knob is
+ * inert for them, same as it always was.
  */
 export function ProviderPricing() {
   const query = useProviderPricingQuery()

@@ -17,6 +17,7 @@ vi.mock("./_lib/interactive", () => ({ finalizeInteractiveChat: mocks.finalize, 
 vi.mock("./_lib/credit-guard", () => ({ creditBudgetExhausted: mocks.credit, CREDIT_GUARD_STOP_REASON: "Out of credits" }))
 vi.mock("./_lib/scheduled", () => ({ startJobExecution: vi.fn(), finalizeScheduledRun: vi.fn(), failScheduledRun: vi.fn() }))
 import { GET } from "./route"
+import { logLlmProviderError } from "@/lib/db/activity-log"
 
 const snapshot = { status: "completed", content: "full answer", toolCalls: [], contentBlocks: [] }
 const chat = { id: "chat", userId: "user", agent: "opencode", sandboxId: "sandbox", backgroundSessionId: "background", activeAssistantMessageId: "assistant", messages: [{ id: "assistant", createdAt: new Date(Date.now() - 60 * 60 * 1000) }], user: { isAdmin: false, settings: {} } }
@@ -31,6 +32,16 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs() })
 describe("interactive lifecycle recovery", () => {
+  it("does not attribute sandbox failures to the LLM provider", async () => {
+    mocks.monitor.mockImplementationOnce(async (_id, _session, _daytona, handlers) => {
+      const failure = { ...snapshot, status: "error", sandboxFailure: { kind: "disk-full", reason: "Sandbox disk is full" } }
+      await handlers.onError("Sandbox disk is full", undefined, failure)
+      return failure
+    })
+    await GET(new Request("http://localhost/api/cron/agent-lifecycle"))
+    expect(logLlmProviderError).not.toHaveBeenCalled()
+    expect(mocks.markError).toHaveBeenCalledOnce()
+  })
   it("recovers an expired prepared launch through the claimed stop finalizer", async () => {
     mocks.monitor.mockResolvedValue({ ...snapshot, status: "running", startupPending: true, startupPreparedAt: Date.now() - 180_000 })
     mocks.stopInteractive.mockResolvedValue(true)

@@ -127,6 +127,8 @@ model Chat {
   // Sandbox-related fields (synced cloud resources)
   branch              String? // Git branch name created for this chat
   sandboxId           String? // Daytona sandbox ID
+  sandboxCreationClaimId String? // Exclusive owner of allocation and attachment
+  sandboxCreationClaimedAt DateTime? // Recover abandoned creators after the worker lifetime
   sessionId           String? // Agent session ID for conversation continuity
   previewUrlPattern   String? // URL pattern for dev server previews
   backgroundSessionId String? // Active execution ID (for recovery)
@@ -250,15 +252,16 @@ model McpServerConnection {
   chatId         String?
   scheduledJobId String?
 
-  // Which server: "github/github", "google/gmail" or a vendor's "<slug>/<slug>".
+  // Which server: "github/github", "google/gmail", "google/drive" or a vendor's "<slug>/<slug>".
   // The user's login for it lives in McpCredential.
   qualifiedName String
   displayName   String
   iconUrl       String?
   mcpUrl        String // remote MCP endpoint the agent will call
 
-  // Tool/argument policy for first-party servers (Gmail). Parsed by
-  // parseGmailToolPolicy; null means the read-only default.
+  // Tool/argument policy for first-party servers (Gmail, Google Drive).
+  // Parsed by parseGmailToolPolicy / parseGoogleDriveToolPolicy; null means
+  // the read-only default.
   toolPolicy Json?
 
   // Lifecycle
@@ -297,7 +300,7 @@ model McpOAuthClient {
 }
 
 // A user's link to one MCP integration: "github" (GitHub App installation),
-// "gmail" (Google refresh token) or a vendor slug from MCP_VENDORS (OAuth
+// "gmail" / "google-drive" (Google refresh token) or a vendor slug from MCP_VENDORS (OAuth
 // tokens). Secrets are encrypted. For vendors, agent-servers.ts reuses the
 // access token until it expires, then refreshes and stores the rotated refresh
 // token; refreshLockedUntil stops two runs from refreshing at once, because a
@@ -305,14 +308,18 @@ model McpOAuthClient {
 model McpCredential {
   id       String @id @default(cuid())
   userId   String
-  provider String // "github" | "gmail" | vendor slug, e.g. "linear"
+  provider String // "github" | "gmail" | "google-drive" | vendor slug, e.g. "linear"
 
   installationId        String? // github
-  refreshTokenEncrypted String?   @db.Text // gmail, vendors
+  refreshTokenEncrypted String?   @db.Text // gmail, google-drive, vendors
   accessTokenEncrypted  String?   @db.Text // vendors
   accessTokenExpiresAt  DateTime?
   refreshLockedUntil    DateTime?
   clientId              String? // vendors: the McpOAuthClient the login was issued to
+  // google-drive: the space-separated OAuth scopes Google granted, so a
+  // read-only link (drive.readonly) can be told from a full one. Null means
+  // the provider's default scope.
+  scope                 String?   @db.Text
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -621,6 +628,11 @@ model ScheduledJob {
 
   // Continue from last run
   continueFromLastRun Boolean @default(false)
+
+  // Email the owner when a run finishes. Which runs (failures only / all) is
+  // the account-wide Settings.emailScheduledRuns preference — this per-job
+  // switch can only silence a job, never widen what the account allows.
+  emailNotifications Boolean @default(true)
 
   // Draft state — true while the user is still in the create-job modal after
   // materializing the row to attach MCP servers. Drafts are filtered out of

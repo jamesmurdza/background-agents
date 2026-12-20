@@ -1,12 +1,11 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { PATHS } from "@background-agents/common"
 import type { Chat } from "@/lib/types"
 import { isRealRepo } from "@/lib/types"
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard"
-import { materializeAndEnsureSandbox } from "@/lib/sandbox-client"
+import { useToastStore } from "@/lib/stores/toast-store"
 import type { DraftChatConfig } from "@/lib/storage"
 
 // =============================================================================
@@ -24,8 +23,6 @@ interface UseSandboxActionsOptions {
   isDraftChatId: (chatId: string | null) => boolean
   /** Called once env vars have been fetched, to actually open the modal. */
   onOpenEnvVarsModal: () => void
-  /** Materializes a draft chat into a real one; see lib/hooks/useChatWithSync.ts. */
-  materializeDraft: (draftId: string) => Promise<Chat | null>
   /** Draft chat's staged config (repo, pending env vars, etc.), if there is one. */
   draftChatConfig: DraftChatConfig | undefined
   /** Stage/update the draft chat's config (used to park env vars before materializing). */
@@ -38,7 +35,6 @@ export function useSandboxActions({
   chats,
   isDraftChatId,
   onOpenEnvVarsModal,
-  materializeDraft,
   draftChatConfig,
   updateDraftChatConfig,
 }: UseSandboxActionsOptions) {
@@ -47,12 +43,8 @@ export function useSandboxActions({
   // null when Netlify isn't connected, which hides the Deployment tab
   const [envVarsDeployEnvVars, setEnvVarsDeployEnvVars] = useState<Record<string, string> | null>(null)
   const [isDownloading, setIsDownloading] = useState(false)
-  // True while a draft chat's sandbox is being materialized+booted for an
-  // action (e.g. VS Code) that needs one but isn't sending a message.
-  const [isStartingSandbox, setIsStartingSandbox] = useState(false)
   // Logs on failure (e.g. clipboard permission denied) instead of swallowing it silently.
   const { copy } = useCopyToClipboard()
-  const queryClient = useQueryClient()
 
   // Handler for opening environment variables modal
   const handleOpenEnvVars = useCallback(async () => {
@@ -106,8 +98,8 @@ export function useSandboxActions({
 
     if (isDraft) {
       // No DB row to PATCH yet — stage chat-level env vars on the draft
-      // config. Applied via materializeAndEnsureSandbox once the draft
-      // materializes into a real chat (see lib/sandbox-client.ts). Repo-level
+      // config. Applied once the draft materializes into a real chat (see
+      // applyPendingEnvVars in lib/sandbox-client.ts). Repo-level
       // vars can be saved immediately below since they're keyed by repo name.
       updateDraftChatConfig({ pendingEnvironmentVariables: chatEnvVars })
     } else {
@@ -153,7 +145,8 @@ export function useSandboxActions({
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({ error: "Download failed" }))
-        throw new Error(error.error || "Download failed")
+        // 410: the sandbox was deleted (e.g. auto-expired); its error is just a code.
+        throw new Error(response.status === 410 ? "This chat's sandbox no longer exists." : error.error || "Download failed")
       }
 
       // Create download link from blob
@@ -168,6 +161,10 @@ export function useSandboxActions({
       URL.revokeObjectURL(url)
     } catch (error) {
       console.error("[download] Error:", error)
+      useToastStore.getState().addToast({
+        title: "Could not download project",
+        body: error instanceof Error ? error.message : "Try again.",
+      })
     } finally {
       setIsDownloading(false)
     }
@@ -200,40 +197,7 @@ export function useSandboxActions({
 
   // Open the current chat's sandbox in VS Code via an SSH remote link.
   const handleOpenInVSCode = useCallback(async () => {
-    let sandboxId = currentChat?.sandboxId
-
-    // Draft chat with no sandbox yet: materialize it into a real chat row,
-    // then make sure it has a running sandbox, before opening VS Code.
-    if (!sandboxId) {
-      if (!currentChatId || !isDraftChatId(currentChatId)) return
-
-      setIsStartingSandbox(true)
-      try {
-        const ensured = await materializeAndEnsureSandbox(
-          currentChatId,
-          materializeDraft,
-          queryClient,
-          {
-            environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
-            clearPending: () => updateDraftChatConfig({ pendingEnvironmentVariables: undefined }),
-          },
-          undefined,
-          {
-            servers: draftChatConfig?.pendingMcpServers,
-            clearPending: () => updateDraftChatConfig({ pendingMcpServers: undefined }),
-          },
-          {
-            resources: draftChatConfig?.pendingResources,
-            clearPending: () => updateDraftChatConfig({ pendingResources: undefined }),
-          }
-        )
-        if (!ensured) return
-        sandboxId = ensured.sandboxId
-      } finally {
-        setIsStartingSandbox(false)
-      }
-    }
-
+    const sandboxId = currentChat?.sandboxId
     if (!sandboxId) return
     try {
       const res = await fetch("/api/sandbox/ssh", {
@@ -252,11 +216,10 @@ export function useSandboxActions({
     } catch (err) {
       console.error("Failed to open in VS Code:", err)
     }
-  }, [currentChat?.sandboxId, currentChatId, isDraftChatId, materializeDraft, draftChatConfig, updateDraftChatConfig, queryClient])
+  }, [currentChat?.sandboxId])
 
   return {
     isDownloading,
-    isStartingSandbox,
     githubBranchUrl,
     envVarsChatEnvVars,
     envVarsRepoEnvVars,

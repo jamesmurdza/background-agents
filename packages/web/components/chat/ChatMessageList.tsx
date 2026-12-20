@@ -4,11 +4,15 @@ import { cn } from "@/lib/utils"
 import type { Chat, Agent } from "@/lib/types"
 import type { GitContextValue } from "@/lib/contexts/GitContext"
 import { ErrorBanner } from "./ErrorBanner"
+import { SandboxRecoveryButton } from "./SandboxRecoveryButton"
+import { SandboxCleanupButton } from "./SandboxCleanupButton"
 import { BranchDivider } from "./BranchDivider"
 import { MessageBubble } from "../MessageBubble"
 import { getPendingSubmission } from "@/lib/chat-state"
 import { useTurnPhaseLabel } from "@/lib/hooks/useTurnPhaseLabel"
-import { latestFailedAssistant, persistedProviderFailure, unsupportedModelFailure } from "@/lib/turn-error-presentation"
+import { isSandboxRecoveryFailure, isSandboxStorageFailure, latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, timeLimitMessage, unsupportedModelFailure } from "@/lib/turn-error-presentation"
+import { TURN_SECRETS_UNAVAILABLE_MESSAGE } from "@/lib/secrets-failure"
+import { useToastStore } from "@/lib/stores/toast-store"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -83,6 +87,7 @@ export function ChatMessageList({
     !item.userMessageId || !chat.messages.some((message) => message.id === item.userMessageId))
   const pending = getPendingSubmission({ ...chat, queuedMessages: visibleQueue })
   const waiting = visibleQueue.filter((item) => item !== pending)
+  const hasQueueError = waiting.some((item) => !!item.lastError)
   const activeMessage = chat.messages.find((message) => message.id === chat.activeAssistantMessageId && message.role === "assistant")
   const streamingId = (chat.status === "running" || chat.status === "creating") ? activeMessage?.id : undefined
   const showStarting = !streamingId && (isCreating || chat.status === "running" || !!pending)
@@ -105,6 +110,13 @@ export function ChatMessageList({
     (message) => message.isError && message.metadata?.action === "rebase"
   )
   const rebaseSuggestion = rebaseSuggestions[rebaseSuggestions.length - 1]
+
+  // When the cron stops a run it also saves an "Agent stopped: …" row. While
+  // the error banner below explains that same failure, the row would repeat
+  // it, so it's hidden; it shows again in the history once the banner clears.
+  const failedTurn = latestFailedAssistant(chat)
+  const lastMessage = chat.messages.at(-1)
+  const failureNotice = failedTurn && lastMessage?.id === `${failedTurn.id}:error` ? lastMessage : undefined
 
   const rebaseConflict = git.rebaseConflict
   const inConflict = !!(rebaseConflict?.inRebase || rebaseConflict?.inMerge)
@@ -160,7 +172,7 @@ export function ChatMessageList({
             return (
               <Fragment key={message.id}>
                 {isBranchStart && <BranchDivider />}
-                {message !== forcePushFailure && !rebaseSuggestions.includes(message) && (
+                {message !== forcePushFailure && message !== failureNotice && !rebaseSuggestions.includes(message) && (
                   <div className={cn(message.inherited && "opacity-60")}>
                     <MessageBubble
                       message={message}
@@ -195,6 +207,142 @@ export function ChatMessageList({
               ...
             </div>
           )}
+          {/* Surface the latest agent/streaming failure inline so users see why
+              their last run stopped. Cleared on the next send.
+
+              Two distinct failure modes, distinguished by chat.status:
+              - "error": the agent itself errored. With saved output, the
+                Continue action asks the agent to pick up where it stopped.
+                Without any, Retry resends the last user message — note this
+                leaves the previously-failed assistant turn in the history (the
+                user can see what failed) and doesn't re-attach any originally-
+                uploaded files (those File objects are no longer in memory).
+              - "disconnected": the SSE stream died before the turn finished. The
+                agent may still be running in the background, so the action is
+                Reload (refresh the chat history) rather than resending. */}
+          {chat.status === "disconnected" && (
+            <ErrorBanner
+              key={chat.id}
+              message={chat.errorMessage || "Connection to the agent was lost."}
+              isMobile={isMobile}
+              onRetry={onReload ? () => onReload(chat.id) : undefined}
+              actionLabel="Reload"
+              actionPendingLabel="Reloading…"
+            />
+          )}
+          {chat.status === "error" && (() => {
+            const providerFailure = persistedProviderFailure(chat)
+            const timeLimit = timeLimitMessage(failedTurn?.metadata?.turnFinalization?.reason ?? chat.errorMessage)
+            const failureMessage = timeLimit || providerFailure || unsupportedModelFailure(chat.errorMessage) || chat.errorMessage
+            const failureCode = chat.failedSendMessageId || !failedTurn ? chat.errorCode
+              : failedTurn.metadata?.turnFinalization?.code
+            const unsupportedModel = !!unsupportedModelFailure(failureMessage)
+            const lastUserMessage = [...chat.messages].reverse().find((m) => m.role === "user")
+            const resend = lastUserMessage
+              ? (files?: File[]) => onSendMessage(
+                  lastUserMessage.content,
+                  currentAgent,
+                  currentModel,
+                  files,
+                  planModeEnabled,
+                  currentReasoningEffort,
+                )
+              : undefined
+
+            const refused = chat.errorKind === "secrets" && !!lastUserMessage && lastUserMessage.id === chat.failedSendMessageId
+            if (refused || providerFailure === TURN_SECRETS_UNAVAILABLE_MESSAGE) {
+              const paths = lastUserMessage?.uploadedFiles ?? []
+              const sandboxId = chat.sandboxId
+              const canRetry = paths.length === 0 || (refused ? !!chat.failedSendFiles?.length : !!sandboxId)
+              const retry = resend && canRetry ? async () => {
+                if (refused || !paths.length) {
+                  resend(chat.failedSendFiles)
+                  return
+                }
+                try {
+                  const files = await Promise.all(paths.map(async (filePath) => {
+                    const response = await fetch("/api/sandbox/files", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "read-file-binary", sandboxId, filePath, autoStart: true }),
+                    })
+                    if (!response.ok) throw new Error("Attachment download failed")
+                    const blob = await response.blob()
+                    return new File([blob], filePath.slice(filePath.lastIndexOf("/") + 1), { type: blob.type })
+                  }))
+                  resend(files)
+                } catch {
+                  // Keep the failed turn visible when its attachments cannot be recovered.
+                  console.warn("[chat] Could not retrieve attachments for retry")
+                  useToastStore.getState().addToast({
+                    title: "Couldn't retrieve the attachments",
+                    body: "Attach the original files again before sending the prompt.",
+                    chatId: chat.id,
+                  })
+                }
+              } : undefined
+              const message = (refused ? chat.errorMessage : providerFailure) || TURN_SECRETS_UNAVAILABLE_MESSAGE
+              return (
+                <ErrorBanner
+                  key={chat.id}
+                  message={canRetry ? message : `${message} Attach the original files again before sending the prompt.`}
+                  isMobile={isMobile}
+                  onRetry={retry}
+                  reportHref={(chat.secretsFailureCount ?? 0) + persistedSecretsFailureCount(chat) >= 2 ? secretsReportUrl(chat.id) : undefined}
+                />
+              )
+            }
+
+            // Once the run has stopped with some output, its session can be
+            // resumed, so offer Continue. Retry would repeat the whole prompt,
+            // and Reload finds nothing new: the chat already syncs on its own.
+            // With no output there is nothing to resume, so fall back to Retry.
+            // Either one runs before any waiting prompts, which then follow on
+            // their own; skipping straight to those is a separate action.
+            //
+            // Without a saved reason we can't tell what stopped (the run may
+            // never have started), so that case keeps Reload. Not for a message
+            // that failed to send, though: Reload would drop it.
+            //
+            // "incomplete" means the turn ended with no terminal event: the agent
+            // may still be running in the background, so always Reload (refresh
+            // history) rather than resending and risking a duplicate run.
+            const lastAssistant = providerFailure ? latestFailedAssistant(chat)
+              : [...chat.messages].reverse().find((m) => m.role === "assistant" && !m.isError)
+            const recoveredOutput =
+              !!lastAssistant?.content?.trim() || (lastAssistant?.toolCalls?.length ?? 0) > 0
+            const continueRun = recoveredOutput && (!!providerFailure || chat.errorKind === "crash")
+              ? () => onSendMessage("Continue", currentAgent, currentModel, undefined, planModeEnabled, currentReasoningEffort)
+              : undefined
+            const useReload =
+              !!onReload &&
+              ((!failureMessage && recoveredOutput) || chat.errorKind === "incomplete" ||
+                (waiting.length > 0 && !providerFailure && !chat.failedSendMessageId))
+            const skipToQueue = !unsupportedModel && waiting.length > 0 && chat.recoverableAssistantMessageId ? onResumeQueue : undefined
+
+            return (
+              <ErrorBanner
+                key={chat.id}
+                message={failureMessage || (useReload ? "The last run stopped before it finished. Reload to check its saved output."
+                  : "The last run stopped before it finished.")}
+                tone={timeLimit ? "warning" : "error"}
+                isMobile={isMobile}
+                onRetry={unsupportedModel ? onChooseModel : continueRun ?? (useReload ? () => onReload!(chat.id) : resend)}
+                actionLabel={unsupportedModel ? "Choose model" : continueRun ? "Continue" : useReload ? "Reload" : "Retry"}
+                actionPendingLabel={unsupportedModel ? "Choose model" : continueRun ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
+                onSkipToQueue={skipToQueue}
+                extraAction={chat.sandboxId && isSandboxRecoveryFailure(failureMessage, failureCode) ? (
+                  <>
+                    {isSandboxStorageFailure(failureMessage, failureCode) && <SandboxCleanupButton chatId={chat.id} sandboxId={chat.sandboxId} isMobile={isMobile}
+                      onSettled={() => onReload?.(chat.id)} disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId} />}
+                    <SandboxRecoveryButton chatId={chat.id} sandboxId={chat.sandboxId} isMobile={isMobile}
+                      disabled={!!chat.pendingSend || !!chat.stopPending || !!chat.backgroundSessionId || !!chat.activeAssistantMessageId}
+                      onReload={() => onReload?.(chat.id)} />
+                  </>
+                ) : undefined}
+              />
+            )
+          })()}
           {inConflict && !resolveRequested && (
             <div
               data-testid="conflict-warning"
@@ -363,83 +511,12 @@ export function ChatMessageList({
               </span>
             </div>
           )}
-          {/* Surface the latest agent/streaming failure inline so users see why
-              their last run stopped. Cleared on the next send.
-
-              Two distinct failure modes, distinguished by chat.status:
-              - "error": the agent itself errored. The Retry action resends the
-                last user message — note this leaves the previously-failed
-                assistant turn in the history (the user can see what failed) and
-                doesn't re-attach any originally-uploaded files (those File
-                objects are no longer in memory).
-              - "disconnected": the SSE stream died before the turn finished. The
-                agent may still be running in the background, so the action is
-                Reload (refresh the chat history) rather than resending. */}
-          {chat.status === "disconnected" && (
-            <ErrorBanner
-              key={chat.id}
-              message={chat.errorMessage || "Connection to the agent was lost."}
-              isMobile={isMobile}
-              onRetry={onReload ? () => onReload(chat.id) : undefined}
-              actionLabel="Reload"
-              actionPendingLabel="Reloading…"
-            />
-          )}
-          {chat.status === "error" && (() => {
-            const providerFailure = persistedProviderFailure(chat)
-            const failureMessage = providerFailure || unsupportedModelFailure(chat.errorMessage) || chat.errorMessage
-            const unsupportedModel = !!unsupportedModelFailure(failureMessage)
-            const lastUserMessage = [...chat.messages].reverse().find((m) => m.role === "user")
-            const resend = lastUserMessage
-              ? () => onSendMessage(
-                  lastUserMessage.content,
-                  currentAgent,
-                  currentModel,
-                  undefined,
-                  planModeEnabled,
-                  currentReasoningEffort,
-                )
-              : undefined
-
-            // A generic process crash is often transient. If the failed turn
-            // already streamed some output, the fuller copy is likely persisted
-            // server-side, so offer Reload (refresh history) instead of Retry
-            // (which resends and duplicates the turn). With nothing to recover —
-            // the agent crashed before producing anything — fall back to Retry.
-            //
-            // "incomplete" means the turn ended with no terminal event: the agent
-            // may still be running in the background, so always Reload (refresh
-            // history) rather than resending and risking a duplicate run.
-            const lastAssistant = providerFailure ? latestFailedAssistant(chat)
-              : [...chat.messages].reverse().find((m) => m.role === "assistant" && !m.isError)
-            const recoveredOutput =
-              !!lastAssistant?.content?.trim() || (lastAssistant?.toolCalls?.length ?? 0) > 0
-            const useReload =
-              !!onReload &&
-              ((!failureMessage && recoveredOutput) || waiting.length > 0 || chat.errorKind === "incomplete" ||
-                (!!providerFailure && recoveredOutput) ||
-                (chat.errorKind === "crash" && recoveredOutput))
-            const canContinue = waiting.length > 0 && !!chat.recoverableAssistantMessageId && !!onResumeQueue
-
-            return (
-              <ErrorBanner
-                key={chat.id}
-                message={failureMessage || (canContinue
-                  ? "The last run stopped before it finished. Queued prompts have not been sent."
-                  : useReload ? "The last run stopped before it finished. Reload to check its saved output."
-                  : "The last run stopped before it finished.")}
-                isMobile={isMobile}
-                onRetry={unsupportedModel ? onChooseModel : canContinue ? onResumeQueue : useReload ? () => onReload!(chat.id) : resend}
-                actionLabel={unsupportedModel ? "Choose model" : canContinue ? "Continue queued prompts" : useReload ? "Reload" : "Retry"}
-                actionPendingLabel={unsupportedModel ? "Choose model" : canContinue ? "Continuing…" : useReload ? "Reloading…" : "Retrying…"}
-              />
-            )
-          })()}
           {/* Queue shelf — lives at the bottom of the scroll area so it
               scrolls out of view with the conversation. */}
           {waiting.length > 0 && (
             <div data-testid="prompt-queue" className={cn(
-              "border border-b-0 border-border bg-card rounded-t-md -mb-4",
+              "border border-border bg-card",
+              hasQueueError ? "rounded-md" : "border-b-0 rounded-t-md -mb-4",
               isMobile ? "mx-4" : "mx-6"
             )}>
               {waiting.map((m) => (
@@ -449,7 +526,7 @@ export function ChatMessageList({
                 >
                   <div className="flex-1 min-w-0">
                     <div className="truncate text-sm text-foreground/80">{m.content}</div>
-                    {m.lastError && <div className="text-xs text-destructive">Paused: {m.lastError}</div>}
+                    {m.lastError && <div className="break-words text-xs text-destructive">Paused: {m.lastError}</div>}
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

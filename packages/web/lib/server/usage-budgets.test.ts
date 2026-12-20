@@ -23,6 +23,7 @@ describe("BALANCE_POOL_PROVIDERS", () => {
     // on it with nothing left.
     expect([...BALANCE_POOL_PROVIDERS].sort()).toEqual([
       "claude",
+      "codex",
       "gemini",
       "opencode",
     ])

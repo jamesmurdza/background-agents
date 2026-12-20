@@ -45,7 +45,7 @@ Not published — apps and shared internals used only in this repo.
 
 ## Quick start (Web)
 
-Set up a local Postgres database and a `.env.local` file with the variables listed under [Development](packages/web/README.md#development).
+Set up a local Postgres database and a `.env` file (at the repo root) with the variables listed under [Development](packages/web/README.md#development).
 
 ```bash
 npm install

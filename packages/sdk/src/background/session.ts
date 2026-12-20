@@ -78,7 +78,7 @@ export interface BackgroundSession {
   getPid(): Promise<number | null>
 
   /** Cancel the current turn */
-  cancel(): Promise<void>
+  cancel(options?: { writeMetadata?: boolean }): Promise<void>
 }
 
 /**
@@ -152,7 +152,10 @@ class BackgroundSessionImpl implements BackgroundSession {
     // turn at the initial counter, increment once a prior turn has run.
     const reusingPrepared = prior?.launchProtocol === 1 && !!prior.jobId && !this.acknowledgedJobId
     const currentTurn = reusingPrepared ? prior.currentTurn : prior?.jobId ? (prior.currentTurn ?? 0) + 1 : prior?.currentTurn ?? 0
-    const sessionId = this.parseContext.sessionId ?? opts.sessionId ?? prior?.sessionId ?? null
+    // Snapshot observers never write metadata. Recover the native identity
+    // from the previous log when a cold caller starts without finalizing it.
+    const sessionId = this.parseContext.sessionId ?? opts.sessionId ?? prior?.sessionId ??
+      (prior?.jobId ? (await this.getSnapshot()).sessionId : null)
 
     debugLog(
       `background turn start agent=${this.agent.name} sessionDir=${this.sessionDir} turn=${currentTurn}`,
@@ -231,8 +234,9 @@ class BackgroundSessionImpl implements BackgroundSession {
     const ctx: ParseContext = { state: {}, sessionId: null }
     const events: Event[] = []
     const r = await this.jobs.read(handle, 0)
-    const captured = this.parseLines(r.raw, ctx, events)
-    if (captured) await this.patchMeta({ sessionId: captured }, handle.jobId)
+    // Observation must work even when the sandbox cannot write metadata.
+    // Cold observers recover the native session id from the log each time.
+    this.parseLines(r.raw, ctx, events)
 
     const status = r.status
     const sawEnd = events.some((e) => e.type === "end")
@@ -279,7 +283,16 @@ class BackgroundSessionImpl implements BackgroundSession {
     return handle?.pgid ?? null
   }
 
-  async cancel(): Promise<void> {
+  async cancel(options: { writeMetadata?: boolean } = {}): Promise<void> {
+    if (options.writeMetadata === false) {
+      const handle = await this.reattach()
+      // Without an acknowledged execution we cannot fence a delayed launch on
+      // a full disk. The host must fall back to stopping the whole sandbox.
+      if (!handle) throw new Error("Cannot confirm a launched job for disk-full cancellation")
+      await this.jobs.cancel(handle, { writeMetadata: false })
+      this.cancelled = true
+      return
+    }
     const meta = await this.readMeta()
     if (meta?.launchProtocol === 1 && meta.jobId) {
       await this.jobs.abort(meta.jobId, this.sessionDir)

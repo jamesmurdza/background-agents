@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import type { Chat, Agent } from "@/lib/types"
 import type { GitContextValue } from "@/lib/contexts/GitContext"
+import { TURN_SECRETS_UNAVAILABLE_MESSAGE } from "@/lib/secrets-failure"
 import { ChatMessageList } from "./ChatMessageList"
 
 function renderWarning(uncommittedFilesCount: number, isNewRepo = false, overrides: Partial<Chat> = {}, git: Partial<GitContextValue> = {}) {
@@ -199,7 +200,35 @@ describe("chat execution presentation", () => {
     expect(html).toContain("Wait for me")
     expect(html).not.toContain("private-provider-detail")
     expect(html).not.toContain(">Retry</button>")
-    expect(html).not.toContain(">Continue queued prompts</button>")
+    expect(html).not.toContain(">Skip to queued prompts</button>")
+  })
+  it.each([[1, false], [2, true]])("offers Retry for a send refused for its secrets, and Report after %i failures: %s", (count, report) => {
+    const html = renderWarning(0, false, {
+      status: "error", errorKind: "secrets", secretsFailureCount: count, failedSendMessageId: "user",
+      errorMessage: "Couldn't set up the secure key proxy for this sandbox.",
+      messages: [{ id: "user", role: "user", content: "Please reply", timestamp: 1 }],
+    })
+    expect(html).toContain("Couldn&#x27;t set up the secure key proxy for this sandbox.")
+    expect(html).toContain(">Retry</button>")
+    expect(html.includes('data-testid="chat-error-report"')).toBe(report)
+    if (report) expect(html).toContain("/issues/new?template=bug_report.md")
+  })
+  it("offers a report for repeated Claude proxy failures after reloading the chat", () => {
+    const messages = [1, 2].flatMap((attempt) => {
+      const assistantMessageId = `assistant-${attempt}`
+      return [
+        { id: `user-${attempt}`, role: "user" as const, content: "Please reply", timestamp: attempt * 2 },
+        { id: assistantMessageId, role: "assistant" as const, content: "", timestamp: attempt * 2 + 1, metadata: {
+          turnFinalization: {
+            state: "error" as const, executionStopped: true, assistantMessageId,
+            backgroundSessionId: `session-${attempt}`, reason: TURN_SECRETS_UNAVAILABLE_MESSAGE,
+          },
+        } },
+      ]
+    })
+    const html = renderWarning(0, false, { status: "error", messages })
+    expect(html).toContain(">Retry</button>")
+    expect(html).toContain('data-testid="chat-error-report"')
   })
   it("explains a confirmed provider timeout after refresh without exposing raw logs", () => {
     const html = renderWarning(0, false, { status: "error", messages: [
@@ -213,7 +242,7 @@ describe("chat execution presentation", () => {
     expect(html).not.toContain("secret-log")
     expect(html).toContain(">Retry</button>")
   })
-  it("keeps partial provider output and offers Reload rather than replaying it", () => {
+  it("keeps partial provider output and offers Continue rather than replaying it", () => {
     const html = renderWarning(0, false, { status: "error", messages: [
       { id: "user", role: "user", content: "Please reply", timestamp: 1 },
       { id: "reply", role: "assistant", content: "Already generated output", timestamp: 2, metadata: { turnFinalization: {
@@ -222,7 +251,7 @@ describe("chat execution presentation", () => {
       } } },
     ] })
     expect(html).toContain("Already generated output")
-    expect(html).toContain(">Reload</button>")
+    expect(html).toContain(">Continue</button>")
     expect(html).not.toContain(">Retry</button>")
   })
   it.each(["", "partial answer"])("uses the failed assistant output, not the cron notice, to choose recovery for %j", content => {
@@ -235,8 +264,62 @@ describe("chat execution presentation", () => {
       { id: "reply:error", role: "assistant", content: "Agent stopped", timestamp: 3, isError: true },
     ] })
     expect(html).toContain("This model is no longer available. Choose another model before retrying.")
-    expect(html).toContain(content ? ">Reload</button>" : ">Retry</button>")
+    expect(html).toContain(content ? ">Continue</button>" : ">Retry</button>")
     expect(html).not.toContain("The last run stopped before it finished.")
+  })
+  it("shows a cron-stopped run once, in the banner, and keeps the notice in history afterwards", () => {
+    const stopped = [
+      { id: "user", role: "user", content: "Please reply", timestamp: 1 },
+      { id: "reply", role: "assistant", content: "partial answer", timestamp: 2, metadata: { turnFinalization: {
+        state: "error", executionStopped: true, assistantMessageId: "reply", backgroundSessionId: "run",
+        reason: "Ran out of credits mid-run",
+      } } },
+      { id: "reply:error", role: "assistant", content: "Agent stopped: Ran out of credits mid-run", timestamp: 3, isError: true },
+    ] as Chat["messages"]
+    const failed = renderWarning(0, false, { status: "error", messages: stopped })
+    expect(failed).toContain('data-testid="chat-error-banner"')
+    expect(failed.match(/Ran out of credits mid-run/g)).toHaveLength(1)
+    expect(failed).not.toContain("Agent stopped:")
+
+    const later = renderWarning(0, false, { status: "ready", messages: [
+      ...stopped,
+      { id: "next", role: "user", content: "Try again", timestamp: 4 },
+      { id: "next-reply", role: "assistant", content: "Done", timestamp: 5 },
+    ] })
+    expect(later).toContain("Agent stopped: Ran out of credits mid-run")
+    expect(later).not.toContain('data-testid="chat-error-banner"')
+  })
+  it("shows a time limit as a normal stop, in the banner and later in history", () => {
+    const stopped = [
+      { id: "user", role: "user", content: "Please reply", timestamp: 1 },
+      { id: "reply", role: "assistant", content: "partial answer", timestamp: 2, metadata: { turnFinalization: {
+        state: "error", executionStopped: true, assistantMessageId: "reply", backgroundSessionId: "run",
+        reason: "Run exceeded 25 minute limit",
+      } } },
+      { id: "reply:error", role: "assistant", content: "Agent stopped: Run exceeded 25 minute limit", timestamp: 3, isError: true },
+    ] as Chat["messages"]
+    const html = renderWarning(0, false, { status: "error", messages: stopped })
+    expect(html.match(/The agent reached the 25-minute limit\./g)).toHaveLength(1)
+    expect(html).toContain(">Continue</button>")
+    expect(html).not.toContain("text-destructive")
+
+    const later = renderWarning(0, false, { status: "ready", messages: [
+      ...stopped, { id: "next", role: "user", content: "Continue", timestamp: 4 },
+    ] })
+    expect(later).toContain("The agent reached the 25-minute limit.")
+    expect(later).not.toContain("text-red-500")
+
+    // With prompts waiting, the stopped run can be finished first or skipped.
+    const queued = renderWarning(0, false, { status: "error", messages: stopped, recoverableAssistantMessageId: "reply",
+      queuedMessages: [{ id: "later", content: "Later prompt" }] } as Partial<Chat>)
+    expect(queued).toContain(">Continue</button>")
+    expect(queued).toContain(">Skip to queued prompts</button>")
+    expect(html).not.toContain("Skip to queued prompts")
+  })
+  it("shows the error banner above warning banners", () => {
+    const html = renderWarning(2, true, { status: "error", errorMessage: "Agent process exited without completing" })
+    expect(html.indexOf('data-testid="chat-error-banner"')).toBeGreaterThan(-1)
+    expect(html.indexOf('data-testid="chat-error-banner"')).toBeLessThan(html.indexOf('data-testid="uncommitted-files-warning"'))
   })
   it.each(["", "partial answer"])("offers Reload for a stopped run only when it saved output (%j)", content => {
     const html = renderWarning(0, false, { status: "error", messages: [
@@ -247,13 +330,13 @@ describe("chat execution presentation", () => {
     expect(html).toContain("The last run stopped before it finished.")
     expect(html).toContain(content ? ">Reload</button>" : ">Retry</button>")
   })
-  it("offers explicit continuation only for a server-confirmed terminal error", () => {
+  it("offers to skip to queued prompts only for a server-confirmed terminal error", () => {
     const failed = { status: "error", recoverableAssistantMessageId: "failed-reply",
       queuedMessages: [{ id: "later", content: "Later prompt" }],
     } as Partial<Chat>
-    expect(renderWarning(0, false, failed)).toContain(">Continue queued prompts</button>")
-    expect(renderWarning(0, false, { ...failed, recoverableAssistantMessageId: undefined })).not.toContain("Continue queued prompts")
-    expect(renderWarning(0, false, { ...failed, status: "disconnected" })).not.toContain("Continue queued prompts")
+    expect(renderWarning(0, false, failed)).toContain(">Skip to queued prompts</button>")
+    expect(renderWarning(0, false, { ...failed, recoverableAssistantMessageId: undefined })).not.toContain("Skip to queued prompts")
+    expect(renderWarning(0, false, { ...failed, status: "disconnected" })).not.toContain("Skip to queued prompts")
   })
   it("shows persisted failure without client-only error text and keeps later prompts waiting", () => {
     const html = renderWarning(0, false, { status: "error", queuePaused: false,
@@ -266,6 +349,25 @@ describe("chat execution presentation", () => {
     expect(html).toContain("Later prompt")
     expect(html).not.toContain("Starting")
     expect(html).not.toContain("animate-pulse")
+  })
+  it("offers Retry, not Reload, for a message that failed to send ahead of the queue", () => {
+    const html = renderWarning(0, false, { status: "error", errorMessage: "Failed to fetch", failedSendMessageId: "unsent",
+      messages: [{ id: "unsent", role: "user", content: "Use blue", timestamp: 1 }],
+      queuedMessages: [{ id: "later", content: "Later prompt" }],
+    })
+    expect(html).toContain("Failed to fetch")
+    expect(html).toContain(">Retry</button>")
+    expect(html).not.toContain(">Reload</button>")
+  })
+  it("keeps the error in its queue row with room to scroll past it", () => {
+    const html = renderWarning(0, false, { queuePaused: true,
+      queuedMessages: [{ id: "failed", content: "Queued prompt", lastError: TURN_SECRETS_UNAVAILABLE_MESSAGE }],
+    })
+    const queue = html.slice(html.indexOf('data-testid="prompt-queue"'))
+    expect(queue).toContain("Queued prompt")
+    expect(queue).toContain("Paused: Couldn&#x27;t set up the secure key proxy")
+    expect(queue).not.toContain("-mb-4")
+    expect(html).not.toContain('data-testid="chat-error-banner"')
   })
   it("shows one loader during startup without marking an old reply as streaming", () => {
     const html = renderWarning(0, false, {

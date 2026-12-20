@@ -285,9 +285,10 @@ export function usePaletteProps({
       savedChatId && !currentChat?.archived
         ? () => handleArchiveChat(savedChatId)
         : undefined,
-    // "Open in VS Code" and Terminal can also run on a draft chat: they
-    // materialize it + boot a sandbox first (see ensureSandboxForDraft above).
-    onOpenInVSCode: sandboxId || isDraftChatId(displayCurrentChatId) ? handleOpenInVSCode : undefined,
+    // Terminal can also run on a draft chat: it materializes it + boots a
+    // sandbox first (see materializeDraftForTerminal above). VS Code waits
+    // for the chat's sandbox to exist.
+    onOpenInVSCode: sandboxId ? handleOpenInVSCode : undefined,
     onOpenTerminal: sandboxId || isDraftChatId(displayCurrentChatId) ? openNewTerminal : undefined,
     onOpenFileBrowser: sandboxId
       ? () => preview.openPreview({ type: "directory", dirPath: PATHS.SANDBOX_HOME })

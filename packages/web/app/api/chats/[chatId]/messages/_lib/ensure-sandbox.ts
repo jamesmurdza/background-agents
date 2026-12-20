@@ -1,6 +1,8 @@
 import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
+import { verifySandboxStorage } from "@/lib/sandbox-storage"
 import { ensureSandboxRunning } from "@/lib/sandbox"
+import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
 import type { ReadyTurnSecret } from "@/lib/server/turn-secrets"
 import type { ChatRecord, MessagePayload } from "./types"
@@ -98,6 +100,10 @@ export async function ensureSandboxForChat(params: {
     turnSecrets,
     newBranchHint: payload.newBranch,
     resources,
+  }).catch((error: unknown) => {
+    if (error instanceof SandboxOperationError) throw error
+    console.error("[ensure-sandbox] Sandbox setup failed:", { chatId, sandboxId: state.sandboxId, ...sandboxErrorDetails(error) })
+    throw new SandboxOperationError("Could not start the sandbox. Use Check sandbox to inspect its state, then try again.", "SANDBOX_UNAVAILABLE")
   })
 
   if (!result) {
@@ -113,10 +119,11 @@ export async function ensureSandboxForChat(params: {
   const { sandbox, sandboxId, branch, previewUrlPattern, createdSandbox, branchRestored } = result
   const resolvedPreviewUrlPattern = previewUrlPattern ?? null
 
+  state.sandboxId = sandboxId
+  state.branch = branch
+  state.previewUrlPattern = resolvedPreviewUrlPattern
+  if (result.resolvedSessionId !== undefined) chat.sessionId = result.resolvedSessionId
   if (createdSandbox) {
-    state.sandboxId = sandboxId
-    state.branch = branch
-    state.previewUrlPattern = resolvedPreviewUrlPattern
     state.createdSandbox = true
 
     // A freshly created sandbox is a clean clone with no agent conversation
@@ -125,12 +132,13 @@ export async function ensureSandboxForChat(params: {
     // doesn't try to resume a session the CLI can't find.
     chat.sessionId = null
 
-    // ensureSandboxRunning marks the chat row "ready" once the sandbox is up,
-    // since it has no notion of an in-flight message. The message path isn't
-    // done yet — keep the per-chat send claim by moving status back to
-    // "creating" until persistTurn marks the turn running.
+    // Keep this send's claim until persistTurn marks the turn running.
     await prisma.chat.update({ where: { id: chatId }, data: { status: "creating" } })
   }
+
+  // Only confirmed low capacity gates sends. Failed probes are logged and
+  // leave capacity unknown; during-turn detection remains the fallback.
+  await verifySandboxStorage(sandbox, { allowUnknownCapacity: true })
 
   return {
     sandbox,

@@ -238,10 +238,3 @@ export function setupLicenseDetect(): void {
     }
   );
 }
-
-/**
- * Get current settings (for use in other modules if needed)
- */
-export function getLicenseDetectSettings(): LicenseDetectSettings {
-  return { ...settings };
-}

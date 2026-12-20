@@ -1,6 +1,6 @@
 {
   "name": "@background-agents/sandbox-jobs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run, observe, and reconnect to long-running shell processes in a Daytona sandbox via the filesystem. Byte-offset incremental reads, real exit codes, and cold-reconnect-by-id.",
   "type": "module",
   "main": "./dist/index.cjs",

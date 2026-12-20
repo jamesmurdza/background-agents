@@ -15,7 +15,7 @@
  * `app/api/agent/stream/route.ts`.
  */
 
-import { createSandboxGit, esc, type SandboxLike } from "@background-agents/sandbox-git"
+import { createSandboxGit, esc, GitError, type SandboxLike } from "@background-agents/sandbox-git"
 
 export type AutoPullResult =
   /** Nothing to do — branch already matches origin. */
@@ -189,8 +189,10 @@ async function mergeRemote(
  * Aborting a conflicted pull is handled by the existing `abort-merge` git action
  * (the header "Abort Merge" button), not here.
  *
+ * A branch that doesn't exist on origin yet (never pushed) is `up-to-date`.
+ *
  * The caller is responsible for guarding callers that shouldn't pull at all
- * (freshly created sandbox, no remote branch, no GitHub token).
+ * (freshly created sandbox, no GitHub token).
  */
 export async function autoPullBeforeRun(
   sandbox: SandboxLike,
@@ -215,7 +217,18 @@ export async function autoPullBeforeRun(
 
   const git = createSandboxGit(sandbox)
   // Ensures origin/<branch> exists even for single-branch clones.
-  await git.fetchBranch(repoPath, branch, token)
+  try {
+    await git.fetchBranch(repoPath, branch, token)
+  } catch (err) {
+    // The branch hasn't been pushed yet — e.g. the sandbox was created ahead
+    // of the first turn (terminal / palette `sandbox/ensure`), so the message
+    // route reuses it with a local-only branch. Nothing on origin to pull; the
+    // end-of-turn `push -u` creates it.
+    if (err instanceof GitError && /couldn't find remote ref/i.test(err.output)) {
+      return { status: "up-to-date" }
+    }
+    throw err
+  }
 
   const behind = await commitsBehind(sandbox, repoPath, branch)
   if (behind === 0) {

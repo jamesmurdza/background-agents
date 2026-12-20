@@ -157,11 +157,12 @@ export function AdminLeaderboard({
   includeAdmins,
   onIncludeAdminsChange,
 }: AdminLeaderboardProps) {
-  // Which providers feed the Usage by user table (default: all three).
+  // Which providers feed the Usage by user table (default: all four).
   const [usageProviderFilter, setUsageProviderFilter] = useState<UsageProvider[]>([
     "claude",
     "opencode",
     "gemini",
+    "codex",
   ])
   // Which users are checked in the table — read by the stacked-area-by-user
   // chart above it. null = everyone (see UsageByUserTableProps).
@@ -172,13 +173,14 @@ export function AdminLeaderboard({
   // the global range where it can and fall back to 30d for "all".
   const usageRange: UsageRange = globalTimeRange === "all" ? "30d" : globalTimeRange
 
-  // One query per shared-pool provider. Fetching all three unconditionally
+  // One query per shared-pool provider. Fetching all four unconditionally
   // (rather than only the filtered ones) keeps this a fixed set of hook calls
   // and lets react-query dedupe with the Overview's usage query whenever it
   // happens to be on the same provider — no extra request.
   const claudeUsageQuery = useUsageDistributionQuery(usageRange, "claude", !includeAdmins)
   const opencodeUsageQuery = useUsageDistributionQuery(usageRange, "opencode", !includeAdmins)
   const geminiUsageQuery = useUsageDistributionQuery(usageRange, "gemini", !includeAdmins)
+  const codexUsageQuery = useUsageDistributionQuery(usageRange, "codex", !includeAdmins)
   // Top-up payments by user. Shares the global time range and admins toggle
   // rather than adding another set of controls; same query the Overview's
   // "Top-ups over time" chart makes, so react-query dedupes the request.
@@ -189,11 +191,12 @@ export function AdminLeaderboard({
       claude: claudeUsageQuery.data?.users,
       opencode: opencodeUsageQuery.data?.users,
       gemini: geminiUsageQuery.data?.users,
+      codex: codexUsageQuery.data?.users,
     },
     usageProviderFilter
   )
   const leaderboardUsageLoading =
-    claudeUsageQuery.isLoading || opencodeUsageQuery.isLoading || geminiUsageQuery.isLoading
+    claudeUsageQuery.isLoading || opencodeUsageQuery.isLoading || geminiUsageQuery.isLoading || codexUsageQuery.isLoading
   const leaderboardShowCost = usageProviderFilter.some((p) => COST_PROVIDERS.has(p))
   // Stacked-area-by-user chart, same provider combination as the table below it.
   const leaderboardByUserSeries = combineByUserOverTime(
@@ -201,6 +204,7 @@ export function AdminLeaderboard({
       claude: claudeUsageQuery.data,
       opencode: opencodeUsageQuery.data,
       gemini: geminiUsageQuery.data,
+      codex: codexUsageQuery.data,
     },
     usageProviderFilter,
     isHourly

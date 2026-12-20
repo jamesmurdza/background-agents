@@ -3,10 +3,11 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { requireAdmin, isAuthError } from "@/lib/db/api-helpers"
 import { getRangeInterval, parseFiniteTimeRange } from "@/lib/db/time-range"
+import { denseDays } from "@/lib/db/user-usage"
 
 // Providers backed by a shared credential pool. Fixed whitelist — the value is
 // bound as a query parameter, never interpolated.
-const VALID_PROVIDERS = ["claude", "opencode", "gemini"] as const
+const VALID_PROVIDERS = ["claude", "opencode", "gemini", "codex"] as const
 type Provider = (typeof VALID_PROVIDERS)[number]
 
 /**
@@ -29,7 +30,7 @@ type Provider = (typeof VALID_PROVIDERS)[number]
  *
  * Query params:
  *   - range:    "24h" | "7d" | "30d" (default "30d")
- *   - provider: "claude" | "opencode" | "gemini" (default "opencode")
+ *   - provider: "claude" | "opencode" | "gemini" | "codex" (default "opencode")
  *   - excludeAdmins: "false" to include admin accounts (default: exclude)
  *
  * Token counts use `totalTokens` to match the "Tokens" metric on the rest of the
@@ -240,17 +241,7 @@ export async function GET(request: NextRequest) {
   // longer ranges use one slot per day, as before.
   const timeKeys: string[] = isHourly
     ? Array.from({ length: 24 }, (_, h) => String(h))
-    : (() => {
-        const dayCount = range === "7d" ? 7 : 30
-        const today = new Date()
-        const out: string[] = []
-        for (let i = dayCount - 1; i >= 0; i--) {
-          const d = new Date(today)
-          d.setUTCDate(d.getUTCDate() - i)
-          out.push(d.toISOString().split("T")[0])
-        }
-        return out
-      })()
+    : denseDays(range === "7d" ? 7 : 30)
 
   // --- poolSplit: one row per time slot per metric ---------------------------
   const makeSplit = (metric: "tokens" | "cost") => {

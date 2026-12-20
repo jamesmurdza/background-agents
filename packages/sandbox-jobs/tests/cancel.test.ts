@@ -16,6 +16,15 @@ const handle: JobHandle = {
 }
 
 describe("job cancellation acknowledgement", () => {
+  it("can verify termination without writing disk metadata", async () => {
+    const executeCommand = vi.fn().mockResolvedValue({ exitCode: 0, result: "SBJ-CANCELLED\n" })
+    await createSandboxJobs({ process: { executeCommand } } as unknown as Sandbox).cancel(handle, { writeMetadata: false })
+    const command = executeCommand.mock.calls[0][0]
+    expect(command).not.toContain(`${handle.dir}/cancelling`)
+    expect(command).not.toContain(handle.exitFile)
+    expect(command).toContain("cgroup.events")
+    expect(command).toContain("kill -KILL")
+  })
   it.each([
     { exitCode: 1, result: "permission denied" },
     { exitCode: 0, result: "" },
@@ -40,7 +49,7 @@ describe("job cancellation acknowledgement", () => {
     { state: "", populated: true, stopped: false },
     { state: "READ_FAILED", populated: false, stopped: false },
     { state: "", populated: null, stopped: false },
-  ])("checks real shell postconditions before recording exit: %j", async ({ state, populated, stopped }) => {
+  ].flatMap((fixture) => [true, false].map((writeMetadata) => ({ ...fixture, writeMetadata }))))("checks real shell postconditions before recording exit: %j", async ({ state, populated, stopped, writeMetadata }) => {
     const dir = await mkdtemp(join(tmpdir(), "sandbox-cancel-contract-"))
     try {
       const local = { ...handle, dir, exitFile: join(dir, "exit"), cgroup: join(dir, "cgroup") }
@@ -61,10 +70,11 @@ describe("job cancellation acknowledgement", () => {
       })
       const jobs = createSandboxJobs({ process: { executeCommand } } as unknown as Sandbox)
       if (stopped) {
-        await jobs.cancel(local)
-        expect((await readFile(local.exitFile, "utf8")).trim()).toBe("143")
+        await jobs.cancel(local, { writeMetadata })
+        if (writeMetadata) expect((await readFile(local.exitFile, "utf8")).trim()).toBe("143")
+        else await expect(readFile(local.exitFile, "utf8")).rejects.toMatchObject({ code: "ENOENT" })
       } else {
-        await expect(jobs.cancel(local)).rejects.toThrow(/confirm.*stop/i)
+        await expect(jobs.cancel(local, { writeMetadata })).rejects.toThrow(/confirm.*stop/i)
         await expect(readFile(local.exitFile, "utf8")).rejects.toMatchObject({ code: "ENOENT" })
       }
     } finally {

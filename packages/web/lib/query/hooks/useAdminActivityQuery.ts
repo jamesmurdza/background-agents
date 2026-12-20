@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
+import type { Pagination } from "@/lib/db/pagination"
 import { queryKeys } from "../keys"
 import { adminRetry, fetchAdminJson } from "./adminQuery"
 
@@ -14,13 +15,6 @@ interface Activity {
   action: string
   metadata: Record<string, unknown> | null
   createdAt: string
-}
-
-interface Pagination {
-  page: number
-  limit: number
-  total: number
-  totalPages: number
 }
 
 interface ActivityFilters {

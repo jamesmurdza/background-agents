@@ -83,6 +83,8 @@ export interface ScheduledJob {
   nextRunAt: number
   autoPR: boolean
   continueFromLastRun: boolean
+  /** Email the owner when a run finishes (subject to Settings.emailScheduledRuns). */
+  emailNotifications: boolean
   consecutiveFailures: number
   createdAt: number
   updatedAt: number
@@ -151,6 +153,7 @@ export function toScheduledJobResponse(
     nextRunAt: job.nextRunAt.getTime(),
     autoPR: job.autoPR,
     continueFromLastRun: job.continueFromLastRun,
+    emailNotifications: job.emailNotifications,
     consecutiveFailures: job.consecutiveFailures,
     createdAt: job.createdAt.getTime(),
     updatedAt: job.updatedAt.getTime(),

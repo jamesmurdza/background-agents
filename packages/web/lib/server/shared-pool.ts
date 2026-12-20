@@ -26,7 +26,7 @@ import type { UsagePool } from "@/lib/db/token-usage"
 import { fingerprintKey } from "@/lib/server/shared-key-pools"
 
 /** Agents backed by a shared (server-provided) credential pool. */
-export const SHARED_POOL_AGENTS = ["claude-code", "gemini", "opencode"] as const
+export const SHARED_POOL_AGENTS = ["claude-code", "gemini", "opencode", "codex"] as const
 
 /** Internal provider id for an agent (stored as TokenUsage.provider). */
 function providerForAgent(agent: Agent): ProviderName {
@@ -71,6 +71,11 @@ export function resolvePool(
       return storedCreds.GEMINI_API_KEY ? "user" : "shared"
     case "opencode":
       return storedCreds.OPENCODE_API_KEY ? "user" : "shared"
+    case "codex":
+      // A user's own subscription or API key always wins over the pool (see
+      // applyCodexCredentials in lib/server/codex-credentials) — mirrored
+      // here so metering agrees with which credential the run actually used.
+      return storedCreds.CODEX_CREDENTIALS || storedCreds.OPENAI_API_KEY ? "user" : "shared"
     default:
       // A Gemini model under a BYOK agent (Pi, Droid) runs on the shared Gemini
       // key unless the user stored their own — meter those as the Gemini pool.

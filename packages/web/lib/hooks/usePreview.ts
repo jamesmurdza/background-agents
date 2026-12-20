@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react"
 import type { PreviewItem } from "@/components/PreviewView"
 import type { Chat } from "@/lib/types"
 import { basename } from "@/lib/format"
+import { getPreviewItemKey } from "@/lib/plugins/types"
 
 interface UsePreviewOptions {
   currentChat: Chat | null
@@ -55,17 +56,6 @@ export function usePreview({ currentChat, updateCurrentChat, availableServers }:
   const previewItem = previewItems[activePreviewIndex] ?? null
   const previewPaneHidden = currentChat?.previewPaneHidden ?? false
   const previewOpen = previewItems.length > 0 && !previewPaneHidden
-
-  /** Get a unique key for a preview item */
-  const getPreviewItemKey = useCallback((item: PreviewItem): string => {
-    switch (item.type) {
-      case "file": return `file:${item.filePath}`
-      case "terminal": return `terminal:${item.id}`
-      case "server": return `server:${item.port}`
-      case "directory": return `directory:${item.dirPath}`
-      case "changes": return "changes"
-    }
-  }, [])
 
   /** Open a preview item - adds to list if not already present, switches to it if present */
   const openPreview = useCallback((next: PreviewItem) => {

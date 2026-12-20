@@ -74,6 +74,7 @@ export interface MessageMetadata {
     assistantMessageId: string
     backgroundSessionId: string
     reason: string
+    code?: string
   }
   /** Action hint for rendering clickable links */
   action?: MessageAction
@@ -239,6 +240,11 @@ export interface Chat {
   pendingSend?: boolean
   /** Assistant identity owning this browser's outstanding direct-send POST. */
   pendingSendAssistantMessageId?: string
+  /** Client-only: this browser's direct send that failed before the server
+   *  saved it. Its error stays until the next send or until the server moves on. */
+  failedSendMessageId?: string
+  /** Browser-local files for a failed send that never uploaded them. */
+  failedSendFiles?: File[]
 
   /** Server-confirmed terminal failure eligible for explicit queue continuation. */
   recoverableAssistantMessageId?: string
@@ -247,14 +253,24 @@ export interface Chat {
    *  (real agent error → Retry) or "disconnected" (SSE stream died → Reload).
    *  Cleared on the next send. */
   errorMessage?: string
+  /** Structured server hint for recovery controls; absent on legacy history. */
+  errorCode?: string
 
   /** When status is "error", classifies the failure. "crash" = the agent
    *  process exited without completing — often transient, so the UI offers
    *  Reload (when partial output streamed) instead of Retry. "incomplete" = the
    *  turn ended with no terminal event and no output; the agent may still be
    *  running in the background, so the UI offers Reload instead of Retry.
+   *  "secrets" = client-only: the send was refused because its Daytona secrets
+   *  couldn't be set up (the key is never passed raw instead); the UI offers
+   *  Retry, and Report once a retry has failed too.
    *  Cleared on the next send. */
-  errorKind?: "crash" | "incomplete"
+  errorKind?: "crash" | "incomplete" | "secrets"
+
+  /** Client-only: consecutive sends refused before the turn could start. */
+  secretsFailureCount?: number
+  /** The retry that can add a persisted Claude failure to those refusals. */
+  secretsRetryAssistantMessageId?: string
 
   /** Set when a merge targets this branch but sandbox was stopped. Triggers pull on next execute. */
   needsSync?: boolean
@@ -306,6 +322,9 @@ export interface QueuedMessage {
 
 export type Theme = "light" | "dark" | "system"
 
+/** Which finished scheduled-job runs email the owner (see lib/server/email). */
+export type EmailScheduledRuns = "all" | "failures" | "off"
+
 /** PR description format options */
 export type PRDescriptionType = "short" | "long" | "commits" | "none"
 
@@ -326,6 +345,11 @@ export interface Settings {
   elizaEnabled: boolean
   /** Play a sound when a notification is shown */
   notificationSound: boolean
+  /**
+   * Which scheduled-job runs send an email to the account's address. Each job
+   * can additionally opt out via ScheduledJob.emailNotifications.
+   */
+  emailScheduledRuns: EmailScheduledRuns
   /** Show the command palette (⌘K) button in the chat header / welcome view. Off by default — the shortcut still works either way. */
   showCommandPaletteButton: boolean
   /**
@@ -373,12 +397,14 @@ export interface SSEUpdateEvent {
   cursor: number
   sessionId?: string
   error?: string
+  code?: string
 }
 
 export interface SSECompleteEvent {
   status: "completed" | "error"
   sessionId?: string
   error?: string
+  code?: string
   /** When status is "error", classifies the failure. "crash" = the agent
    *  process exited without completing; "incomplete" = the turn ended with no
    *  terminal event and no output → the UI may offer Reload over Retry. */

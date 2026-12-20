@@ -9,6 +9,8 @@
  */
 
 import type { Chat, Settings } from "./types"
+import type { GmailToolPolicy } from "@background-agents/mcp/gmail/policy"
+import type { GoogleDriveToolPolicy } from "@background-agents/mcp/google-drive/policy"
 
 // =============================================================================
 // Storage Keys
@@ -34,8 +36,8 @@ export interface DraftChatConfig {
   /**
    * Chat-level env vars staged while the chat is still a draft (no DB row to
    * write them to yet). Applied via PATCH /api/chats/[chatId]/env right after
-   * the draft materializes into a real chat — see materializeAndEnsureSandbox
-   * in lib/sandbox-client.ts — then cleared.
+   * the draft materializes into a real chat — see applyPendingEnvVars in
+   * lib/sandbox-client.ts — then cleared.
    */
   pendingEnvironmentVariables?: Record<string, string>
   /**
@@ -59,14 +61,14 @@ export interface DraftChatConfig {
 
 /**
  * A single MCP server staged on a draft chat, pending materialization.
- * Applying it is a bare POST to `/mcp-servers/{attachPath}` on the real chat
- * (e.g. "github", "gmail", "vendor/linear").
+ * Applying it is a POST to `/mcp-servers/{attachPath}` on the real chat.
  */
 export interface PendingMcpServer {
   slug: string
   name: string
   iconUrl: string | null
   attachPath: string
+  toolPolicy?: GmailToolPolicy | GoogleDriveToolPolicy
 }
 
 /** Preview state for a chat */
@@ -100,6 +102,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyOnAgentCommitted: true,
   elizaEnabled: false,
   notificationSound: true,
+  emailScheduledRuns: "failures",
   showCommandPaletteButton: false,
   maxAgentRunMinutes: null,
 }
