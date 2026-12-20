@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { formatDistanceToNow } from "date-fns"
 import { Search, ChevronLeft, ChevronRight, Shield, ShieldOff, Mail, Github } from "lucide-react"
+import type { Pagination } from "@/lib/db/pagination"
 import { cn } from "@/lib/utils"
 import { SortHeader } from "@/components/ui/SortHeader"
 
@@ -17,13 +18,6 @@ interface User {
   lastActivityAt: string | null
   lastActivityAction: string | null
   createdAt: string
-}
-
-interface Pagination {
-  page: number
-  limit: number
-  total: number
-  totalPages: number
 }
 
 export type SortField =
