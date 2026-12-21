@@ -81,7 +81,7 @@ export function ChatHeader({
   const isJobChat = !!chat.scheduledJobRun
   const chatTitle = isJobChat ? chat.scheduledJobRun!.jobName : getChatDisplayTitle(chat)
   const isNewRepo = chat.repo === "__new__"
-  const hasBranchOnGitHub = !isNewRepo && chat.branch && chat.sandboxId
+  const hasBranchOnGitHub = !isNewRepo && !!chat.branch
   const githubBranchUrl = hasBranchOnGitHub
     ? `https://github.com/${chat.repo}/tree/${chat.branch}`
     : null

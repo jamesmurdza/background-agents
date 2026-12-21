@@ -472,13 +472,16 @@ export async function finalizeScheduledRun(
       }
     }
 
-    // Update chat status
+    // Update chat status. Clears sandboxId too: the sandbox is deleted below
+    // (step 6), so leaving the old id in place would let it masquerade as a
+    // live sandbox until something else happens to overwrite it.
     await prisma.chat.updateMany({
       where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
       data: {
         status: "ready",
         backgroundSessionId: null,
         activeAssistantMessageId: null,
+        sandboxId: null,
         sessionId: snapshot.sessionId || undefined,
         lastActiveAt: new Date(),
       },
@@ -665,7 +668,9 @@ export async function failScheduledRun(
     data: { status: "error", completedAt: new Date(), error },
   })
 
-  // Update linked chat status if exists
+  // Update linked chat status if exists. Clears sandboxId too: the sandbox
+  // is deleted below, so leaving the old id in place would let it masquerade
+  // as a live sandbox (see finalizeScheduledRun above for the same fix).
   if (run.chatId) {
     await prisma.chat.updateMany({
       where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
@@ -673,6 +678,7 @@ export async function failScheduledRun(
         status: "error",
         backgroundSessionId: null,
         activeAssistantMessageId: null,
+        sandboxId: null,
       },
     })
   }

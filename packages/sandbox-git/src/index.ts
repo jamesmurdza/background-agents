@@ -37,8 +37,10 @@ export {
   GitError,
   GitAuthError,
   GitNotFoundError,
+  GitRefNotFoundError,
   isAuthError,
   isNotFoundError,
+  isRefNotFoundError,
   isNonFastForwardError,
   createGitError,
 } from "./errors"
