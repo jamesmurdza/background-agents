@@ -5,8 +5,8 @@
  *
  * Replaces the old full-screen McpServersModal. Behaves like RepoCombobox:
  * a single button in the chat input opens a search dropdown over the servers
- * we support (GitHub App, Gmail, Google Drive and the vendor-hosted servers in
- * MCP_VENDORS).
+ * we support (GitHub App, Gmail, Google Drive, Google Contacts and the
+ * vendor-hosted servers in MCP_VENDORS).
  * Clicking a row toggles connect/disconnect; a checkmark marks rows currently
  * attached to this chat.
  */
@@ -33,6 +33,12 @@ import {
   type GoogleDriveToolPolicy,
   parseGoogleDriveToolPolicy,
 } from "@background-agents/mcp/google-drive/policy"
+import {
+  GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+  GOOGLE_CONTACTS_POLICY_PRESETS,
+  type GoogleContactsToolPolicy,
+  parseGoogleContactsToolPolicy,
+} from "@background-agents/mcp/google-contacts/policy"
 import { MCP_VENDORS, vendorQualifiedName } from "@background-agents/mcp"
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog"
 import type { PendingMcpServer } from "@/lib/storage"
@@ -45,12 +51,14 @@ import {
 } from "@/components/ui/command"
 import { GmailIcon } from "@/components/icons/gmail-icon"
 import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
+import { GoogleContactsIcon } from "@/components/icons/google-contacts-icon"
 import { ComboboxTriggerButton } from "./ComboboxTriggerButton"
 import { GmailSettingsDialog } from "./GmailSettingsDialog"
 import {
   type GoogleDriveAccountAccess,
   GoogleDriveSettingsDialog,
 } from "./GoogleDriveSettingsDialog"
+import { GoogleContactsSettingsDialog } from "./GoogleContactsSettingsDialog"
 import { RowSettingsButton, RowSettingsMenu, UnlinkMenuItem } from "./McpServerRowControls"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
@@ -132,6 +140,16 @@ const FIRST_PARTY_SERVERS: FirstPartyServer[] = [
     connectApi: "/api/mcp/connect/google-drive",
     attachPath: "google-drive",
     popupName: "google-drive-oauth",
+  },
+  {
+    slug: GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+    name: "Google Contacts",
+    description: "Search and read contacts, scoped per chat",
+    iconUrl: null,
+    icon: GoogleContactsIcon,
+    connectApi: "/api/mcp/connect/google-contacts",
+    attachPath: "google-contacts",
+    popupName: "google-contacts-oauth",
   },
   // Vendor-hosted servers we log in to over OAuth (Linear, Notion, ...).
   ...MCP_VENDORS.map(
@@ -261,6 +279,7 @@ export function McpServersCombobox({
 
   const [gmailSettingsOpen, setGmailSettingsOpen] = useState(false)
   const [driveSettingsOpen, setDriveSettingsOpen] = useState(false)
+  const [contactsSettingsOpen, setContactsSettingsOpen] = useState(false)
   const [unlinkRequest, setUnlinkRequest] = useState<UnlinkRequest | null>(null)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -294,6 +313,20 @@ export function McpServersCombobox({
     () =>
       drivePolicyJson === null ? null : parseGoogleDriveToolPolicy(JSON.parse(drivePolicyJson)),
     [drivePolicyJson]
+  )
+  const contactsServer = isDraft ? undefined : connectedByName.get(GOOGLE_CONTACTS_MCP_QUALIFIED_NAME)
+  const pendingContacts = isDraft
+    ? pendingServers?.find((s) => s.slug === GOOGLE_CONTACTS_MCP_QUALIFIED_NAME)
+    : undefined
+  const contactsPolicyJson = pendingContacts
+    ? JSON.stringify(pendingContacts.toolPolicy ?? GOOGLE_CONTACTS_POLICY_PRESETS.readOnly)
+    : contactsServer ? JSON.stringify(contactsServer.toolPolicy ?? null) : null
+  const contactsPolicy = useMemo(
+    () =>
+      contactsPolicyJson === null
+        ? null
+        : parseGoogleContactsToolPolicy(JSON.parse(contactsPolicyJson)),
+    [contactsPolicyJson]
   )
 
   const loadConnectedFor = useCallback(async (id: string) => {
@@ -408,7 +441,9 @@ export function McpServersCombobox({
           ? GMAIL_POLICY_PRESETS.readDraft
           : server.slug === GOOGLE_DRIVE_MCP_QUALIFIED_NAME
             ? GOOGLE_DRIVE_POLICY_PRESETS[status.access === "read" ? "readOnly" : "readCreate"]
-            : undefined
+            : server.slug === GOOGLE_CONTACTS_MCP_QUALIFIED_NAME
+              ? GOOGLE_CONTACTS_POLICY_PRESETS.readOnly
+              : undefined
         updatePendingServers((prev) => [
           ...prev,
           { slug: server.slug, name: server.name, iconUrl: server.iconUrl, attachPath: server.attachPath, toolPolicy },
@@ -449,7 +484,7 @@ export function McpServersCombobox({
   /** Throws a user-facing message so the settings dialog can show it. */
   async function saveToolPolicy(
     slug: string,
-    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | GoogleContactsToolPolicy
   ) {
     if (isDraft && pendingSlugs.has(slug) && onPendingServersChange) {
       updatePendingServers((prev) => prev.map((server) =>
@@ -464,7 +499,7 @@ export function McpServersCombobox({
 
   async function handleUpdateToolPolicy(
     server: ConnectedServer,
-    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy
+    toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | GoogleContactsToolPolicy
   ) {
     const serverId = server.id
     let res: Response
@@ -498,6 +533,11 @@ export function McpServersCombobox({
   function openDriveSettings() {
     setOpen(false)
     setDriveSettingsOpen(true)
+  }
+
+  function openContactsSettings() {
+    setOpen(false)
+    setContactsSettingsOpen(true)
   }
 
   /**
@@ -691,6 +731,14 @@ export function McpServersCombobox({
                           onClick={openDriveSettings}
                         />
                       )}
+                    {s.slug === GOOGLE_CONTACTS_MCP_QUALIFIED_NAME &&
+                      (isConn || accountStatus[s.slug]?.connected) && (
+                        <RowSettingsButton
+                          label="Google Contacts settings"
+                          disabled={isBusy}
+                          onClick={openContactsSettings}
+                        />
+                      )}
                     {/* Status indicator */}
                     {isBusy ? (
                       <Loader2
@@ -758,6 +806,26 @@ export function McpServersCombobox({
       entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
       isMobile={isMobile}
     />
+    <GoogleContactsSettingsDialog
+      open={contactsSettingsOpen}
+      onClose={() => setContactsSettingsOpen(false)}
+      policy={contactsPolicy}
+      onSave={(policy) => saveToolPolicy(GOOGLE_CONTACTS_MCP_QUALIFIED_NAME, policy)}
+      onDisconnectAccount={
+        accountStatus[GOOGLE_CONTACTS_MCP_QUALIFIED_NAME]?.connected
+          ? () =>
+              setUnlinkRequest({
+                server: FIRST_PARTY_BY_SLUG.get(GOOGLE_CONTACTS_MCP_QUALIFIED_NAME)!,
+                title: "Disconnect Google Contacts?",
+                description:
+                  "Google Contacts MCP will be removed from every chat and scheduled job. You can reconnect it at any time.",
+                confirmLabel: "Disconnect",
+              })
+          : undefined
+      }
+      entityLabel={apiBase === "/api/scheduled-jobs" ? "scheduled job" : "chat"}
+      isMobile={isMobile}
+    />
     <ConfirmDialog
       open={!!unlinkRequest}
       onClose={() => setUnlinkRequest(null)}
@@ -765,6 +833,7 @@ export function McpServersCombobox({
         if (!unlinkRequest) return
         setGmailSettingsOpen(false)
         setDriveSettingsOpen(false)
+        setContactsSettingsOpen(false)
         void handleUnlinkAccount(unlinkRequest.server)
       }}
       title={unlinkRequest?.title ?? ""}

@@ -1,6 +1,6 @@
 # @background-agents/mcp
 
-Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and Gmail and Google Drive MCP servers with per-connection tool limits.
+Give a coding agent (Claude Code, Codex, OpenCode, ...) access to MCP servers on behalf of your users: hosted servers from Linear, Notion, Sentry and other vendors, GitHub's MCP server, and Gmail, Google Drive and Google Contacts MCP servers with per-connection tool limits.
 
 ## How it works
 
@@ -12,6 +12,7 @@ An agent reaches an MCP server over HTTP with a bearer token. This package gets 
 | [GitHub](#github) | GitHub (`api.githubcopilot.com/mcp/`) | Installs your GitHub App | Each user's installation id |
 | [Gmail](#gmail) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
 | [Google Drive](#google-drive) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
+| [Google Contacts](#google-contacts) | You (this package serves it) | Google OAuth | Each user's Google refresh token |
 
 Every one ends up as the same thing in the agent's MCP config: a URL and a bearer token.
 
@@ -317,12 +318,67 @@ Use the same Google Cloud project and OAuth client as Gmail (or follow the [Gmai
 
 `drive` is a restricted scope: in Testing mode refresh tokens expire after 7 days, and publishing the app requires Google's verification (including a security assessment).
 
+## Google Contacts
+
+A read-only Google Contacts MCP server you host yourself, built the same way as [Gmail](#gmail) in front of the Google People API: the agent holds a short-lived connection token, never a Google credential, and the server only registers the tools the connection's policy allows.
+
+```typescript
+import {
+  createGoogleContactsMcpProvider,
+  serveGoogleContactsMcp,
+  parseGoogleContactsToolPolicy,
+} from "@background-agents/mcp"
+
+const contacts = createGoogleContactsMcpProvider({
+  clientId: process.env.GOOGLE_CLIENT_ID!,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+  jwtSecret: process.env.GOOGLE_CONTACTS_MCP_JWT_SECRET!,
+})
+
+// In your MCP route, after verifying the bearer with contacts.verifyConnectionToken:
+return serveGoogleContactsMcp(req, {
+  policy: parseGoogleContactsToolPolicy(row.toolPolicy),
+  getAccessToken: () => contacts.getAccessToken(userId, refreshToken),
+})
+```
+
+It uses its own grant and token audience, separate from Gmail and Drive.
+
+### Tools
+
+| Tool | Does |
+|--|--|
+| `search_contacts` | Prefix-search contacts by name, email, phone or organization (up to 30 results) |
+| `list_contacts` | Page through contacts, most recently modified first |
+| `get_contact` | One contact's details: emails, phones, organization, addresses, birthday, notes, URLs |
+
+There is no tool that creates, edits or deletes a contact, and the `contacts.readonly` scope means Google refuses any write anyway.
+
+### Tool policy
+
+| Field | Effect |
+|--|--|
+| `allowedTools` | Only these tools are registered; others don't exist for the agent |
+| `maxResults` | Caps search and list page size |
+
+Presets: `GOOGLE_CONTACTS_POLICY_PRESETS.readOnly` (every tool; the default for a missing or invalid policy) and `lookupOnly` (search and get, but not listing the whole address book). Client code can import the policy without the server via `@background-agents/mcp/google-contacts/policy`.
+
+Gmail, Drive and Contacts share one OAuth client, and revoking a token can remove the user's whole grant to it. Only call `revokeToken` on disconnect when the user doesn't still have another of them linked.
+
+### Google OAuth setup
+
+Use the same Google Cloud project and OAuth client as Gmail, then:
+
+1. Enable the **People API**.
+2. Add the `https://www.googleapis.com/auth/contacts.readonly` scope to the OAuth consent screen.
+3. Add the redirect URI `<NEXTAUTH_URL>/api/mcp/connect/google-contacts/callback` to the OAuth client.
+
 ## In Backgrounder
 
 The web app (`packages/web`) uses this package like this:
 
 - **Vendors:** `/api/mcp/connect/<slug>` starts and finishes the login. Clients live in `McpOAuthClient` (one per vendor and redirect URI) and logins in `McpCredential` (one per user and integration), both encrypted. `lib/mcp/vendors.ts` holds the refresh lock.
-- **GitHub, Gmail and Google Drive:** same `McpCredential` table, keyed `github` (installation id), `gmail` and `google-drive` (one Google refresh token per service).
+- **GitHub, Gmail, Google Drive and Google Contacts:** same `McpCredential` table, keyed `github` (installation id), `gmail`, `google-drive` and `google-contacts` (one Google refresh token per service).
 - **Per run:** `lib/mcp/agent-servers.ts` turns a chat's or job's attached servers into `{ name, url, bearerToken }` for the agent.
 
 Environment variables:
@@ -351,6 +407,12 @@ GOOGLE_DRIVE_MCP_JWT_SECRET="..." # any random 32+ byte string
 # Optional: public base URL agents use to reach /api/mcp/google-drive.
 # Defaults to NEXTAUTH_URL.
 GOOGLE_DRIVE_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
+
+# Google Contacts (reuses GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
+GOOGLE_CONTACTS_MCP_JWT_SECRET="..." # any random 32+ byte string
+# Optional: public base URL agents use to reach /api/mcp/google-contacts.
+# Defaults to NEXTAUTH_URL.
+GOOGLE_CONTACTS_MCP_BASE_URL="https://<tunnel>.trycloudflare.com"
 ```
 
 ## Utilities

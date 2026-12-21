@@ -1,7 +1,7 @@
 {
   "name": "@background-agents/mcp",
   "version": "0.1.0",
-  "description": "MCP connections for coding agents: vendor-hosted servers over OAuth, GitHub, Gmail, and Google Drive",
+  "description": "MCP connections for coding agents: vendor-hosted servers over OAuth, GitHub, Gmail, Google Drive, and Google Contacts",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -67,13 +67,33 @@
         "default": "./dist/google-drive/policy.cjs"
       }
     },
+    "./google-contacts": {
+      "import": {
+        "types": "./dist/google-contacts/index.d.ts",
+        "default": "./dist/google-contacts/index.js"
+      },
+      "require": {
+        "types": "./dist/google-contacts/index.d.cts",
+        "default": "./dist/google-contacts/index.cjs"
+      }
+    },
+    "./google-contacts/policy": {
+      "import": {
+        "types": "./dist/google-contacts/policy.d.ts",
+        "default": "./dist/google-contacts/policy.js"
+      },
+      "require": {
+        "types": "./dist/google-contacts/policy.d.cts",
+        "default": "./dist/google-contacts/policy.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts src/github/index.ts src/gmail/index.ts src/gmail/policy.ts src/google-drive/index.ts src/google-drive/policy.ts --format esm,cjs --dts --clean --sourcemap",
+    "build": "tsup src/index.ts src/github/index.ts src/gmail/index.ts src/gmail/policy.ts src/google-drive/index.ts src/google-drive/policy.ts src/google-contacts/index.ts src/google-contacts/policy.ts --format esm,cjs --dts --clean --sourcemap",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
