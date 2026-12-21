@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react"
 import { ChevronLeft } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { useSession } from "next-auth/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { MobileHeader } from "@/components/MobileHeader"
 import { Sidebar } from "@/components/Sidebar"
 import { ChatPanel } from "@/components/ChatPanel"
@@ -97,6 +98,7 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
   const { githubTokenInvalid, dismissReAuthBanner } = useGitHubTokenCheck()
   const modals = useModals()
   const sidebar = useSidebar()
+  const queryClient = useQueryClient()
 
   // Derived route state for page title (uses Next.js pathname for SSR compatibility)
   const isNewChatRoute = pathname === "/chat/new"
@@ -398,6 +400,9 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     isDraftMode,
     updateDraftChatConfig,
     updateChatRepo,
+    materializeDraft,
+    queryClient,
+    draftChatConfig,
   })
 
   // Dynamic page title based on current view
