@@ -276,9 +276,14 @@ export function useChatComposer({
 
   // Update slash menu visibility based on input.
   const hasLinkedRepo = isRealRepo(chat?.repo)
-  // A new chat has no branch until its first message, so git commands have
-  // nothing to act on yet.
-  const hasBranch = !!chat?.branch
+  // Branch-dependent commands (/merge, /rebase, /pr, /squash) only need a
+  // repo + a branch to act *against* — not a sandbox/working branch that
+  // already exists. `baseBranch` is set as soon as the user picks a repo and
+  // branch (even on a draft chat with no sandbox yet); invoking one of those
+  // commands lazily materializes the draft + sandbox at that point (see
+  // handleSlashCommand in app/page.tsx). Fall back to `branch` too so a real
+  // chat that somehow has one without a baseBranch still shows them.
+  const hasBranch = !!chat?.baseBranch || !!chat?.branch
   useEffect(() => {
     if (input.startsWith("/")) {
       setSlashMenuOpen(true)

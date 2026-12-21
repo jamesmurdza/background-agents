@@ -110,7 +110,8 @@ function fuzzyMatch(filter: string, target: string): boolean {
 const CONFLICT_BLOCKED_COMMANDS = ["merge", "rebase", "pr"]
 
 /**
- * Commands that act on the chat's branch — hidden until it has one
+ * Commands that act on the chat's branch — hidden until there's a repo +
+ * branch for them to act against.
  */
 const BRANCH_REQUIRED_COMMANDS = ["merge", "rebase", "pr", "squash"]
 
@@ -118,8 +119,10 @@ const BRANCH_REQUIRED_COMMANDS = ["merge", "rebase", "pr", "squash"]
  * Filter slash commands based on user input and conflict state
  * @param input - The current input (with or without leading slash)
  * @param inConflict - Whether we're currently in a merge/rebase conflict
- * @param options.hasBranch - Whether the chat has a working branch yet. A new
- *   chat doesn't until its first message, so its branch commands are hidden.
+ * @param options.hasBranch - Whether the chat has a repo + branch selected
+ *   yet (its working branch/sandbox don't need to exist — invoking one of
+ *   these commands on a chat that hasn't sent a message yet lazily
+ *   provisions the sandbox first).
  * @returns Filtered list of matching commands
  */
 export function filterSlashCommandsWithConflict(

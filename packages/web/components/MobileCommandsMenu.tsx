@@ -74,8 +74,9 @@ export function MobileCommandsMenu({
       // During conflict, only show abort
       commands.push(slashCommandToItem(ABORT_COMMAND, "destructive"))
     } else {
-      // Normal git operations (branch ones only once the chat has a branch)
-      filterSlashCommandsWithConflict("", false, { hasBranch: !!chat?.branch }).forEach(cmd => {
+      // Normal git operations (branch ones need repo+baseBranch selected,
+      // not a working branch/sandbox already existing — see useChatComposer.ts)
+      filterSlashCommandsWithConflict("", false, { hasBranch: !!chat?.baseBranch || !!chat?.branch }).forEach(cmd => {
         commands.push(slashCommandToItem(cmd))
       })
     }
