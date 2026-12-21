@@ -442,7 +442,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "anthropic" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
-    { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
+    { value: "claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
     // ── BYOK: OpenAI ──
     // gpt-5, gpt-5-mini, gpt-4.1, gpt-4o, o3 and o4-mini are shut down or
     // deprecated (developers.openai.com/api/docs/deprecations).
