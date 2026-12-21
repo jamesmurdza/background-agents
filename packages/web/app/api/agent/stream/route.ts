@@ -12,7 +12,7 @@ import {
   type AgentSnapshot,
 } from "@/lib/agent-session"
 import { prisma } from "@/lib/db/prisma"
-import { logLlmProviderError } from "@/lib/db/activity-log"
+import { logAgentCrash, logLlmProviderError } from "@/lib/db/activity-log"
 import { isAuthError, requireChatStreamAccess, serverConfigError } from "@/lib/db/api-helpers"
 import { meterAssistantTurn } from "@/lib/server/token-metering"
 import { releaseTurnSecrets } from "@/lib/server/turn-secrets"
@@ -269,6 +269,9 @@ export async function GET(req: Request) {
             if (lastSnap.status === "error") {
               const failureReason = lastSnap.error ?? "Unknown error"
               if (!await recordTurnFailure(turn, finalizationClaimId, failureReason, false)) throw new Error("Turn changed before cancellation")
+              if (!priorFailure && lastSnap.errorKind === "crash") {
+                logAgentCrash(auth.userId, chat, "stream", failureReason)
+              }
               try {
                 await cancelBackgroundAgent(sandbox, backgroundSessionId, sessionOpts, true)
                 const after = await snapshotBackgroundAgent(sandbox, backgroundSessionId, sessionOpts)
@@ -285,27 +288,15 @@ export async function GET(req: Request) {
                 return
               }
 
-              // Record the provider failure so it's visible in aggregate — we
-              // otherwise have no view over which models/providers are failing.
-              try {
-                const chatRow = chatId
-                  ? await prisma.chat.findUnique({
-                      where: { id: chatId },
-                      select: { agent: true, model: true },
-                    })
-                  : null
-                logLlmProviderError({
-                  userId: auth.userId,
-                  agent: chatRow?.agent,
-                  model: chatRow?.model,
-                  chatId: chatId ?? undefined,
-                  source: "stream",
-                  error: lastSnap.error ?? "Unknown error",
-                  errorKind: lastSnap.errorKind,
-                })
-              } catch (err) {
-                console.error("[agent/stream] logLlmProviderError failed:", err)
-              }
+              logLlmProviderError({
+                userId: auth.userId,
+                agent: chat.agent,
+                model: chat.model,
+                chatId: chat.id,
+                source: "stream",
+                error: failureReason,
+                errorKind: lastSnap.errorKind,
+              })
             }
 
             // Save before SDK completion bookkeeping can advance the log pointer.
