@@ -276,14 +276,15 @@ export function useChatComposer({
 
   // Update slash menu visibility based on input.
   const hasLinkedRepo = isRealRepo(chat?.repo)
-  // Branch-dependent commands (/merge, /rebase, /pr, /squash) only need a
-  // repo + a branch to act *against* — not a sandbox/working branch that
-  // already exists. `baseBranch` is set as soon as the user picks a repo and
-  // branch (even on a draft chat with no sandbox yet); invoking one of those
-  // commands lazily materializes the draft + sandbox at that point (see
-  // handleSlashCommand in app/page.tsx). Fall back to `branch` too so a real
-  // chat that somehow has one without a baseBranch still shows them.
+  // /merge, /rebase, /pr only need a repo + a branch to act *against* — not
+  // a sandbox/working branch that already exists. `baseBranch` is set as
+  // soon as the user picks a repo and branch (even on a draft chat with no
+  // sandbox yet); invoking one of those commands lazily materializes the
+  // draft + sandbox at that point (see handleSlashCommand in app/page.tsx).
   const hasBranch = !!chat?.baseBranch || !!chat?.branch
+  // /squash needs actual commits already on the working branch (it's a
+  // no-op otherwise), so it stays hidden until a real working branch exists.
+  const hasWorkingBranch = !!chat?.branch
   useEffect(() => {
     if (input.startsWith("/")) {
       setSlashMenuOpen(true)
@@ -296,9 +297,9 @@ export function useChatComposer({
   // Get filtered commands for keyboard navigation. When there's no linked repo,
   // the slash menu swaps in a single "Create repository" entry.
   const filteredCommands = useMemo(() => {
-    if (hasLinkedRepo) return filterSlashCommandsWithConflict(input, inConflict, { hasBranch })
+    if (hasLinkedRepo) return filterSlashCommandsWithConflict(input, inConflict, { hasBranch, hasWorkingBranch })
     return filterSingleCommand(input, CREATE_REPO_COMMAND)
-  }, [input, hasLinkedRepo, inConflict, hasBranch])
+  }, [input, hasLinkedRepo, inConflict, hasBranch, hasWorkingBranch])
 
   // Handle slash command selection
   const handleSlashCommandSelect = useCallback((command: SlashCommandType) => {

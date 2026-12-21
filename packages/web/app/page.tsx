@@ -471,12 +471,15 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     openSignInModal: modals.setSignInModalOpen,
   })
 
-  // /merge, /rebase, /pr (and /squash) are offered as soon as a repo+branch
-  // is selected (see useChatComposer.ts's hasBranch), even on a draft chat
-  // with no sandbox yet — selecting a repo shouldn't itself cost a sandbox
-  // boot. Invoking one of these commands is the actual point of intent, so
-  // that's when we lazily materialize the draft and ensure its sandbox/
-  // working branch exist, then open the dialog as usual.
+  // /merge, /rebase, /pr are offered as soon as a repo+branch is selected
+  // (see useChatComposer.ts's hasBranch), even on a draft chat with no
+  // sandbox yet — selecting a repo shouldn't itself cost a sandbox boot.
+  // Invoking one of these commands is the actual point of intent, so that's
+  // when we lazily materialize the draft and ensure its sandbox/working
+  // branch exist, then open the dialog as usual. (/squash isn't offered
+  // until a real working branch with commits exists — see hasWorkingBranch
+  // — so this is always a no-op passthrough for it; kept here anyway so
+  // every git-dialog command goes through the same guard.)
   const ensureChatReadyForGitCommand = useCallback(async (): Promise<boolean> => {
     if (!isDraftMode || !displayCurrentChat) return true
     const draftId = displayCurrentChat.id

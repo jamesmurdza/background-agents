@@ -110,25 +110,34 @@ function fuzzyMatch(filter: string, target: string): boolean {
 const CONFLICT_BLOCKED_COMMANDS = ["merge", "rebase", "pr"]
 
 /**
- * Commands that act on the chat's branch — hidden until there's a repo +
- * branch for them to act against.
+ * Commands that act on a repo + branch to act against — they don't need a
+ * sandbox/working branch to already exist (invoking one on a chat that
+ * hasn't sent a message yet lazily provisions the sandbox first).
  */
-const BRANCH_REQUIRED_COMMANDS = ["merge", "rebase", "pr", "squash"]
+const BRANCH_REQUIRED_COMMANDS = ["merge", "rebase", "pr"]
+
+/**
+ * Squash needs actual commits already sitting on the working branch (it's a
+ * no-op otherwise) — unlike merge/rebase/pr it can't be meaningfully offered
+ * before the chat has a real working branch with history on it.
+ */
+const WORKING_BRANCH_REQUIRED_COMMANDS = ["squash"]
 
 /**
  * Filter slash commands based on user input and conflict state
  * @param input - The current input (with or without leading slash)
  * @param inConflict - Whether we're currently in a merge/rebase conflict
  * @param options.hasBranch - Whether the chat has a repo + branch selected
- *   yet (its working branch/sandbox don't need to exist — invoking one of
- *   these commands on a chat that hasn't sent a message yet lazily
- *   provisions the sandbox first).
+ *   yet. Gates merge/rebase/pr.
+ * @param options.hasWorkingBranch - Whether the chat has an actual working
+ *   branch (sandbox already created). Gates squash, which needs existing
+ *   commits to act on. Defaults to `hasBranch` when omitted.
  * @returns Filtered list of matching commands
  */
 export function filterSlashCommandsWithConflict(
   input: string,
   inConflict: boolean,
-  { hasBranch = true }: { hasBranch?: boolean } = {}
+  { hasBranch = true, hasWorkingBranch = hasBranch }: { hasBranch?: boolean; hasWorkingBranch?: boolean } = {}
 ): SlashCommand[] {
   // Remove leading slash if present
   const filter = input.startsWith("/") ? input.slice(1) : input
@@ -147,6 +156,9 @@ export function filterSlashCommandsWithConflict(
   }
   if (!hasBranch) {
     commands = commands.filter((cmd) => !BRANCH_REQUIRED_COMMANDS.includes(cmd.name))
+  }
+  if (!hasWorkingBranch) {
+    commands = commands.filter((cmd) => !WORKING_BRANCH_REQUIRED_COMMANDS.includes(cmd.name))
   }
 
   if (!filter) {
