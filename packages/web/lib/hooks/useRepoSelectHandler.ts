@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { QueryClient } from "@tanstack/react-query"
 import { NEW_REPOSITORY, type Chat } from "@/lib/types"
-import { materializeDraftChat, ensureSandboxForChat } from "@/lib/sandbox-client"
+import { materializeDraftWithPending, ensureSandboxForChat } from "@/lib/sandbox-client"
 import type { DraftChatConfig } from "@/lib/storage"
 
 /** How long to wait after the user settles on a repo+branch before eagerly
@@ -105,17 +105,11 @@ export function useRepoSelectHandler({
             return
           }
           void (async () => {
-            const chatId = await materializeDraftChat(
+            const chatId = await materializeDraftWithPending(
               draftId,
               materializeDraft,
-              {
-                environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
-                clearPending: () => updateDraftChatConfig({ pendingEnvironmentVariables: undefined }),
-              },
-              {
-                servers: draftChatConfig?.pendingMcpServers,
-                clearPending: () => updateDraftChatConfig({ pendingMcpServers: undefined }),
-              }
+              draftChatConfig,
+              updateDraftChatConfig
             )
             if (!chatId) {
               setErrorBanner(`Couldn't prepare ${repo} — try sending a message to retry.`)
