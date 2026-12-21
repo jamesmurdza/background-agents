@@ -175,7 +175,7 @@ Stopped sandboxes do not change the agent's state.
 
 ### Development
 
-Run the web app locally against a local Postgres database. Set the following in `.env.local` **at the repo root** (the `npm` scripts below are root scripts that load it):
+Run the web app locally against a local Postgres database. Set the following in `.env` **at the repo root** (the `npm` scripts below are root scripts that load it):
 
 ```bash
 DATABASE_URL="postgresql://sandboxed:sandboxed123@localhost:5432/sandboxed_agents"
@@ -316,7 +316,7 @@ End-to-end tests run against a local test database.
 > [!WARNING]
 > Each E2E run wipes the test database via `prisma migrate reset --force`. `DATABASE_URL` must contain `localhost` or `127.0.0.1`.
 
-Env — copy `packages/web/.env.test.example` to `packages/web/.env.test` (overrides the dev env from `.env.local`):
+Env — copy `packages/web/.env.test.example` to `packages/web/.env.test` (overrides the dev env from `.env`):
 
 ```bash
 # DATABASE_URL MUST contain "localhost" or "127.0.0.1" (safety check)
@@ -332,7 +332,7 @@ GITHUB_CLIENT_SECRET=placeholder
 
 `ENABLE_TEST_AUTH=true` lets Playwright skip GitHub OAuth and sign in as a test user.
 
-Tests create real sandboxes, so `DAYTONA_API_KEY` is inherited from your Development `.env.local`.
+Tests create real sandboxes, so `DAYTONA_API_KEY` is inherited from your Development `.env`.
 
 Run from `packages/web/`:
 

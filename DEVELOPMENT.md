@@ -26,7 +26,7 @@ npm run prisma:migrate
 
 ## Run the dev server
 
-Put the env block from [Development](packages/web/README.md#development) in `.env.local` at the repo root — or `cp .env.example .env.local` and edit the placeholder values.
+Put the env block from [Development](packages/web/README.md#development) in `.env` at the repo root — or `cp .env.example .env` and edit the placeholder values.
 
 ```bash
 npm install
@@ -35,7 +35,7 @@ npm run dev
 
 ## Run E2E tests
 
-Put the env block from [Testing](packages/web/README.md#testing) in `packages/web/.env.test` — or `cp packages/web/.env.test.example packages/web/.env.test`. Your `DAYTONA_API_KEY` from `.env.local` is reused.
+Put the env block from [Testing](packages/web/README.md#testing) in `packages/web/.env.test` — or `cp packages/web/.env.test.example packages/web/.env.test`. Your `DAYTONA_API_KEY` from `.env` is reused.
 
 From `packages/web/`:
 
