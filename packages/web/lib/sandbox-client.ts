@@ -203,10 +203,11 @@ export async function ensureSandboxForChat(
  * Shared glue for "materialize this draft, carrying over whatever was staged
  * on it while it was still a draft" — the env vars (`pendingEnvironmentVariables`)
  * and MCP servers (`pendingMcpServers`) on `DraftChatConfig`. Every caller that
- * materializes a draft (opening the Terminal panel, eagerly provisioning on
- * repo+branch selection) needs this same translation from `draftChatConfig`
- * into the `PendingEnv`/`PendingMcp` shapes `materializeDraftChat` expects, so
- * it's centralized here instead of duplicated per caller.
+ * materializes a draft (opening the Terminal panel, invoking /merge, /rebase,
+ * or /pr on a draft chat — see app/page.tsx's `ensureChatReadyForGitCommand`)
+ * needs this same translation from `draftChatConfig` into the
+ * `PendingEnv`/`PendingMcp` shapes `materializeDraftChat` expects, so it's
+ * centralized here instead of duplicated per caller.
  *
  * Does not call `ensureSandboxForChat` — callers differ on whether to await
  * that (block until the sandbox is ready) or fire-and-forget it (open UI

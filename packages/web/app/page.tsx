@@ -476,10 +476,8 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
   // sandbox yet — selecting a repo shouldn't itself cost a sandbox boot.
   // Invoking one of these commands is the actual point of intent, so that's
   // when we lazily materialize the draft and ensure its sandbox/working
-  // branch exist, then open the dialog as usual. (/squash isn't offered
-  // until a real working branch with commits exists — see hasWorkingBranch
-  // — so this is always a no-op passthrough for it; kept here anyway so
-  // every git-dialog command goes through the same guard.)
+  // branch exist, then open the dialog as usual. /squash doesn't need this —
+  // it's gated on hasWorkingBranch, so it's never reachable on a draft chat.
   const ensureChatReadyForGitCommand = useCallback(async (): Promise<boolean> => {
     if (!isDraftMode || !displayCurrentChat) return true
     const draftId = displayCurrentChat.id
@@ -508,7 +506,7 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
         void ensureChatReadyForGitCommand().then((ready) => ready && gitDialogs.setPROpen(true))
         break
       case "squash":
-        void ensureChatReadyForGitCommand().then((ready) => ready && gitDialogs.setSquashOpen(true))
+        gitDialogs.setSquashOpen(true)
         break
       case "branch":
         handleBranchChat()
