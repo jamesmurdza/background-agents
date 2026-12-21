@@ -84,6 +84,16 @@ import { stopTerminal } from "@background-agents/sandbox-terminal"
 await stopTerminal(sandbox)
 ```
 
+#### `httpsToWss(httpsUrl)`
+
+Convert an `https://` URL to the equivalent `wss://` URL. Used internally by `setupTerminal`/`getTerminalStatus` to derive `websocketUrl` from the signed preview URL; exported as a standalone utility.
+
+```typescript
+import { httpsToWss } from "@background-agents/sandbox-terminal"
+
+httpsToWss("https://3000-abc123.proxy.daytona.work") // "wss://3000-abc123.proxy.daytona.work"
+```
+
 ### React Component
 
 #### `WebSocketTerminal`

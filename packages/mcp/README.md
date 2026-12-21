@@ -98,7 +98,7 @@ Some vendors (Supabase, Neon, Hugging Face, monday.com) issue a client secret at
 
 ### Lower-level functions
 
-`createVendorOAuth` wraps these, which you can also call directly: `discoverOAuthMetadata`, `registerOAuthClient`, `buildAuthorizationUrl`, `exchangeAuthorizationCode`, `refreshAccessToken`, `createPkcePair`, `signOAuthState` and `verifyOAuthState`. They follow the [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization): protected resource metadata, dynamic client registration, PKCE and the `resource` parameter.
+`createVendorOAuth` wraps these, which you can also call directly: `discoverOAuthMetadata`, `pickClientAuthMethod`, `registerOAuthClient`, `buildAuthorizationUrl`, `exchangeAuthorizationCode`, `refreshAccessToken`, `createPkcePair`, `signOAuthState` and `verifyOAuthState`. They follow the [MCP authorization spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization): protected resource metadata, dynamic client registration, PKCE and the `resource` parameter.
 
 ## GitHub
 
