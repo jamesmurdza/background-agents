@@ -38,6 +38,22 @@ export class GitNotFoundError extends GitError {
 }
 
 /**
+ * The requested branch ref doesn't exist on the remote (e.g. `git fetch
+ * origin +refs/heads/<branch>:...` when `<branch>` was never pushed).
+ * Distinct from GitNotFoundError (whole repo missing/inaccessible) — callers
+ * restoring an existing branch rely on this distinction to tell "branch
+ * genuinely never existed, fall back to a fresh one" apart from "fetch
+ * failed for some other reason, don't silently build on a stale base" (see
+ * createSandboxForChat in packages/web/lib/sandbox.ts).
+ */
+export class GitRefNotFoundError extends GitError {
+  constructor(command: string, output: string) {
+    super("Remote ref not found", command, 128, output)
+    this.name = "GitRefNotFoundError"
+  }
+}
+
+/**
  * Check if output indicates an auth error
  */
 export function isAuthError(output: string): boolean {
@@ -60,6 +76,19 @@ export function isNotFoundError(output: string): boolean {
     lower.includes("repository not found") ||
     lower.includes("does not exist") ||
     lower.includes("404")
+  )
+}
+
+/**
+ * Check if output indicates the requested branch ref doesn't exist on the
+ * remote (as opposed to the whole repo being missing/inaccessible, or some
+ * other transient failure).
+ */
+export function isRefNotFoundError(output: string): boolean {
+  const lower = output.toLowerCase()
+  return (
+    lower.includes("couldn't find remote ref") ||
+    lower.includes("couldn't find remote branch")
   )
 }
 
@@ -93,6 +122,9 @@ export function createGitError(
   }
   if (isNotFoundError(output)) {
     return new GitNotFoundError(command, output)
+  }
+  if (isRefNotFoundError(output)) {
+    return new GitRefNotFoundError(command, output)
   }
   return new GitError(`Git command failed: ${output}`, command, exitCode, output)
 }

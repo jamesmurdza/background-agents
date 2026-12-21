@@ -7,7 +7,7 @@ import { inspect } from "node:util"
 import { describe, expect, it } from "vitest"
 import { redactToken } from "../src/auth.js"
 import { clone, fetch, fetchBranch, pull, push } from "../src/commands.js"
-import { GitAuthError, GitError, GitNotFoundError } from "../src/errors.js"
+import { GitAuthError, GitError, GitNotFoundError, GitRefNotFoundError } from "../src/errors.js"
 import type { SandboxProcess } from "../src/types.js"
 
 const TOKEN = "gho_exampleToken1234567890abcdef"
@@ -67,5 +67,21 @@ describe("errors from authenticated commands", () => {
   it("leaves text alone without a token", () => {
     expect(redactToken("fatal: no token here", "")).toBe("fatal: no token here")
     expect(redactToken("fatal: no token here", undefined)).toBe("fatal: no token here")
+  })
+
+  it("fetchBranch throws GitRefNotFoundError (not a generic GitError) when the branch doesn't exist on remote", async () => {
+    // Callers restoring an existing branch (createSandboxForChat) must be able
+    // to tell "branch genuinely never pushed" apart from any other fetch
+    // failure — conflating the two previously caused a silent fallback to a
+    // fresh branch off baseBranch even when the real branch existed but the
+    // fetch failed for an unrelated, possibly transient reason.
+    const output = "fatal: couldn't find remote ref refs/heads/scheduled/job-1/20261221-000000"
+    const error = await fetchBranch(failing(output), "/repo", "scheduled/job-1/20261221-000000", TOKEN).then(
+      () => undefined,
+      (e: unknown) => e
+    )
+
+    expect(error).toBeInstanceOf(GitRefNotFoundError)
+    expect(error).not.toBeInstanceOf(GitNotFoundError)
   })
 })

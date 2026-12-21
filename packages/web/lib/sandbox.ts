@@ -9,7 +9,7 @@
 import type { Daytona, Sandbox } from "@daytonaio/sdk"
 import { randomUUID } from "crypto"
 import { createSandbox as createDaytonaSandbox } from "@background-agents/sandbox-secrets"
-import { createSandboxGit } from "@background-agents/sandbox-git"
+import { createSandboxGit, GitRefNotFoundError } from "@background-agents/sandbox-git"
 import { getRepoBranches } from "@background-agents/common"
 import { installSkills, discoverInstalledSkills } from "@background-agents/sandbox-skills/sandbox"
 import { TOKSCALE_VERSION, getActiveSnapshotName } from "@background-agents/sandbox-image"
@@ -354,14 +354,23 @@ export async function createSandboxForChat(
           await git.checkoutBranch(repoPath, newBranch)
           branchRestored = true
         } catch (err) {
-          // Could genuinely mean the branch doesn't exist on remote yet (never
-          // pushed) — but could also be a transient fetch/checkout failure that
-          // leaves us falling back to a stale `baseBranch` tip instead of the
-          // branch's real prior state. Log it so that divergence (silently
-          // committing on top of a stale tip, then failing to push later with
-          // "non-fast-forward") is diagnosable instead of vanishing here.
+          // Only fall back to baseBranch when we positively know the branch
+          // was never pushed (GitRefNotFoundError from fetchBranch) — in that
+          // case there's no real history to lose. Any other failure (auth
+          // hiccup, network blip, transient GitHub error) must NOT silently
+          // rebuild from a stale baseBranch tip: that would discard the
+          // branch's real commits the moment something downstream (e.g. a
+          // rebase) force-pushes this hollow branch over them. Rethrow
+          // instead so the caller sees a real error and can retry.
+          if (!(err instanceof GitRefNotFoundError)) {
+            console.error(
+              `[sandbox] Branch restore failed for "${newBranch}" with a non-ref-not-found error — refusing to fall back to baseBranch "${baseBranch}" to avoid discarding real history:`,
+              err
+            )
+            throw err
+          }
           console.error(
-            `[sandbox] Branch restore failed for "${newBranch}" (falling back to baseBranch "${baseBranch}"):`,
+            `[sandbox] Branch "${newBranch}" not found on remote (never pushed) — falling back to baseBranch "${baseBranch}":`,
             err
           )
           await git.createBranch(repoPath, newBranch)
