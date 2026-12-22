@@ -234,8 +234,11 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "Qwen/Qwen3.8-Flash", label: "Qwen 3.8 Flash", requiresKey: "commandcode" },
     { value: "nvidia/nemotron-3-ultra-550b-a55b", label: "Nemotron 3 Ultra", requiresKey: "commandcode" },
     // ── Anthropic (Pro plan and above) ──
+    // Current Anthropic flagship per Command Code's own model catalog — was missing here.
+    { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "commandcode" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "commandcode" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "commandcode" },
+    { value: "claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "commandcode" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "commandcode" },
     { value: "claude-opus-5", label: "Claude Opus 5", requiresKey: "commandcode" },
     { value: "claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "commandcode" },
@@ -289,9 +292,12 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "auto", label: "Auto", requiresKey: "github" },
     { value: "claude-fable-5.2", label: "Claude Fable 5.2", requiresKey: "github" },
     { value: "claude-fable-5.1", label: "Claude Fable 5.1", requiresKey: "github" },
+    // Current Anthropic flagship per GitHub's own supported-models docs — was missing here.
+    { value: "claude-sonnet-5.6", label: "Claude Sonnet 5.6", requiresKey: "github" },
     { value: "claude-sonnet-5.5", label: "Claude Sonnet 5.5", requiresKey: "github" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "github" },
     { value: "claude-sonnet-4.6", label: "Claude Sonnet 4.6", requiresKey: "github" },
+    { value: "claude-opus-5.6", label: "Claude Opus 5.6", requiresKey: "github" },
     { value: "claude-opus-5.5", label: "Claude Opus 5.5", requiresKey: "github" },
     // Claude Opus 5 (bare) retired from Copilot 2026-11-16 with no annual-plan
     // exception (unlike Opus 4.8 below) — see "Model retirement history" on
