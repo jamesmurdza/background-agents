@@ -436,6 +436,29 @@ async function pushScheduledRunBranch(
   return account.access_token
 }
 
+/**
+ * Releases a chat from a finished scheduled run: clears the pointers back to
+ * the (now finishing) background session and stamps the final status. Scoped
+ * to `backgroundSessionId` so a stale finalize/fail call can't clobber a chat
+ * that's already moved on to a newer run.
+ */
+async function clearChatForRunEnd(
+  chatId: string,
+  backgroundSessionId: string | null,
+  status: "ready" | "error",
+  extra?: { sessionId?: string; lastActiveAt?: Date }
+) {
+  await prisma.chat.updateMany({
+    where: { id: chatId, backgroundSessionId },
+    data: {
+      status,
+      backgroundSessionId: null,
+      activeAssistantMessageId: null,
+      ...extra,
+    },
+  })
+}
+
 export async function finalizeScheduledRun(
   run: ScheduledJobRunWithJob,
   snapshot: AgentSnapshot,
@@ -473,15 +496,9 @@ export async function finalizeScheduledRun(
     }
 
     // Update chat status
-    await prisma.chat.updateMany({
-      where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
-      data: {
-        status: "ready",
-        backgroundSessionId: null,
-        activeAssistantMessageId: null,
-        sessionId: snapshot.sessionId || undefined,
-        lastActiveAt: new Date(),
-      },
+    await clearChatForRunEnd(run.chatId, run.backgroundSessionId, "ready", {
+      sessionId: snapshot.sessionId || undefined,
+      lastActiveAt: new Date(),
     })
   }
 
@@ -666,14 +683,7 @@ export async function failScheduledRun(
 
   // Update linked chat status if exists
   if (run.chatId) {
-    await prisma.chat.updateMany({
-      where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
-      data: {
-        status: "error",
-        backgroundSessionId: null,
-        activeAssistantMessageId: null,
-      },
-    })
+    await clearChatForRunEnd(run.chatId, run.backgroundSessionId, "error")
   }
 
   // Track consecutive failures, auto-disable after 3
