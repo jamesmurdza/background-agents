@@ -15,6 +15,10 @@ https://github.com/user-attachments/assets/d3a10c97-8a23-4171-a08f-c08179b419d6
 - **Skills**: install repo-scoped agent skills from the [skills.sh](https://skills.sh) marketplace
 - **Dark/Light Theme**: system-aware theming with manual override options
 
+Git dialogs belong to the chat that opened them and close when you switch chats.
+Delayed dialog callbacks and branch-list responses from a previous chat selection
+are ignored, so a pending command cannot retarget another chat.
+
 ### GitHub star reward
 
 Credit options open automatically when the selected paid shared model runs out

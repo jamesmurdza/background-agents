@@ -4,6 +4,8 @@ import { type RebaseConflictState } from "@background-agents/common"
 // Re-export for convenience
 export type { RebaseConflictState, PRDescriptionType }
 
+export type GitDialogType = "merge" | "rebase" | "pr" | "squash"
+
 // ============================================================================
 // Types for Git Dialogs
 // ============================================================================
@@ -38,7 +40,10 @@ export interface UseGitDialogsOptions {
 }
 
 export interface UseGitDialogsResult {
-  // Dialog open states
+  /** Open alongside a synchronous chat selection (e.g. a sidebar action). */
+  openDialogForChat: (type: GitDialogType, chatId: string, selectedBranch?: string) => void
+  // Dialog setters expire when the selected chat changes. Async callers that
+  // materialize a draft must use the real chat's current dialog controls.
   mergeOpen: boolean
   setMergeOpen: (open: boolean) => void
   rebaseOpen: boolean
