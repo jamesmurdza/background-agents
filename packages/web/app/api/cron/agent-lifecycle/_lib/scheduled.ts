@@ -436,6 +436,29 @@ async function pushScheduledRunBranch(
   return account.access_token
 }
 
+/**
+ * Releases a chat from a finished scheduled run: clears the pointers back to
+ * the (now finishing) background session and stamps the final status. Scoped
+ * to `backgroundSessionId` so a stale finalize/fail call can't clobber a chat
+ * that's already moved on to a newer run.
+ */
+async function clearChatForRunEnd(
+  chatId: string,
+  backgroundSessionId: string | null,
+  status: "ready" | "error",
+  extra?: { sessionId?: string; lastActiveAt?: Date }
+) {
+  await prisma.chat.updateMany({
+    where: { id: chatId, backgroundSessionId },
+    data: {
+      status,
+      backgroundSessionId: null,
+      activeAssistantMessageId: null,
+      ...extra,
+    },
+  })
+}
+
 export async function finalizeScheduledRun(
   run: ScheduledJobRunWithJob,
   snapshot: AgentSnapshot,
@@ -473,15 +496,9 @@ export async function finalizeScheduledRun(
     }
 
     // Update chat status
-    await prisma.chat.updateMany({
-      where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
-      data: {
-        status: "ready",
-        backgroundSessionId: null,
-        activeAssistantMessageId: null,
-        sessionId: snapshot.sessionId || undefined,
-        lastActiveAt: new Date(),
-      },
+    await clearChatForRunEnd(run.chatId, run.backgroundSessionId, "ready", {
+      sessionId: snapshot.sessionId || undefined,
+      lastActiveAt: new Date(),
     })
   }
 
@@ -525,56 +542,55 @@ export async function finalizeScheduledRun(
       if (isRepoLess) {
         // fall through to run-record update below
       } else {
+        // Count commits on branch vs the base branch this run was created from
+        const baseForComparison = run.baseBranch || job.baseBranch
+        const countResult = await sandbox.process.executeCommand(
+          `cd ${repoPath} && git rev-list --count origin/${baseForComparison}..HEAD 2>/dev/null || echo 0`
+        )
+        commitCount = parseInt(countResult.result?.trim() || "0", 10)
 
-      // Count commits on branch vs the base branch this run was created from
-      const baseForComparison = run.baseBranch || job.baseBranch
-      const countResult = await sandbox.process.executeCommand(
-        `cd ${repoPath} && git rev-list --count origin/${baseForComparison}..HEAD 2>/dev/null || echo 0`
-      )
-      commitCount = parseInt(countResult.result?.trim() || "0", 10)
+        // Push and create PR if there are commits
+        if (job.autoPR && commitCount > 0) {
+          const accessToken = await pushScheduledRunBranch(job, sandbox, repoPath)
 
-      // Push and create PR if there are commits
-      if (job.autoPR && commitCount > 0) {
-        const accessToken = await pushScheduledRunBranch(job, sandbox, repoPath)
+          if (accessToken) {
+            // Create PR via GitHub API
+            const [owner, repoName] = job.repo.split("/")
+            const prTitle = `[Scheduled] ${job.name} - ${format(run.startedAt, "MMM d")}`
 
-        if (accessToken) {
-          // Create PR via GitHub API
-          const [owner, repoName] = job.repo.split("/")
-          const prTitle = `[Scheduled] ${job.name} - ${format(run.startedAt, "MMM d")}`
-
-          const prRes = await fetch(
-            `https://api.github.com/repos/${owner}/${repoName}/pulls`,
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${accessToken}`,
-                Accept: "application/vnd.github.v3+json",
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                title: prTitle,
-                head: run.branch,
-                base: job.baseBranch,
-                body: `Automated run by scheduled job "${job.name}".\n\nCommits: ${commitCount}`,
-              }),
-            }
-          )
-
-          if (prRes.ok) {
-            const prData = await prRes.json()
-            prUrl = prData.html_url
-            prNumber = prData.number
-          } else {
-            console.error(
-              `[agent-lifecycle] Failed to create PR:`,
-              await prRes.text()
+            const prRes = await fetch(
+              `https://api.github.com/repos/${owner}/${repoName}/pulls`,
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
+                  Accept: "application/vnd.github.v3+json",
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  title: prTitle,
+                  head: run.branch,
+                  base: job.baseBranch,
+                  body: `Automated run by scheduled job "${job.name}".\n\nCommits: ${commitCount}`,
+                }),
+              }
             )
+
+            if (prRes.ok) {
+              const prData = await prRes.json()
+              prUrl = prData.html_url
+              prNumber = prData.number
+            } else {
+              console.error(
+                `[agent-lifecycle] Failed to create PR:`,
+                await prRes.text()
+              )
+            }
           }
+        } else if (commitCount > 0) {
+          // Still push even if not creating PR
+          await pushScheduledRunBranch(job, sandbox, repoPath)
         }
-      } else if (commitCount > 0) {
-        // Still push even if not creating PR
-        await pushScheduledRunBranch(job, sandbox, repoPath)
-      }
       } // end !isRepoLess
     } catch (err) {
       console.error(`[agent-lifecycle] Error finalizing run ${run.id}:`, err)
@@ -667,14 +683,7 @@ export async function failScheduledRun(
 
   // Update linked chat status if exists
   if (run.chatId) {
-    await prisma.chat.updateMany({
-      where: { id: run.chatId, backgroundSessionId: run.backgroundSessionId },
-      data: {
-        status: "error",
-        backgroundSessionId: null,
-        activeAssistantMessageId: null,
-      },
-    })
+    await clearChatForRunEnd(run.chatId, run.backgroundSessionId, "error")
   }
 
   // Track consecutive failures, auto-disable after 3
