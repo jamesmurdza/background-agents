@@ -127,10 +127,14 @@ export {
 export {
   claudeAgent,
   codexAgent,
+  commandCodeAgent,
+  copilotAgent,
+  droidAgent,
   elizaAgent,
   geminiAgent,
   gooseAgent,
   kiloAgent,
+  kimiAgent,
   opencodeAgent,
   piAgent,
 } from "./agents/index"
