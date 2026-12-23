@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, isValidElement, cloneElement, type ReactNode, type ReactElement } from "react"
+import { useState, isValidElement, cloneElement, type ReactNode, type ReactElement } from "react"
 import { BaseDialog } from "@/components/modals/BaseDialog"
 import {
   DialogLabel,
@@ -55,11 +55,6 @@ export function GitBranchDialog({
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const agentRunning = chat?.status === "running"
 
-  const handleActionAndClose = useCallback(async () => {
-    await config.onAction()
-    onClose()
-  }, [config, onClose])
-
   return (
     <BaseDialog
       open={open}
@@ -94,7 +89,7 @@ export function GitBranchDialog({
             isMobile={isMobile}
             getLabel={gitDialogs.branchLabel}
             onOpenChange={setDropdownOpen}
-            onSubmit={handleActionAndClose}
+            onSubmit={config.onAction}
             defaultValue={gitDialogs.baseBranch}
           />
         </div>
@@ -103,7 +98,7 @@ export function GitBranchDialog({
 
         <DialogFooter
           onCancel={onClose}
-          onAction={handleActionAndClose}
+          onAction={config.onAction}
           actionLabel={config.actionLabel}
           disabled={agentRunning || !gitDialogs.selectedBranch}
           loading={gitDialogs.actionLoading}

@@ -21,6 +21,8 @@ are ignored, so a pending command cannot retarget another chat.
 Pending git actions stay associated with their chat until completion, even when
 you switch away and return. Additional git actions in that chat are blocked while
 one is pending; actions in other chats can proceed independently.
+Completion only closes the dialog that submitted the action. A dialog dismissed
+and reopened while the action is pending stays open when that action finishes.
 
 ### GitHub star reward
 
