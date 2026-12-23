@@ -83,7 +83,11 @@ export function useGitDialogs({
   const [remoteBranches, setRemoteBranches] = useState<string[]>([])
   const [selectedBranch, setSelectedBranchState] = useState("")
   const [branchesLoading, setBranchesLoading] = useState(false)
-  const [actionLoading, setActionLoading] = useState(false)
+  const [pendingActions, setPendingActions] = useState<ReadonlyMap<string, symbol>>(() => new Map())
+  // Claim synchronously as well as updating rendered state, so repeated
+  // submissions cannot race React's next render. Claims survive navigation.
+  const pendingActionsRef = useRef(pendingActions)
+  const actionLoading = pendingActions.has(chatId)
 
   // Track pre-selected branch from drag-and-drop. This ref is set when
   // setSelectedBranch is called before the dialog opens, and consumed
@@ -127,7 +131,6 @@ export function useGitDialogs({
     setRemoteBranches([])
     setSelectedBranchState("")
     setBranchesLoading(false)
-    setActionLoading(false)
     setCommitsAhead(0)
     setCommitsLoading(false)
     setSquashMerge(false)
@@ -202,17 +205,18 @@ export function useGitDialogs({
   // message), then — win or lose — refetch messages to surface that message and
   // optionally close the originating dialog. The action body only has to do the
   // work that's actually specific to it (fire the request, update local state).
-  const actionRequestRef = useRef<symbol | null>(null)
   const runGitAction = useCallback(
     async (
       action: () => Promise<void>,
       closeDialog?: (open: boolean) => void
     ) => {
-      if (!isCurrentSelection()) return
+      if (!isCurrentSelection() || pendingActionsRef.current.has(chatId)) return
       const actionRequest = Symbol()
       const actionDialog = dialogRef.current
-      actionRequestRef.current = actionRequest
-      setActionLoading(true)
+      const pending = new Map(pendingActionsRef.current)
+      pending.set(chatId, actionRequest)
+      pendingActionsRef.current = pending
+      setPendingActions(pending)
       try {
         await action()
       } catch (error) {
@@ -222,9 +226,12 @@ export function useGitDialogs({
         try {
           if (chatId) await refetchMessages?.(chatId)
         } finally {
-          if (isCurrentSelection() && actionRequestRef.current === actionRequest) {
-            if (dialogRef.current === actionDialog) closeDialog?.(false)
-            setActionLoading(false)
+          if (pendingActionsRef.current.get(chatId) === actionRequest) {
+            const remaining = new Map(pendingActionsRef.current)
+            remaining.delete(chatId)
+            pendingActionsRef.current = remaining
+            setPendingActions(remaining)
+            if (isCurrentSelection() && dialogRef.current === actionDialog) closeDialog?.(false)
           }
         }
       }

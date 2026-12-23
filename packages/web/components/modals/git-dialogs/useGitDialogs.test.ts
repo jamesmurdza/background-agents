@@ -150,3 +150,87 @@ describe("git dialog chat ownership", () => {
     expect(dialogs.rebaseConflict.inRebase).toBe(false)
   })
 })
+
+describe("pending git actions", () => {
+  it.each(["merge", "rebase"] as const)("blocks another %s after leaving and returning to a chat", async (type) => {
+    const completion = deferred<{ ok: boolean; status: number; data: object }>()
+    await renderChat(CHAT_A)
+    await act(async () => dialogs.openDialogForChat(type, CHAT_A.id))
+    mocks.git.mockReturnValueOnce(completion.promise)
+    let action!: Promise<void>
+    await act(async () => { action = type === "merge" ? dialogs.handleMerge() : dialogs.handleRebase() })
+
+    try {
+      await renderChat(CHAT_B)
+      expect(dialogs.actionLoading).toBe(false)
+      await renderChat(CHAT_A)
+      await act(async () => dialogs.openDialogForChat(type, CHAT_A.id))
+      expect(dialogs.actionLoading).toBe(true)
+      await act(async () => type === "merge" ? dialogs.handleMerge() : dialogs.handleRebase())
+      expect(mocks.git.mock.calls.filter(([request]) => request.action === type)).toHaveLength(1)
+    } finally {
+      await act(async () => {
+        completion.resolve({ ok: true, status: 200, data: {} })
+        await action
+      })
+    }
+
+    expect(dialogs.actionLoading).toBe(false)
+    await act(async () => type === "merge" ? dialogs.handleMerge() : dialogs.handleRebase())
+    expect(mocks.git.mock.calls.filter(([request]) => request.action === type)).toHaveLength(2)
+  })
+
+  it("blocks repeated submissions before the pending state renders", async () => {
+    const completion = deferred<{ ok: boolean; status: number; data: object }>()
+    await renderChat(CHAT_A)
+    await act(async () => dialogs.setRebaseOpen(true))
+    mocks.git.mockReturnValueOnce(completion.promise)
+    let first!: Promise<void>
+    let second!: Promise<void>
+    await act(async () => {
+      first = dialogs.handleRebase()
+      second = dialogs.handleRebase()
+    })
+    try {
+      expect(mocks.git.mock.calls.filter(([request]) => request.action === "rebase")).toHaveLength(1)
+    } finally {
+      await act(async () => {
+        completion.resolve({ ok: true, status: 200, data: {} })
+        await Promise.all([first, second])
+      })
+    }
+  })
+
+  it("tracks concurrent actions on different chats independently", async () => {
+    const completionA = deferred<{ ok: boolean; status: number; data: object }>()
+    const completionB = deferred<{ ok: boolean; status: number; data: object }>()
+    await renderChat(CHAT_A)
+    await act(async () => dialogs.setRebaseOpen(true))
+    mocks.git.mockReturnValueOnce(completionA.promise)
+    let actionA!: Promise<void>
+    await act(async () => { actionA = dialogs.handleRebase() })
+    await renderChat(CHAT_B)
+    await act(async () => dialogs.setRebaseOpen(true))
+    mocks.git.mockReturnValueOnce(completionB.promise)
+    let actionB!: Promise<void>
+    await act(async () => { actionB = dialogs.handleRebase() })
+
+    try {
+      await act(async () => {
+        completionA.resolve({ ok: true, status: 200, data: {} })
+        await actionA
+      })
+      expect(dialogs.actionLoading).toBe(true)
+      await renderChat(CHAT_A)
+      expect(dialogs.actionLoading).toBe(false)
+      await renderChat(CHAT_B)
+      expect(dialogs.actionLoading).toBe(true)
+    } finally {
+      await act(async () => {
+        completionB.resolve({ ok: true, status: 200, data: {} })
+        await actionB
+      })
+    }
+    expect(dialogs.actionLoading).toBe(false)
+  })
+})
