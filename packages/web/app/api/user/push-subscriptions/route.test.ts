@@ -55,6 +55,18 @@ describe("POST /api/user/push-subscriptions", () => {
     expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ["null", null],
+    ["an array", []],
+    ["a string", "x"],
+    ["a number", 42],
+    ["a boolean", true],
+  ])("rejects a %s body", async (_label, body) => {
+    const res = await post(body)
+    expect(res.status).toBe(400)
+    expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
+  })
+
   it("rejects a web subscription missing keys", async () => {
     const res = await post({ endpoint: "https://fcm.googleapis.com/fcm/send/abc" })
     expect(res.status).toBe(400)
@@ -130,5 +142,17 @@ describe("DELETE /api/user/push-subscriptions", () => {
   it("rejects a missing endpoint", async () => {
     const res = await del({})
     expect(res.status).toBe(400)
+  })
+
+  it.each([
+    ["null", null],
+    ["an array", []],
+    ["a string", "x"],
+    ["a number", 42],
+    ["a boolean", true],
+  ])("rejects a %s body", async (_label, body) => {
+    const res = await del(body)
+    expect(res.status).toBe(400)
+    expect(prisma.pushSubscription.delete).not.toHaveBeenCalled()
   })
 })

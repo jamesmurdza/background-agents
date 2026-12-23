@@ -32,6 +32,11 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0
 }
 
+/** True for a JSON object (not null, not an array, not a primitive). */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
 /** Exact hosts of the browser push services we deliver to. */
 const PUSH_SERVICE_HOSTS = ["fcm.googleapis.com"]
 /** Host suffixes for push services that shard across subdomains. */
@@ -66,12 +71,16 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (isAuthError(authResult)) return authResult
   const { userId } = authResult
 
-  let body: SubscribeBody
+  let parsed: unknown
   try {
-    body = await req.json()
+    parsed = await req.json()
   } catch {
     return badRequest("Invalid JSON body")
   }
+  if (!isPlainObject(parsed)) {
+    return badRequest("Request body must be a JSON object")
+  }
+  const body = parsed as SubscribeBody
 
   if (!isNonEmptyString(body.endpoint)) {
     return badRequest("endpoint is required")
@@ -116,12 +125,16 @@ export async function DELETE(req: NextRequest): Promise<Response> {
   if (isAuthError(authResult)) return authResult
   const { userId } = authResult
 
-  let body: UnsubscribeBody
+  let parsed: unknown
   try {
-    body = await req.json()
+    parsed = await req.json()
   } catch {
     return badRequest("Invalid JSON body")
   }
+  if (!isPlainObject(parsed)) {
+    return badRequest("Request body must be a JSON object")
+  }
+  const body = parsed as UnsubscribeBody
 
   if (!isNonEmptyString(body.endpoint)) {
     return badRequest("endpoint is required")
