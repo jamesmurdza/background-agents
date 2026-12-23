@@ -43,10 +43,7 @@ export function PRDialog({ open, onClose, gitDialogs, chat, isMobile = false }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultDescriptionType])
 
-  const handleCreatePRAndClose = useCallback(async () => {
-    await gitDialogs.handleCreatePR(descriptionType)
-    onClose()
-  }, [gitDialogs, descriptionType, onClose])
+  const handleCreatePR = useCallback(() => gitDialogs.handleCreatePR(descriptionType), [gitDialogs.handleCreatePR, descriptionType])
 
   return (
     <BaseDialog
@@ -84,7 +81,7 @@ export function PRDialog({ open, onClose, gitDialogs, chat, isMobile = false }: 
                 loading={gitDialogs.branchesLoading}
                 isMobile={isMobile}
                 onOpenChange={setBranchDropdownOpen}
-                onSubmit={handleCreatePRAndClose}
+                onSubmit={handleCreatePR}
                 defaultValue={gitDialogs.baseBranch}
               />
             </div>
@@ -142,7 +139,7 @@ export function PRDialog({ open, onClose, gitDialogs, chat, isMobile = false }: 
         {isGitHubRepo ? (
           <DialogFooter
             onCancel={onClose}
-            onAction={handleCreatePRAndClose}
+            onAction={handleCreatePR}
             actionLabel="Create PR"
             disabled={agentRunning || !gitDialogs.selectedBranch}
             loading={gitDialogs.actionLoading}

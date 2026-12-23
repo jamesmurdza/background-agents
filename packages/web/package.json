@@ -81,6 +81,7 @@
     "@types/pg": "^8.15.4",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
+    "jsdom": "^26.1.0",
     "postcss": "^8.5",
     "prisma": "^7.0.0",
     "tailwindcss": "^4.2.0",

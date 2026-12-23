@@ -15,6 +15,15 @@ https://github.com/user-attachments/assets/d3a10c97-8a23-4171-a08f-c08179b419d6
 - **Skills**: install repo-scoped agent skills from the [skills.sh](https://skills.sh) marketplace
 - **Dark/Light Theme**: system-aware theming with manual override options
 
+Git dialogs belong to the chat that opened them and close when you switch chats.
+Delayed dialog callbacks and branch-list responses from a previous chat selection
+are ignored, so a pending command cannot retarget another chat.
+Pending git actions stay associated with their chat until completion, even when
+you switch away and return. Additional git actions in that chat are blocked while
+one is pending; actions in other chats can proceed independently.
+Completion only closes the dialog that submitted the action. A dialog dismissed
+and reopened while the action is pending stays open when that action finishes.
+
 ### GitHub star reward
 
 Credit options open automatically when the selected paid shared model runs out
