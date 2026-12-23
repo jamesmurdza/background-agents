@@ -74,8 +74,13 @@ export function MobileCommandsMenu({
       // During conflict, only show abort
       commands.push(slashCommandToItem(ABORT_COMMAND, "destructive"))
     } else {
-      // Normal git operations (branch ones only once the chat has a branch)
-      filterSlashCommandsWithConflict("", false, { hasBranch: !!chat?.branch }).forEach(cmd => {
+      // merge/rebase/pr need repo+baseBranch selected (not a working
+      // branch/sandbox already existing); squash needs an actual working
+      // branch with commits — see useChatComposer.ts.
+      filterSlashCommandsWithConflict("", false, {
+        hasBranch: !!chat?.baseBranch || !!chat?.branch,
+        hasWorkingBranch: !!chat?.branch,
+      }).forEach(cmd => {
         commands.push(slashCommandToItem(cmd))
       })
     }
