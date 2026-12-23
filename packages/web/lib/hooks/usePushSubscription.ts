@@ -51,6 +51,40 @@ async function postSubscription(subscription: PushSubscription): Promise<void> {
 }
 
 /**
+ * Subscribes this registration with the push manager, then registers the
+ * subscription with the server via `post`. If `post` fails, the browser is
+ * left subscribed with no matching server row — reloading Settings would
+ * then read the dangling local subscription and show the toggle as on. So on
+ * a `post` failure this rolls the local subscription back (best-effort; a
+ * failure there is logged but never masks the original error) before
+ * rethrowing.
+ *
+ * Pulled out of subscribe() so this sequence can be unit-tested with mocked
+ * registration/post objects, without a real PushManager or DOM.
+ */
+export async function subscribeAndRegister(
+  registration: ServiceWorkerRegistration,
+  publicKey: string,
+  post: (subscription: PushSubscription) => Promise<void>
+): Promise<PushSubscription> {
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(publicKey),
+  })
+  try {
+    await post(subscription)
+  } catch (err) {
+    try {
+      await subscription.unsubscribe()
+    } catch (unsubErr) {
+      console.error("[push] failed to roll back the local subscription after a failed registration", unsubErr)
+    }
+    throw err
+  }
+  return subscription
+}
+
+/**
  * Manages this browser's web push subscription: whether it's currently
  * subscribed, and subscribe()/unsubscribe() to change that — used by the
  * "Push notifications" toggle in Settings (NotificationsSection.tsx).
@@ -115,16 +149,13 @@ export function usePushSubscription(): UsePushSubscriptionResult {
       // subscribe() needs an *active* worker; the registration register()
       // returns can still be installing on first use.
       const registration = await navigator.serviceWorker.ready
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      })
-      await postSubscription(subscription)
+      await subscribeAndRegister(registration, publicKey, postSubscription)
       setSubscribed(true)
       return true
     } catch (err) {
       console.error("[push] failed to subscribe", err)
       setError(`Couldn't turn on push notifications: ${err instanceof Error ? err.message : String(err)}`)
+      setSubscribed(false)
       return false
     }
   }, [supported])
