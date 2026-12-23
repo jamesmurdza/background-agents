@@ -46,7 +46,6 @@ import {
   getDefaultAgent,
   resolveAgentSlug,
   providerLabel,
-  sharedClaudePoolEligible,
   sharedCodexPoolEligible,
   agentUsesSharedPool,
   sharedPoolProviderForModel,

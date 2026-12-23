@@ -38,7 +38,6 @@ export {
   // Functions
   getDefaultAgent,
   resolveAgentSlug,
-  sharedClaudePoolEligible,
   sharedCodexPoolEligible,
   agentUsesSharedPool,
   sharedPoolProviderForModel,
