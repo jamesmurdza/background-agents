@@ -84,6 +84,58 @@ export async function subscribeAndRegister(
   return subscription
 }
 
+/** How long revokePushSubscription() waits before giving up, so sign-out is never blocked on it. */
+const REVOKE_TIMEOUT_MS = 3000
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err: unknown) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+}
+
+async function findAndRevokeSubscription(): Promise<void> {
+  const registration = await navigator.serviceWorker.getRegistration()
+  const subscription = await registration?.pushManager.getSubscription()
+  if (!subscription) return
+  const endpoint = subscription.endpoint
+  await subscription.unsubscribe()
+  await fetch("/api/user/push-subscriptions", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint }),
+  })
+}
+
+/**
+ * Revokes this browser's push subscription, if any: unsubscribes locally and
+ * deletes the server-side row. Not a React hook — call it directly (e.g.
+ * right before next-auth's signOut(), see lib/sign-out.ts) so a subscription
+ * doesn't outlive the account that created it. On a shared device, a stale
+ * subscription left behind on sign-out would otherwise keep notifying about
+ * the signed-out account's chat titles once someone else signs in.
+ *
+ * Never throws, and gives up after ~3s — a subscription that fails to revoke
+ * is a privacy wart, not worth stalling sign-out over.
+ */
+export async function revokePushSubscription(): Promise<void> {
+  if (!pushApisSupported()) return
+  try {
+    await withTimeout(findAndRevokeSubscription(), REVOKE_TIMEOUT_MS)
+  } catch (err) {
+    console.error("[push] failed to revoke the subscription on sign-out", err)
+  }
+}
+
 /**
  * Manages this browser's web push subscription: whether it's currently
  * subscribed, and subscribe()/unsubscribe() to change that — used by the
@@ -163,23 +215,8 @@ export function usePushSubscription(): UsePushSubscriptionResult {
   const unsubscribe = useCallback(async (): Promise<void> => {
     if (!supported) return
     setError(null)
-    try {
-      const registration = await navigator.serviceWorker.getRegistration()
-      const subscription = await registration?.pushManager.getSubscription()
-      if (subscription) {
-        const endpoint = subscription.endpoint
-        await subscription.unsubscribe()
-        await fetch("/api/user/push-subscriptions", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint }),
-        })
-      }
-    } catch (err) {
-      console.error("[push] failed to unsubscribe", err)
-    } finally {
-      setSubscribed(false)
-    }
+    await revokePushSubscription()
+    setSubscribed(false)
   }, [supported])
 
   return { subscribed, supported, loading, error, subscribe, unsubscribe }
