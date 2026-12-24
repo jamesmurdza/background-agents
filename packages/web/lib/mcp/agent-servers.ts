@@ -5,7 +5,7 @@
  *   - GitHub row     → mint a fresh installation token via getInstallationToken
  *                      (tokens are 1-hour, so we re-mint on every turn instead
  *                      of trying to keep them in sync with the DB).
- *   - Gmail / Google Drive rows
+ *   - Gmail / Google Drive / Google Contacts rows
  *                    → sign a 1-hour connection token for our own MCP server,
  *                      which enforces the row's tool policy. The agent never
  *                      gets the Google credential.
@@ -27,13 +27,21 @@ import {
   GITHUB_MCP_QUALIFIED_NAME,
   GMAIL_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
   findMcpVendorByQualifiedName,
   safeServerName,
 } from "@background-agents/mcp"
 import type { AgentMcpServer } from "@background-agents/agent-configuration/mcp"
 import { type McpOwner, ownerWhere } from "./owner"
-import { GITHUB_CREDENTIAL, GMAIL_CREDENTIAL, GOOGLE_DRIVE_CREDENTIAL } from "./credentials"
+import {
+  GITHUB_CREDENTIAL,
+  GMAIL_CREDENTIAL,
+  GOOGLE_CONTACTS_CREDENTIAL,
+  GOOGLE_CREDENTIALS,
+  GOOGLE_DRIVE_CREDENTIAL,
+} from "./credentials"
 import { getGmailMcpUrl, getGmailProvider } from "./gmail"
+import { getGoogleContactsMcpUrl, getGoogleContactsProvider } from "./google-contacts"
 import { getGoogleDriveMcpUrl, getGoogleDriveProvider } from "./google-drive"
 import { getVendorAccessToken } from "./vendors"
 
@@ -94,6 +102,13 @@ const GOOGLE_SERVERS: Record<
     notConnectedError: "Google Drive not connected for this user",
     getProvider: getGoogleDriveProvider,
     getUrl: getGoogleDriveMcpUrl,
+  },
+  [GOOGLE_CONTACTS_MCP_QUALIFIED_NAME]: {
+    name: "Google Contacts",
+    credential: GOOGLE_CONTACTS_CREDENTIAL,
+    notConnectedError: "Google Contacts not connected for this user",
+    getProvider: getGoogleContactsProvider,
+    getUrl: getGoogleContactsMcpUrl,
   },
 }
 
@@ -204,7 +219,7 @@ const ownerUserSelect = {
   mcpCredentials: {
     where: {
       provider: {
-        in: [GITHUB_CREDENTIAL, GMAIL_CREDENTIAL, GOOGLE_DRIVE_CREDENTIAL] as string[],
+        in: [GITHUB_CREDENTIAL, ...GOOGLE_CREDENTIALS] as string[],
       },
     },
     select: { provider: true, installationId: true },

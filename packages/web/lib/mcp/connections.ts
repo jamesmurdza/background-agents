@@ -1,6 +1,6 @@
 /**
  * Owner-parameterized handlers for MCP connections: list, disconnect, attach
- * (GitHub, Gmail, Google Drive, vendors) and the Gmail/Drive tool policy. The per-owner Next.js
+ * (GitHub, Gmail, Google Drive, Google Contacts, vendors) and the Google tool policies. The per-owner Next.js
  * route files are thin wrappers that do auth, build the McpOwner, then
  * delegate here.
  */
@@ -14,6 +14,10 @@ import {
   GMAIL_POLICY_PRESETS,
   type GmailToolPolicy,
   gmailToolPolicySchema,
+  GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+  GOOGLE_CONTACTS_POLICY_PRESETS,
+  type GoogleContactsToolPolicy,
+  googleContactsToolPolicySchema,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_POLICY_PRESETS,
   type GoogleDriveToolPolicy,
@@ -26,9 +30,11 @@ import {
   findMcpCredential,
   GITHUB_CREDENTIAL,
   GMAIL_CREDENTIAL,
+  GOOGLE_CONTACTS_CREDENTIAL,
   GOOGLE_DRIVE_CREDENTIAL,
 } from "./credentials"
 import { getGmailMcpUrl } from "./gmail"
+import { getGoogleContactsMcpUrl } from "./google-contacts"
 import { getGoogleDriveMcpUrl } from "./google-drive"
 import { isVendorConnected } from "./vendors"
 import {
@@ -84,7 +90,7 @@ export async function disconnectResponse(
 }
 
 // =============================================================================
-// Attach (GitHub, Gmail, Google Drive, vendors). The row only names the server; credentials
+// Attach (GitHub, Gmail, Google Drive, Google Contacts, vendors). The row only names the server; credentials
 // come from the user's McpCredential at run time, so nothing secret is stored
 // on it.
 // =============================================================================
@@ -97,7 +103,7 @@ async function attachSentinelResponse(
   >,
   request?: Request
 ): Promise<Response> {
-  let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | undefined
+  let toolPolicy: GmailToolPolicy | GoogleDriveToolPolicy | GoogleContactsToolPolicy | undefined
   let body: { toolPolicy?: unknown } | null | undefined
   try {
     // Next.js can provide a body stream for an empty attach POST.
@@ -202,6 +208,26 @@ export async function attachGoogleDriveResponse(
   }, request)
 }
 
+export async function attachGoogleContactsResponse(
+  owner: McpOwner,
+  userId: string,
+  request?: Request
+): Promise<Response> {
+  if (!(await findMcpCredential(userId, GOOGLE_CONTACTS_CREDENTIAL))) {
+    return Response.json(
+      { error: "Google Contacts not connected for this user" },
+      { status: 409 }
+    )
+  }
+  return attachSentinelResponse(owner, {
+    qualifiedName: GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+    displayName: "Google Contacts",
+    mcpUrl: getGoogleContactsMcpUrl(),
+    // Every tool is read-only, so chats and scheduled jobs start the same.
+    toolPolicy: GOOGLE_CONTACTS_POLICY_PRESETS.readOnly,
+  }, request)
+}
+
 /** Attach a vendor-hosted MCP server (see MCP_VENDORS) the user has linked. */
 export async function attachVendorResponse(
   owner: McpOwner,
@@ -224,16 +250,19 @@ export async function attachVendorResponse(
 }
 
 // =============================================================================
-// Tool policy update (Gmail, Google Drive)
+// Tool policy update (Gmail, Google Drive, Google Contacts)
 // =============================================================================
 
 /** Servers we host ourselves, each with its own tool policy schema. */
 const TOOL_POLICY_SCHEMAS: Record<
   string,
-  typeof gmailToolPolicySchema | typeof googleDriveToolPolicySchema
+  | typeof gmailToolPolicySchema
+  | typeof googleDriveToolPolicySchema
+  | typeof googleContactsToolPolicySchema
 > = {
   [GMAIL_MCP_QUALIFIED_NAME]: gmailToolPolicySchema,
   [GOOGLE_DRIVE_MCP_QUALIFIED_NAME]: googleDriveToolPolicySchema,
+  [GOOGLE_CONTACTS_MCP_QUALIFIED_NAME]: googleContactsToolPolicySchema,
 }
 
 export async function updateToolPolicyResponse(
@@ -250,7 +279,7 @@ export async function updateToolPolicyResponse(
   }
   const schema = TOOL_POLICY_SCHEMAS[server.qualifiedName]
   if (!schema) {
-    return badRequest("Only Gmail and Google Drive connections have a tool policy")
+    return badRequest("Only Gmail, Google Drive and Google Contacts connections have a tool policy")
   }
   const parsed = schema.safeParse(
     (body as { toolPolicy?: unknown } | null)?.toolPolicy

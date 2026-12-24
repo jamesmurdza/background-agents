@@ -16,6 +16,9 @@
  * - **Google Drive**: The same, in front of the Google Drive API. It can
  *   trash files but never permanently delete them.
  *
+ * - **Google Contacts**: The same, read-only, in front of the Google People
+ *   API.
+ *
  * Storage is left to the caller. See the README for examples.
  */
 
@@ -99,3 +102,21 @@ export {
   type GoogleDriveTransfer,
   type ServeGoogleDriveMcpOptions,
 } from "./google-drive"
+
+// Google Contacts provider
+export {
+  GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+  GOOGLE_CONTACTS_OAUTH_SCOPE,
+  GOOGLE_CONTACTS_TOOL_NAMES,
+  type GoogleContactsToolName,
+  googleContactsToolPolicySchema,
+  type GoogleContactsToolPolicy,
+  GOOGLE_CONTACTS_POLICY_PRESETS,
+  DEFAULT_GOOGLE_CONTACTS_POLICY,
+  parseGoogleContactsToolPolicy,
+  createGoogleContactsMcpProvider,
+  GoogleContactsMcpProvider,
+  type GoogleContactsMcpConfig,
+  serveGoogleContactsMcp,
+  type ServeGoogleContactsMcpOptions,
+} from "./google-contacts"
