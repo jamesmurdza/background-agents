@@ -15,7 +15,7 @@ const { mockHeaders } = vi.hoisted(() => ({
 }))
 vi.mock("next/headers", () => ({ headers: mockHeaders }))
 
-import { logActivity, logLlmProviderError, logGitPushError } from "./activity-log"
+import { logActivity, logAgentCrash, logLlmProviderError, logGitPushError } from "./activity-log"
 
 // logActivityAsync is fire-and-forget; flush the microtask queue so the
 // create() call has run before we assert.
@@ -62,6 +62,30 @@ describe("logActivity", () => {
 
     const { data } = activityLog.create.mock.calls[0][0]
     expect(data.metadata).toEqual({ chatId: "c1", ip: "1.2.3.4" })
+  })
+})
+
+describe("logAgentCrash", () => {
+  const chat = { id: "c1", agent: "eliza", model: "eliza-classic-1.0" }
+
+  it("records the chat and agent without copying process output", async () => {
+    logAgentCrash("u1", chat, "stream", "Process exited without completing\n\nprivate output")
+    await flush()
+
+    expect(activityLog.create).toHaveBeenCalledTimes(1)
+    expect(activityLog.create).toHaveBeenCalledWith({
+      data: {
+        userId: "u1",
+        action: "agent_crashed",
+        metadata: { chatId: chat.id, agent: chat.agent, model: chat.model, source: "stream" },
+      },
+    })
+  })
+
+  it("leaves recognized provider failures to provider logging", async () => {
+    logAgentCrash("u1", chat, "cron-interactive", "Process exited without completing\n\n429 Too Many Requests")
+    await flush()
+    expect(activityLog.create).not.toHaveBeenCalled()
   })
 })
 

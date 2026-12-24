@@ -7,12 +7,13 @@ vi.mock("@/lib/agent-session", () => ({ snapshotBackgroundAgent: mocks.snapshot,
 vi.mock("@/lib/server/turn-ownership", () => ({ claimTurnFinalization: mocks.claim, releaseTurn: mocks.release, abandonFinalization: mocks.abandon }))
 vi.mock("@/lib/server/turn-failure", () => ({ readTurnFailure: mocks.failure, recordTurnFailure: mocks.record }))
 vi.mock("./_lib/persist-snapshot", () => ({ persistAgentSnapshot: mocks.persist }))
-vi.mock("@/lib/db/activity-log", () => ({ logLlmProviderError: vi.fn() }))
+vi.mock("@/lib/db/activity-log", () => ({ logAgentCrash: vi.fn(), logLlmProviderError: vi.fn() }))
 vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: vi.fn() }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: vi.fn() }))
 vi.mock("@/lib/server/turn-secrets", () => ({ releaseTurnSecrets: vi.fn() }))
 vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
+import { logAgentCrash } from "@/lib/db/activity-log"
 import { GET } from "./route"
 
 const turn = { chatId: "chat", backgroundSessionId: "session", assistantMessageId: "assistant" }
@@ -63,6 +64,14 @@ describe("stream finalization durability", () => {
     const order = ['"phase":"cleaning"', '"phase":"usage"', '"phase":"checking"', "event: complete"].map((frame) => frames.indexOf(frame))
     expect(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1]))).toBe(true)
     expect(mocks.persist.mock.invocationCallOrder[0]).toBeLessThan(mocks.finalize.mock.invocationCallOrder[0])
+  })
+  it("reports the original crash but not an exit after a timeout", async () => {
+    mocks.snapshot.mockResolvedValue({ status: "error", errorKind: "crash", error: "exited", content: "", toolCalls: [], contentBlocks: [] })
+    expect(await stream()).toContain("event: complete")
+    expect(logAgentCrash).toHaveBeenCalledWith("user", expect.objectContaining({ id: "chat" }), "stream", "exited")
+    mocks.failure.mockResolvedValue({ reason: "Run exceeded its limit", executionStopped: false })
+    expect(await stream()).toContain("event: complete")
+    expect(logAgentCrash).toHaveBeenCalledTimes(1)
   })
   it("recovers a cancelled timeout as an error even when the SDK reports completed", async () => {
     mocks.failure.mockResolvedValue({ reason: "Run exceeded its limit", executionStopped: false })

@@ -1,5 +1,6 @@
 import { Daytona } from "@daytonaio/sdk"
 
+import { logAgentCrash } from "@/lib/db/activity-log"
 import { prisma } from "@/lib/db/prisma"
 import { stripNullBytes } from "@/lib/db/pg-sanitize"
 import { inspectSandboxFailure, MISSING_SANDBOX_FAILURE } from "@/lib/sandbox-health"
@@ -32,6 +33,7 @@ type DyingChat = {
   id: string
   userId: string
   agent: string
+  model?: string | null
   sandboxId: string | null
   /** The persisted agent-session resume pointer, used as a fallback id. */
   sessionId: string | null
@@ -154,8 +156,13 @@ export async function markChatError(
   if (!claimId) return false
   let released = false
   try {
-  reason = stripNullBytes((await readTurnFailure(turn))?.reason ?? reason)
+  const priorFailure = await readTurnFailure(turn)
+  reason = stripNullBytes(priorFailure?.reason ?? reason)
   if (!await recordTurnFailure(turn, claimId, reason, false)) return false
+  // A caller holding the claim is recovering a failure or enforcing a limit.
+  if (!priorFailure && !existingClaimId && snapshot.errorKind === "crash") {
+    logAgentCrash(chat.userId, chat, "cron-interactive", reason)
+  }
   let sandbox: Awaited<ReturnType<typeof getSandboxOrExpired>> | undefined
   try {
     sandbox = await getSandboxOrExpired(daytona, chat.sandboxId)

@@ -11,6 +11,8 @@ vi.mock("./meter-turn", () => ({ meterTurnNow: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: mocks.autoPush }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: mocks.refreshUncommitted }))
 vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
+vi.mock("@/lib/db/activity-log", () => ({ logAgentCrash: vi.fn() }))
+import { logAgentCrash } from "@/lib/db/activity-log"
 import { finalizeInteractiveChat, markChatError, stopInteractiveChat } from "./interactive"
 
 const chat = { id: "chat", userId: "user", repo: "__new__", branch: null, sandboxId: "sandbox", backgroundSessionId: "session", activeAssistantMessageId: "assistant", messages: [{ id: "assistant" }] } as never
@@ -59,6 +61,18 @@ describe("cron finalization durability", () => {
     mocks.release.mockResolvedValue(false)
     expect(await finalizeInteractiveChat(chat, snapshot, daytona)).toBe(false)
     expect(mocks.abandon).toHaveBeenCalledTimes(1)
+  })
+  it("reports a crash only on the first owned failure, even if saving output needs a retry", async () => {
+    const crash = { ...snapshot, status: "error" as const, errorKind: "crash" as const }
+    mocks.claim.mockResolvedValueOnce(null)
+    expect(await markChatError(chat, "crashed", daytona, crash)).toBe(false)
+    expect(logAgentCrash).not.toHaveBeenCalled()
+
+    mocks.persist.mockResolvedValueOnce({ persisted: false })
+    expect(await markChatError(chat, "crashed", daytona, crash)).toBe(false)
+    mocks.failure.mockResolvedValue({ reason: "crashed", executionStopped: false })
+    expect(await markChatError(chat, "crashed", daytona, crash)).toBe(true)
+    expect(logAgentCrash).toHaveBeenCalledTimes(1)
   })
   it("keeps failed error-output persistence recoverable", async () => {
     mocks.persist.mockResolvedValue({ persisted: false })
