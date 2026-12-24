@@ -158,6 +158,9 @@ Messages are JSON-encoded:
 
 // Resize terminal
 { type: 'resize', cols: 80, rows: 24 }
+
+// Keepalive ping (not currently sent by WebSocketTerminal, but a custom server may reply to it)
+{ type: 'ping' }
 ```
 
 ### Server -> Client
@@ -168,7 +171,15 @@ Messages are JSON-encoded:
 
 // Connection ready
 { type: 'ready', pid: 12345 }
+
+// Process exited (handled by WebSocketTerminal, but not sent by the bundled PTY server)
+{ type: 'exit', exitCode: 0 }
+
+// Keepalive response (handled by WebSocketTerminal, but not sent by the bundled PTY server)
+{ type: 'pong' }
 ```
+
+`WebSocketTerminal` understands all of the message types above, but the bundled PTY server (`getPtyServerCode()`) only ever sends `data`/`ready` and only handles `input`/`resize` — `ping`, `pong`, and `exit` are there for custom server implementations to use.
 
 ## Architecture
 
