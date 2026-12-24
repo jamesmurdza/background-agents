@@ -492,6 +492,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
     // ── Factory-hosted (FACTORY_API_KEY; droid's built-in catalog). There is NO
     // free/no-key tier — verified: every built-in model 401s without a Factory key.
+    // Current Anthropic flagship per Factory's own model catalog (Opus/Sonnet
+    // 5.6) — was missing here even though the BYOK block above already has it.
+    { value: "factory/claude-opus-5-6", label: "Claude Opus 5.6 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-5-5", label: "Claude Opus 5.5 (Factory)", requiresKey: "factory" },
     // Fable is the one Factory catalog id that uses a dot, not a hyphen, for
     // the point release — every other Factory id here uses a hyphen.
@@ -500,6 +503,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "factory/claude-fable-5", label: "Claude Fable 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-5", label: "Claude Opus 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-4-8", label: "Claude Opus 4.8 (Factory)", requiresKey: "factory" },
+    { value: "factory/claude-sonnet-5-6", label: "Claude Sonnet 5.6 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-5-5", label: "Claude Sonnet 5.5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-5", label: "Claude Sonnet 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-4-6", label: "Claude Sonnet 4.6 (Factory)", requiresKey: "factory" },
