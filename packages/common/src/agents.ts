@@ -224,10 +224,10 @@ const PROVIDER_ENV: Record<ProviderId, CredentialId[]> = {
 // =============================================================================
 
 /**
- * Get the default agent. Always defaults to Codex.
+ * Get the default agent. Always defaults to Claude Code.
  */
 export function getDefaultAgent(): Agent {
-  return "codex"
+  return "claude-code"
 }
 
 /**

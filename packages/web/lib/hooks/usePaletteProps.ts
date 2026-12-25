@@ -15,7 +15,7 @@ import { useGitHubUserQuery } from "@/lib/query"
 import { getChatRepos } from "@/components/sidebar/index"
 import { isDraftChatId } from "@/lib/chat-state"
 import { PATHS } from "@background-agents/common"
-import { materializeDraftChat, ensureSandboxForChat } from "@/lib/sandbox-client"
+import { materializeDraftWithPending, ensureSandboxForChat } from "@/lib/sandbox-client"
 
 /** All props the PaletteProvider takes, minus `children` (supplied by JSX). */
 export type PaletteProps = Omit<React.ComponentProps<typeof PaletteProvider>, "children">
@@ -162,17 +162,11 @@ export function usePaletteProps({
   // lib/sandbox-client.ts), so there's nothing further to wire up here.
   const materializeDraftForTerminal = async (): Promise<string | null> => {
     if (!displayCurrentChatId || !isDraftChatId(displayCurrentChatId)) return null
-    const chatId = await materializeDraftChat(
+    const chatId = await materializeDraftWithPending(
       displayCurrentChatId,
       materializeDraft,
-      {
-        environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
-        clearPending: () => updateDraftChatConfig?.({ pendingEnvironmentVariables: undefined }),
-      },
-      {
-        servers: draftChatConfig?.pendingMcpServers,
-        clearPending: () => updateDraftChatConfig?.({ pendingMcpServers: undefined }),
-      }
+      draftChatConfig,
+      (updates) => updateDraftChatConfig?.(updates)
     )
     if (!chatId) return null
     // Fire-and-forget: boots the sandbox and patches sandboxId into the

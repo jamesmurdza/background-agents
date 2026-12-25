@@ -34,6 +34,10 @@ One job = one process = one directory:
   aborted       permanent no-future-launch marker for this attempt
 ```
 
+`<root>` defaults to `/tmp/sandbox-jobs`, exported as `DEFAULT_ROOT`. A cancelled
+job's `exit` file is written as `143` (SIGTERM convention), exported as
+`CANCELLED_EXIT_CODE`.
+
 - **Detached + fully reapable.** Launched with `setsid` and placed in its own
   cgroup-v2. `cancel()` writes the cgroup's `cgroup.kill`, which SIGKILLs
   *every* descendant — including a child that re-sessions itself with `setsid()`

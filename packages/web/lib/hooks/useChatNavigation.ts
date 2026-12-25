@@ -10,18 +10,15 @@ import {
 } from "@/lib/contexts"
 import { NEW_REPOSITORY, type Chat, type ChatStatus } from "@/lib/types"
 import type { GitHubRepo } from "@/lib/github"
+import type { UseGitDialogsResult } from "@/components/modals/git-dialogs"
 import {
   buildTreeOrderedChatIds,
   getChatIdForRepoFilter,
   getNextChatIdAfterDeletion,
 } from "@/lib/chat-tree"
 
-/** The git-dialog setters the merge/rebase request handlers need. */
-interface GitDialogControls {
-  setMergeOpen: (open: boolean) => void
-  setRebaseOpen: (open: boolean) => void
-  setSelectedBranch: (branch: string) => void
-}
+/** The chat-scoped opener the sidebar merge/rebase handlers need. */
+type GitDialogControls = Pick<UseGitDialogsResult, "openDialogForChat">
 
 interface UseChatNavigationOptions {
   isHydrated: boolean
@@ -163,14 +160,7 @@ export function useChatNavigation({
       const target = targetId ? chats.find((c) => c.id === targetId) : null
       if (!source) return
       selectChat(source.id)
-      setTimeout(() => {
-        if (target?.branch) {
-          gitDialogs.setSelectedBranch(target.branch)
-        } else {
-          gitDialogs.setSelectedBranch("")
-        }
-        gitDialogs.setMergeOpen(true)
-      }, 0)
+      gitDialogs.openDialogForChat("merge", source.id, target?.branch ?? "")
     },
     [chats, selectChat, gitDialogs]
   )
@@ -180,10 +170,7 @@ export function useChatNavigation({
       const source = chats.find((c) => c.id === sourceId)
       if (!source) return
       selectChat(source.id)
-      setTimeout(() => {
-        gitDialogs.setSelectedBranch("")
-        gitDialogs.setRebaseOpen(true)
-      }, 0)
+      gitDialogs.openDialogForChat("rebase", source.id)
     },
     [chats, selectChat, gitDialogs]
   )

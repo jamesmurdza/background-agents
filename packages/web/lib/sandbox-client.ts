@@ -12,7 +12,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { useToastStore } from "@/lib/stores/toast-store"
 import { queryKeys } from "@/lib/query/keys"
 import type { Chat } from "@/lib/types"
-import type { PendingMcpServer } from "@/lib/storage"
+import type { DraftChatConfig, PendingMcpServer } from "@/lib/storage"
 
 export interface EnsuredDraftSandbox {
   chatId: string
@@ -197,4 +197,41 @@ export async function ensureSandboxForChat(
     patchChatCache(queryClient, chatId, { status: "error" })
     return null
   }
+}
+
+/**
+ * Shared glue for "materialize this draft, carrying over whatever was staged
+ * on it while it was still a draft" — the env vars (`pendingEnvironmentVariables`)
+ * and MCP servers (`pendingMcpServers`) on `DraftChatConfig`. Every caller that
+ * materializes a draft (opening the Terminal panel, invoking /merge, /rebase,
+ * or /pr on a draft chat — see app/page.tsx's `ensureChatReadyForGitCommand`)
+ * needs this same translation from `draftChatConfig` into the
+ * `PendingEnv`/`PendingMcp` shapes `materializeDraftChat` expects, so it's
+ * centralized here instead of duplicated per caller.
+ *
+ * Does not call `ensureSandboxForChat` — callers differ on whether to await
+ * that (block until the sandbox is ready) or fire-and-forget it (open UI
+ * immediately, patch in `sandboxId`/`branch` once ready), so that step stays
+ * the caller's choice.
+ */
+type PendingConfig = Pick<DraftChatConfig, "pendingEnvironmentVariables" | "pendingMcpServers">
+
+export async function materializeDraftWithPending(
+  draftId: string,
+  materializeDraft: (draftId: string, options?: { status?: Chat["status"] }) => Promise<{ id: string } | null>,
+  draftChatConfig: Partial<PendingConfig> | null | undefined,
+  updateDraftChatConfig: (updates: Partial<PendingConfig>) => void
+): Promise<string | null> {
+  return materializeDraftChat(
+    draftId,
+    materializeDraft,
+    {
+      environmentVariables: draftChatConfig?.pendingEnvironmentVariables,
+      clearPending: () => updateDraftChatConfig({ pendingEnvironmentVariables: undefined }),
+    },
+    {
+      servers: draftChatConfig?.pendingMcpServers,
+      clearPending: () => updateDraftChatConfig({ pendingMcpServers: undefined }),
+    }
+  )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef } from "react"
+import { useRef } from "react"
 import { GitCommitVertical, Loader2 } from "lucide-react"
 import { BaseDialog } from "@/components/modals/BaseDialog"
 import {
@@ -16,11 +16,6 @@ export function SquashDialog({ open, onClose, gitDialogs, chat, isMobile = false
   const canSquash = gitDialogs.commitsAhead >= 2 && !gitDialogs.commitsLoading
   const agentRunning = chat?.status === "running"
   const squashButtonRef = useRef<HTMLButtonElement>(null)
-
-  const handleSquashAndClose = useCallback(async () => {
-    await gitDialogs.handleSquash()
-    onClose()
-  }, [gitDialogs, onClose])
 
   return (
     <BaseDialog
@@ -83,7 +78,7 @@ export function SquashDialog({ open, onClose, gitDialogs, chat, isMobile = false
 
         <DialogFooter
           onCancel={onClose}
-          onAction={handleSquashAndClose}
+          onAction={gitDialogs.handleSquash}
           actionLabel="Squash"
           disabled={agentRunning || !canSquash}
           loading={gitDialogs.actionLoading}

@@ -25,6 +25,16 @@ interface UseRepoSelectHandlerResult {
  * Owns the "select a repo for the current chat" flow and the transient error
  * toast it can surface when remote setup fails. Extracted from HomePageContent
  * to keep the page component focused on composition.
+ *
+ * This deliberately does NOT provision a sandbox/working branch just because
+ * a repo+branch was picked — selecting a repo is cheap and often abandoned,
+ * so spinning up a sandbox for it would waste resources on chats that never
+ * get a message. Branch-dependent slash commands (/merge, /rebase, /pr) are
+ * gated on repo+baseBranch being selected (see
+ * packages/common/src/slash-commands.ts's `hasBranch` option), not on a
+ * sandbox already existing — invoking one of those commands on a draft chat
+ * lazily materializes the draft and ensures its sandbox at that point (see
+ * handleSlashCommand in app/page.tsx).
  */
 export function useRepoSelectHandler({
   displayCurrentChat,

@@ -67,6 +67,17 @@ Git operations throw on failure. `@background-agents/sandbox-git` exports:
 | `isNonFastForwardError(output)` | Heuristic check for a rejected non-fast-forward push |
 | `createGitError(command, exitCode, output)` | Builds the right `GitError` subclass from raw output |
 
+## Other Exports
+
+Lower-level helpers used internally (and available for advanced use):
+
+| Export | Description |
+|--------|-------------|
+| `withAuth(token, gitCmd)` | Prepends the `git -c http.extraHeader=…` auth flag to a git subcommand string (see How Credentials Work below) |
+| `esc(arg)` | Shell-escapes a single argument for use in a command string |
+| `parseGitStatus(porcelainOutput, aheadBehindOutput)` | Parses `git status --porcelain -b` output (plus ahead/behind counts) into a `GitStatus` |
+| `parseAheadBehind(output)` | Parses `git rev-list --left-right --count` output into `{ ahead, behind }` |
+
 ## How Credentials Work
 
 Credentials are passed inline via git's `-c` flag. The token is sent as HTTP Basic
