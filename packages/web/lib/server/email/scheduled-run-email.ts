@@ -132,37 +132,17 @@ export function buildScheduledRunEmail(input: ScheduledRunEmailInput): RenderedE
 
   // ---------------------------------------------------------------- html
   const e = escapeHtml
-  const rowsHtml = details
-    .map(
-      ([label, value]) =>
-        `<tr><td style="padding:4px 12px 4px 0;color:#6b7280;white-space:nowrap;vertical-align:top">${e(label)}</td>` +
-        `<td style="padding:4px 0;color:#111827">${e(value)}</td></tr>`
-    )
-    .join("")
-  const buttonsHtml = links
-    .map(
-      ([label, url]) =>
-        `<a href="${e(url)}" style="display:inline-block;margin:0 8px 8px 0;padding:8px 14px;border-radius:6px;` +
-        `background:#111827;color:#ffffff;text-decoration:none;font-size:14px">${e(label)}</a>`
-    )
-    .join("")
-  const errorHtml = errorText
-    ? `<div style="margin:16px 0;padding:12px;border-radius:6px;background:#fef2f2;color:#991b1b;` +
-      `font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre-wrap;word-break:break-word">${e(errorText)}</div>`
-    : ""
-  const disabledHtml = disabledNote
-    ? `<p style="margin:16px 0;padding:12px;border-radius:6px;background:#fffbeb;color:#92400e;font-size:14px">⚠️ ${e(disabledNote)}</p>`
-    : ""
+  const detailsHtml = details.map(([label, value]) => `${e(label)}: ${e(value)}`).join("<br>\n")
+  const linksHtml = links.map(([label, url]) => `<a href="${e(url)}">${e(label)}</a>`).join("<br>\n")
+  const errorHtml = errorText ? `<p><strong>Error:</strong> ${e(errorText)}</p>\n` : ""
+  const disabledHtml = disabledNote ? `<p>⚠️ ${e(disabledNote)}</p>\n` : ""
 
   const html = `<!doctype html>
-<html><body style="margin:0;padding:24px;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px">
-<h1 style="margin:0 0 16px;font-size:18px;color:#111827">${e(`${failed ? "❌" : "✅"} "${input.jobName}" ${failed ? "failed" : "finished"}`)}</h1>
-<table style="border-collapse:collapse;font-size:14px">${rowsHtml}</table>
-${errorHtml}${disabledHtml}
-<div style="margin-top:20px">${buttonsHtml}</div>
-<p style="margin:24px 0 0;font-size:12px;color:#9ca3af">${e(settingsHint)}</p>
-</div>
+<html><body>
+<p>${e(`Your scheduled agent "${input.jobName}" ${failed ? "failed" : "finished"}${where}.`)}</p>
+<p>${detailsHtml}</p>
+${errorHtml}${disabledHtml}<p>${linksHtml}</p>
+<p><small>${e(settingsHint)}</small></p>
 </body></html>`
 
   return { subject, html, text }
