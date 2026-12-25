@@ -107,7 +107,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash", requiresKey: "none", priceUsdPerM: 0 },
     { value: "opencode/nemotron-3.5-lightning-free", label: "Nemotron 3.5 Lightning", requiresKey: "none", priceUsdPerM: 0 },
     { value: "opencode/hy4-flash-free", label: "Hy4 Flash", requiresKey: "none", priceUsdPerM: 0 },
-    { value: "opencode/flint-40b-free", label: "Flint 40B", requiresKey: "none", priceUsdPerM: 0 },
+    // Was "flint-40b-free" — wrong id; OpenCode's free-tier catalog lists it
+    // as flint-v1.1-free.
+    { value: "opencode/flint-v1.1-free", label: "Flint v1.1", requiresKey: "none", priceUsdPerM: 0 },
     // Curated OpenCode Go models (opencode-go/ prefix), runnable on the
     // server-shared Go subscription key. Shown first when OPENCODE_API_KEY is
     // available. These route through Go, not Zen — see SHARED_OPENCODE_ALLOWED.
@@ -122,6 +124,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode-go/mimo-v2.6-pro", label: "MiMo v2.6 Pro", requiresKey: "opencode", priceUsdPerM: 0.435 },
     { value: "opencode-go/mimo-v2.6-flash", label: "MiMo v2.6 Flash", requiresKey: "opencode", priceUsdPerM: 0.14 },
     { value: "opencode-go/minimax-m4", label: "MiniMax M4", requiresKey: "opencode", priceUsdPerM: 0.8 },
+    // MiniMax M3.1 Flash sits between M3 and M4 in Go's own catalog — was missing here.
+    { value: "opencode-go/minimax-m3.1-flash", label: "MiniMax M3.1 Flash", requiresKey: "opencode" },
     { value: "opencode-go/minimax-m3", label: "MiniMax M3", requiresKey: "opencode", priceUsdPerM: 0.3 },
     { value: "opencode-go/qwen4-max", label: "Qwen4 Max", requiresKey: "opencode", priceUsdPerM: 1.5 },
     { value: "opencode-go/qwen3.8-max", label: "Qwen3.8 Max", requiresKey: "opencode", priceUsdPerM: 2 },
@@ -277,6 +281,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "commandcode" },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "commandcode" },
     { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "commandcode" },
+    // ── Meta (Pro plan and above) ──
+    // Meta's catalog entry (Muse family) was entirely missing here — Muse
+    // Wonder is Meta's flagship per Command Code's own model catalog.
+    { value: "meta/muse-wonder-1.0", label: "Muse Wonder 1.0", requiresKey: "commandcode" },
   ],
   "codex": [
     // GPT-5.5 retired from Codex/ChatGPT sign-in (Oct 14, 2026) — see
@@ -406,9 +414,12 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "kilo/openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "kilo" },
     { value: "kilo/openai/gpt-5.5", label: "GPT-5.5", requiresKey: "kilo" },
     // Google via Kilo gateway. gemini-2.5-pro/2.5-flash are deprecated upstream
-    // (rerouted to Flash models) and gemini-4-argon is being routed to Carbon,
-    // so they're left out.
+    // (rerouted to Flash models), so they're left out. gemini-4-argon and
+    // gemini-helium are live, unflagged entries in Kilo's own catalog — both
+    // were missing here.
+    { value: "kilo/google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "kilo" },
     { value: "kilo/google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "kilo" },
+    { value: "kilo/google/gemini-helium", label: "Gemini Helium", requiresKey: "kilo" },
     { value: "kilo/google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "kilo" },
@@ -555,10 +566,12 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
     { value: "openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
     // Google models — Flash-class models also run on the shared Gemini pool;
-    // Pro, Carbon, and Neon are BYOK-only. gemini-4-argon and gemini-2.5-flash
-    // are deprecated upstream.
+    // Pro, Carbon, Neon, and Argon are BYOK-only. gemini-2.5-flash is
+    // deprecated upstream. gemini-4-argon is a live, unflagged entry on
+    // pi.dev/models — was missing here.
     { value: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "gemini" },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
     { value: "google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
