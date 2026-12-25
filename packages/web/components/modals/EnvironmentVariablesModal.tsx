@@ -10,7 +10,7 @@ import { focusChatPrompt } from "@/components/ui/modal-header"
 import { useDragToClose } from "@/lib/hooks/useDragToClose"
 import { Input } from "@/components/ui/input"
 import { parseDotEnv, mergeEnvEntries, type ParsedEnvEntry } from "@/lib/dotenv"
-import type { EnvVar, EnvironmentVariables } from "@/lib/types"
+import type { EnvVar } from "@/lib/types"
 import { nanoid } from "nanoid"
 
 interface EnvironmentVariablesModalProps {

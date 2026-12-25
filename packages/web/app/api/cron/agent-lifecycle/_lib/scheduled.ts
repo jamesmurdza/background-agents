@@ -3,7 +3,14 @@ import { Prisma } from "@prisma/client"
 import { randomUUID } from "crypto"
 import { format } from "date-fns"
 import { createSandboxGit } from "@background-agents/sandbox-git"
-import { getEnvForModel, resolveCliModel, ENDPOINT_MODEL_PREFIX, type Agent } from "@background-agents/common"
+import {
+  getEnvForModel,
+  resolveCliModel,
+  ENDPOINT_MODEL_PREFIX,
+  githubFetch,
+  createPullRequest,
+  type Agent,
+} from "@background-agents/common"
 import { getUserEndpoints } from "@/lib/server/custom-endpoints"
 
 import { prisma } from "@/lib/db/prisma"
@@ -149,21 +156,12 @@ export async function startJobExecution(
       if (lastSuccessfulRun.prNumber) {
         const [owner, repoName] = job.repo.split("/")
         try {
-          const prRes = await fetch(
-            `https://api.github.com/repos/${owner}/${repoName}/pulls/${lastSuccessfulRun.prNumber}`,
-            {
-              headers: {
-                Authorization: `Bearer ${account!.access_token}`,
-                Accept: "application/vnd.github.v3+json",
-              },
-            }
+          const prData = await githubFetch<{ state: string; merged: boolean }>(
+            `/repos/${owner}/${repoName}/pulls/${lastSuccessfulRun.prNumber}`,
+            account!.access_token!
           )
-
-          if (prRes.ok) {
-            const prData = await prRes.json()
-            // Continue from this run if PR is open or merged (not closed/rejected)
-            shouldContinueFromRun = prData.state === "open" || prData.merged === true
-          }
+          // Continue from this run if PR is open or merged (not closed/rejected)
+          shouldContinueFromRun = prData.state === "open" || prData.merged === true
         } catch (err) {
           console.error(`[agent-lifecycle] Failed to check PR state:`, err)
           // On error, fall back to base branch (safer default)
@@ -558,33 +556,17 @@ export async function finalizeScheduledRun(
             const [owner, repoName] = job.repo.split("/")
             const prTitle = `[Scheduled] ${job.name} - ${format(run.startedAt, "MMM d")}`
 
-            const prRes = await fetch(
-              `https://api.github.com/repos/${owner}/${repoName}/pulls`,
-              {
-                method: "POST",
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                  Accept: "application/vnd.github.v3+json",
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  title: prTitle,
-                  head: run.branch,
-                  base: job.baseBranch,
-                  body: `Automated run by scheduled job "${job.name}".\n\nCommits: ${commitCount}`,
-                }),
-              }
-            )
-
-            if (prRes.ok) {
-              const prData = await prRes.json()
+            try {
+              const prData = await createPullRequest(accessToken, owner, repoName, {
+                title: prTitle,
+                head: run.branch,
+                base: job.baseBranch,
+                body: `Automated run by scheduled job "${job.name}".\n\nCommits: ${commitCount}`,
+              })
               prUrl = prData.html_url
               prNumber = prData.number
-            } else {
-              console.error(
-                `[agent-lifecycle] Failed to create PR:`,
-                await prRes.text()
-              )
+            } catch (err) {
+              console.error(`[agent-lifecycle] Failed to create PR:`, err)
             }
           }
         } else if (commitCount > 0) {

@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "next-auth/react"
-import { useEffect, useRef } from "react"
+import { useRef } from "react"
 import { queryKeys } from "../keys"
 import { fetchAllRepos, type GitHubRepo } from "@/lib/github"
 

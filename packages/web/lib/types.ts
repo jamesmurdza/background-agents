@@ -28,7 +28,6 @@ export {
   getAgentModels,
   getModelLabel,
   hasCredentialsForModel,
-  sharedClaudePoolEligible,
   sharedPoolProviderForModel,
   formatTokenRate,
   agentHasFreeUsage,

@@ -27,11 +27,9 @@ import { loadMcpConnections } from "@/lib/mcp/agent-servers"
 import { resolveCliModel } from "@background-agents/common"
 import { getUserEndpoints } from "@/lib/server/custom-endpoints"
 import { buildSharedClaudeEnv } from "@/lib/server/claude-token-auth"
-import {
-  deleteSandboxQuietly,
-  discoverSkillsForRepo,
-  uploadFilesToSandbox,
-} from "@/lib/sandbox"
+import { deleteSandboxQuietly } from "@/lib/sandbox"
+import { discoverSkillsForRepo } from "@/lib/sandbox-skills"
+import { uploadFilesToSandbox } from "@/lib/sandbox-files"
 import type { MessagePayload, SuccessResponse } from "./types"
 import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
 import { resolveSendCredentials } from "./resolve-credentials"

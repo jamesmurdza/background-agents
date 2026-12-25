@@ -8,7 +8,8 @@ vi.mock("@/lib/db/prisma", () => {
   const tx = { chat: { findUnique: mocks.chat, updateMany: mocks.update }, message: { create: mocks.message } }
   return { prisma: { ...tx, $transaction: (fn: (value: typeof tx) => unknown) => fn(tx) } }
 })
-vi.mock("@/lib/sandbox", () => ({ ensureSandboxStarted: mocks.start, createSandboxForChat: mocks.create, deleteSandboxQuietly: mocks.remove, installSkillsForRepo: mocks.skills }))
+vi.mock("@/lib/sandbox", () => ({ ensureSandboxStarted: mocks.start, createSandboxForChat: mocks.create, deleteSandboxQuietly: mocks.remove }))
+vi.mock("@/lib/sandbox-skills", () => ({ installSkillsForRepo: mocks.skills }))
 vi.mock("@/lib/sandbox-storage", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/sandbox-storage")>(), verifySandboxStorage: mocks.capacity,
 }))
