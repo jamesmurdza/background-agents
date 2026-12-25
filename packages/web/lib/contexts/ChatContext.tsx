@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, ReactNode } from "react"
-import type { Chat, Settings, Agent, Message, CredentialFlags, ChatStatus } from "@/lib/types"
+import type { Chat, Settings, Message, CredentialFlags, ChatStatus } from "@/lib/types"
 import type { DraftChatConfig } from "@/lib/storage"
 
 // =============================================================================

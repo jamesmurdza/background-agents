@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { Key, Check, RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
