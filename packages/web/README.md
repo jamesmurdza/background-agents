@@ -249,6 +249,14 @@ ENCRYPTION_KEY="<openssl rand -hex 32>"
 
 # Required for /api/cron/* endpoints (set in Vercel project env)
 CRON_SECRET="<random-secret>"
+
+# Optional: web push notifications (lib/server/push.ts). Off by default —
+# leave unset and notifications stay toasts/browser notifications only.
+# Generate a pair with: npx web-push generate-vapid-keys
+NEXT_PUBLIC_VAPID_PUBLIC_KEY="<public-key>"  # also read client-side; not secret
+VAPID_PUBLIC_KEY="<same public-key>"
+VAPID_PRIVATE_KEY="<private-key>"            # server-only
+VAPID_SUBJECT="mailto:you@example.com"
 ```
 
 Deploys to Vercel via `packages/web/vercel.json`. The `prebuild` script (`scripts/prisma-deploy.mjs`) runs `npx prisma migrate deploy` during the Vercel build to apply migrations to the production database. It connects using the first of `DIRECT_URL`, `POSTGRES_URL_NON_POOLING`, or `DATABASE_URL` that is set, and refuses to run through a transaction pooler (port 6543) because `prisma migrate deploy` takes a session-level advisory lock that hangs behind PgBouncer.

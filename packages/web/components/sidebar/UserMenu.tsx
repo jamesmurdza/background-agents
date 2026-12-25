@@ -1,10 +1,10 @@
 "use client"
 
 import { useState, useRef } from "react"
-import { signOut } from "next-auth/react"
 import { Settings, LogOut, HelpCircle, BarChart3, BookOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { clearAllStorage } from "@/lib/storage"
+import { signOutAndRevokePush } from "@/lib/sign-out"
 import { useClickOutside } from "@/lib/hooks/useClickOutside"
 import { useModals } from "@/lib/contexts"
 import { DOCS_URL } from "@/lib/constants"
@@ -127,7 +127,7 @@ export function UserMenu({ user, collapsed, variant = "desktop" }: UserMenuProps
           <button
             onClick={() => {
               clearAllStorage()
-              signOut()
+              void signOutAndRevokePush()
             }}
             className={itemClass}
           >

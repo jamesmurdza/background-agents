@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes"
 import { QueryProvider } from "@/components/providers/QueryProvider"
 import { Toaster } from "@/components/Toaster"
 import { Favicon } from "@/components/Favicon"
+import { PushMessageBridge } from "@/components/PushMessageBridge"
 
 interface ProvidersProps {
   children: React.ReactNode
@@ -23,6 +24,7 @@ export function Providers({ children }: ProvidersProps) {
           {children}
           <Favicon />
           <Toaster />
+          <PushMessageBridge />
         </ThemeProvider>
       </QueryProvider>
     </SessionProvider>
