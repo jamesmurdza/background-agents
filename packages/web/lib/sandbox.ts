@@ -11,7 +11,6 @@ import { randomUUID } from "crypto"
 import { createSandbox as createDaytonaSandbox } from "@background-agents/sandbox-secrets"
 import { createSandboxGit } from "@background-agents/sandbox-git"
 import { getRepoBranches } from "@background-agents/common"
-import { installSkills, discoverInstalledSkills } from "@background-agents/sandbox-skills/sandbox"
 import { TOKSCALE_VERSION, getActiveSnapshotName } from "@background-agents/sandbox-image"
 import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 import { PATHS, SANDBOX_CONFIG } from "@/lib/constants"
@@ -19,6 +18,7 @@ import { NEW_REPOSITORY } from "@/lib/types"
 import { prisma } from "@/lib/db/prisma"
 import { sleep } from "@/lib/utils"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
+import { installSkillsForRepo } from "@/lib/sandbox-skills"
 import { turnSecretsCreateParams, type ReadyTurnSecret } from "@/lib/server/turn-secrets"
 
 /**
@@ -613,59 +613,6 @@ export async function recreateChatSandbox(
 }
 
 /**
- * Upload files to an existing sandbox under destDir, resolving filename
- * conflicts with -1, -2, …, -timestamp suffixes. The directory is created if
- * it doesn't exist. Returns the destination paths.
- */
-export async function uploadFilesToSandbox(
-  sandbox: Awaited<ReturnType<Daytona["get"]>>,
-  destDir: string,
-  files: File[]
-): Promise<string[]> {
-  await sandbox.process.executeCommand(`mkdir -p '${destDir}'`)
-  const paths: string[] = []
-  for (const file of files) {
-    const resolvedName = await resolveFilename(sandbox, destDir, file.name)
-    const destPath = `${destDir}/${resolvedName}`
-    const buffer = Buffer.from(await file.arrayBuffer())
-    await sandbox.fs.uploadFile(buffer, destPath)
-    paths.push(destPath)
-  }
-  return paths
-}
-
-async function resolveFilename(
-  sandbox: Awaited<ReturnType<Daytona["get"]>>,
-  destDir: string,
-  filename: string
-): Promise<string> {
-  if (!(await fileExists(sandbox, `${destDir}/${filename}`))) return filename
-
-  const lastDot = filename.lastIndexOf(".")
-  const hasExt = lastDot > 0
-  const base = hasExt ? filename.slice(0, lastDot) : filename
-  const ext = hasExt ? filename.slice(lastDot) : ""
-
-  for (let counter = 1; counter < 100; counter++) {
-    const candidate = `${base}-${counter}${ext}`
-    if (!(await fileExists(sandbox, `${destDir}/${candidate}`))) return candidate
-  }
-  return `${base}-${Date.now()}${ext}`
-}
-
-async function fileExists(
-  sandbox: Awaited<ReturnType<Daytona["get"]>>,
-  path: string
-): Promise<boolean> {
-  try {
-    const result = await sandbox.process.executeCommand(`test -e "${path}" && echo "exists"`)
-    return result.result?.trim() === "exists"
-  } catch {
-    return false
-  }
-}
-
-/**
  * Best-effort sandbox deletion used in the failure path of message
  * orchestration. Errors are swallowed because they're already happening
  * inside another error handler.
@@ -680,77 +627,4 @@ export async function deleteSandboxQuietly(
   } catch (err) {
     console.error("[sandbox] Failed to delete sandbox:", sandboxId, sandboxErrorDetails(err))
   }
-}
-
-/**
- * Discover installed skills in a sandbox for a given repo path.
- *
- * Scans .agents/skills/ and parses SKILL.md frontmatter for each installed
- * skill. Returns a catalog suitable for injection into the system prompt.
- * Best-effort — returns an empty array on any error.
- */
-export async function discoverSkillsForRepo(
-  sandbox: Awaited<ReturnType<Daytona["get"]>>,
-  repoPath: string
-): Promise<{ name: string; description: string; location: string }[]> {
-  try {
-    const skills = await discoverInstalledSkills(sandbox, repoPath)
-    if (skills.length > 0) {
-      console.log(`[sandbox] Discovered ${skills.length} skill(s) in ${repoPath}`)
-    }
-    return skills
-  } catch (err) {
-    console.error("[sandbox] discoverSkillsForRepo failed:", err)
-    return []
-  }
-}
-
-/**
- * Install all repo-scoped skills into a sandbox.
- *
- * Called during sandbox creation/restoration to ensure skills are present
- * before the agent starts. Pre-validates each skill via --list to avoid
- * installing stale/renamed skills. Best-effort — individual failures are
- * logged but don't abort the overall sandbox setup.
- */
-export async function installSkillsForRepo(
-  sandbox: Awaited<ReturnType<Daytona["get"]>>,
-  userId: string,
-  repo: string
-): Promise<{ installed: number; total: number }> {
-
-  const skills = await prisma.skill.findMany({
-    where: { userId, repo },
-    orderBy: { createdAt: "asc" },
-  })
-
-  if (skills.length === 0) return { installed: 0, total: 0 }
-
-  const repoPath = `${PATHS.SANDBOX_HOME}/project`
-
-  const result = await installSkills(
-    sandbox,
-    repoPath,
-    skills.map((s) => ({ id: s.id, fullHandle: s.fullHandle, archive: s.archive })),
-    async (id) => {
-      console.warn(`[sandbox] Removing stale skill DB record (confirmed not found): ${id}`)
-      await prisma.skill.delete({ where: { id } }).catch(() => {})
-    }
-  )
-
-  const failed = result.batchResults.filter((r) => r.status === "failed")
-  if (failed.length > 0) {
-    console.warn(
-      `[sandbox] ${failed.length} skill install(s) failed transiently for ${repo} (DB records kept, will retry on next sandbox creation):`,
-      failed.map((r) => `${r.fullHandle}: ${r.error ?? "unknown error"}`).join("; ")
-    )
-  }
-
-  if (result.installed > 0) {
-    console.log(
-      `[sandbox] Installed ${result.installed}/${result.total} skills for ${repo}`
-    )
-  }
-
-  return { installed: result.installed, total: result.total }
 }
