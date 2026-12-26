@@ -4,6 +4,7 @@ import { useCallback } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { NEW_REPOSITORY, type Agent } from "@/lib/types"
 import { localHourToUtc } from "@/components/scheduled-jobs/form-config"
+import { truncatePromptToName } from "@/lib/format"
 import { queryKeys } from "@/lib/query/keys"
 import type { ScheduledJob } from "@/lib/scheduled-jobs/types"
 
@@ -24,18 +25,6 @@ interface CreateScheduledJobFromComposerArgs {
   isRepoLess: boolean
   /** Clears the composer text, same as a normal send. */
   onInputChange: (value: string) => void
-}
-
-/** Same truncation/fallback rule as suggest-title.ts's createFallbackName, so
- * the placeholder name created up-front looks the same as the LLM-suggested
- * fallback would. */
-function placeholderNameFromPrompt(prompt: string): string {
-  const words = prompt.trim().split(/\s+/).slice(0, 5)
-  let name = words.join(" ")
-  if (name.length > 40) {
-    name = name.slice(0, 37) + "..."
-  }
-  return name || "Scheduled job"
 }
 
 /**
@@ -61,7 +50,7 @@ export function useCreateScheduledJobFromComposer(args: CreateScheduledJobFromCo
 
     const runAtHourUtc = localHourToUtc(runAtHourLocal)
     const payload = {
-      name: placeholderNameFromPrompt(trimmedPrompt),
+      name: truncatePromptToName(trimmedPrompt, "Scheduled job"),
       prompt: trimmedPrompt,
       repo: repo || NEW_REPOSITORY,
       baseBranch,
