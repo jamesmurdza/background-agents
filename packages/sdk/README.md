@@ -402,4 +402,4 @@ For testing scenarios, you can use the deterministic Eliza agent, which requires
 
 ## License
 
-MIT
+Apache-2.0
