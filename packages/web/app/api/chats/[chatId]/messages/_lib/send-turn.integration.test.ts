@@ -19,7 +19,9 @@ vi.mock("@/lib/server/turn-secrets", async (original) => ({
   releaseTurnSecrets: async () => {},
 }))
 vi.mock("@/lib/mcp/agent-servers", () => ({ loadMcpConnections: async () => [] }))
-vi.mock("@/lib/sandbox", () => ({ deleteSandboxQuietly: vi.fn(), discoverSkillsForRepo: async () => [], uploadFilesToSandbox: launch.upload }))
+vi.mock("@/lib/sandbox", () => ({ deleteSandboxQuietly: vi.fn() }))
+vi.mock("@/lib/sandbox-skills", () => ({ discoverSkillsForRepo: async () => [] }))
+vi.mock("@/lib/sandbox-files", () => ({ uploadFilesToSandbox: launch.upload }))
 vi.mock("./resolve-credentials", () => ({ resolveSendCredentials: async () => ({ credentials: {}, githubToken: "", useSharedClaude: false }) }))
 vi.mock("./ensure-sandbox", () => ({ ensureSandboxForChat: launch.ensureSandbox }))
 vi.mock("./pre-run-pull", () => ({ runPreRunPull: async () => ({ pullConflictNote: "" }) }))

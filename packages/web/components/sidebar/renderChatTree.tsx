@@ -2,6 +2,7 @@
 
 import type React from "react"
 import { isRealRepo, type Chat } from "@/lib/types"
+import { flattenChatTree } from "@/lib/chat-tree"
 import { ChatItem } from "./ChatItem"
 
 interface RenderChatTreeArgs {
@@ -39,24 +40,20 @@ interface RenderChatTreeArgs {
 
 /**
  * Flatten the chat tree (roots + childrenByParent) into a list of ChatItem
- * nodes. Walks each root depth-first, skipping subtrees whose parent is
- * collapsed. Hands ChatItem the drag/merge bookkeeping so a row can highlight
- * itself as a valid drop target.
+ * nodes via {@link flattenChatTree}. Hands ChatItem the drag/merge
+ * bookkeeping so a row can highlight itself as a valid drop target.
  *
  * Pure — no internal state. The caller already memoizes roots and
  * childrenByParent, so this is just a fold over them.
  */
 export function renderChatTree(args: RenderChatTreeArgs): React.ReactNode[] {
-  const out: React.ReactNode[] = []
-  const walk = (chat: Chat, depth: number) => {
-    const children = args.childrenByParent.get(chat.id) ?? []
-    const isExpanded = !args.collapsedChatIds.has(chat.id)
+  return flattenChatTree(args.roots, args.childrenByParent, args.collapsedChatIds, (chat, depth, children, isExpanded) => {
     // Archived rows don't get pin/branch/archive/merge/rebase/drag actions —
     // gated per-row (not by a global "showingArchived" flag) so active and
     // archived chats can be mixed in one view when both toggles are on.
     const archived = !!chat.archived
     const canAcceptDrop = !archived && !!(args.canDrop && args.canDrop(args.dragSourceId ?? null, chat.id))
-    out.push(
+    return (
       <ChatItem
         key={chat.id}
         chat={chat}
@@ -93,10 +90,5 @@ export function renderChatTree(args: RenderChatTreeArgs): React.ReactNode[] {
         }
       />
     )
-    if (isExpanded) {
-      for (const c of children) walk(c, depth + 1)
-    }
-  }
-  for (const root of args.roots) walk(root, 0)
-  return out
+  })
 }

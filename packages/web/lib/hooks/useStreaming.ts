@@ -9,7 +9,7 @@
 
 import { useCallback, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import type { Chat, Message, SSEUpdateEvent, SSECompleteEvent } from "@/lib/types"
+import type { Chat, SSEUpdateEvent, SSECompleteEvent } from "@/lib/types"
 import { useStreamStore } from "@/lib/stores/stream-store"
 import { queryKeys } from "@/lib/query"
 import { dispatchQueuedPromptApi, fetchChat, toMessageType } from "@/lib/sync/api"

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import * as Dialog from "@radix-ui/react-dialog"
-import { SearchIcon, X } from "lucide-react"
+import { SearchIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const Command = React.forwardRef<

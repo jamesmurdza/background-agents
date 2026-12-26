@@ -276,8 +276,12 @@ function hasOwnAnthropicCredentials(flags: CredentialFlags | null | undefined): 
  * Whether a Claude run would draw from the server's shared Claude pool: the
  * shared pool is available and the user has no personal Anthropic credentials.
  * Does not account for the daily balance — see SHARED_BALANCE_EXHAUSTED.
+ *
+ * Not exported — unlike its sibling {@link sharedCodexPoolEligible}, nothing
+ * outside this module needs it directly; go through {@link agentUsesSharedPool}
+ * or {@link sharedPoolProviderForModel} instead.
  */
-export function sharedClaudePoolEligible(flags: CredentialFlags | null | undefined): boolean {
+function sharedClaudePoolEligible(flags: CredentialFlags | null | undefined): boolean {
   return !!flags?.CLAUDE_SHARED_POOL_AVAILABLE && !hasOwnAnthropicCredentials(flags)
 }
 

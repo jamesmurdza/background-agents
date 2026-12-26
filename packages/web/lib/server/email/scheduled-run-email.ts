@@ -7,6 +7,7 @@
  * PR links behind the user's login are where those live.
  */
 
+import { escapeHtml } from "@/lib/html"
 import type { EmailScheduledRuns } from "@/lib/types"
 
 /**
@@ -55,15 +56,6 @@ export interface RenderedEmail {
 
 /** Longest error text we put in an email — the chat has the rest. */
 const MAX_ERROR_CHARS = 500
-
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
-}
 
 export function formatDuration(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000))

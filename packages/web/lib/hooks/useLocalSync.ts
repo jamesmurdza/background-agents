@@ -14,7 +14,7 @@
  * - `useRepoFolderButton(repo)` powers the folder button in the chat header.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useElectron } from "@/lib/hooks/useElectron"
 import { useChatOptional } from "@/lib/contexts"
 import { useLocalSyncStore, type RepoStatus } from "@/lib/stores/local-sync-store"

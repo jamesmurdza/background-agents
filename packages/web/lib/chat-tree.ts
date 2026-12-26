@@ -94,6 +94,35 @@ export function groupChatsByParent(list: Chat[]): {
 }
 
 /**
+ * Depth-first fold over the chat tree (roots + childrenByParent), skipping
+ * subtrees whose parent is collapsed. `renderRow` is handed each chat plus
+ * its already-looked-up children and expanded state, and returns whatever
+ * the caller wants one row to be (a React node, a plain object, etc.).
+ *
+ * Shared by the desktop and mobile sidebar row renderers (renderChatTree.tsx,
+ * renderMobileChatTree.tsx) so the walk itself — and any future fix to it —
+ * lives in exactly one place; only the per-row rendering differs between them.
+ */
+export function flattenChatTree<T>(
+  roots: Chat[],
+  childrenByParent: Map<string, Chat[]>,
+  collapsedChatIds: Set<string>,
+  renderRow: (chat: Chat, depth: number, children: Chat[], isExpanded: boolean) => T
+): T[] {
+  const out: T[] = []
+  const walk = (chat: Chat, depth: number) => {
+    const children = childrenByParent.get(chat.id) ?? []
+    const isExpanded = !collapsedChatIds.has(chat.id)
+    out.push(renderRow(chat, depth, children, isExpanded))
+    if (isExpanded) {
+      for (const c of children) walk(c, depth + 1)
+    }
+  }
+  for (const root of roots) walk(root, 0)
+  return out
+}
+
+/**
  * Build the full tree-ordered id list matching the sidebar, ignoring collapsed
  * state — so keyboard navigation (Alt+Up/Down) can reach every chat, expanding
  * collapsed ancestors along the way.
