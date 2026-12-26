@@ -147,4 +147,4 @@ The package root (`.`) re-exports both submodules.
 
 ## License
 
-MIT
+Apache-2.0
