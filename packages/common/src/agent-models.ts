@@ -107,7 +107,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash", requiresKey: "none", priceUsdPerM: 0 },
     { value: "opencode/nemotron-3.5-lightning-free", label: "Nemotron 3.5 Lightning", requiresKey: "none", priceUsdPerM: 0 },
     { value: "opencode/hy4-flash-free", label: "Hy4 Flash", requiresKey: "none", priceUsdPerM: 0 },
-    { value: "opencode/flint-40b-free", label: "Flint 40B", requiresKey: "none", priceUsdPerM: 0 },
+    // Was "flint-40b-free" — wrong id; OpenCode's free-tier catalog lists it
+    // as flint-v1.1-free.
+    { value: "opencode/flint-v1.1-free", label: "Flint v1.1", requiresKey: "none", priceUsdPerM: 0 },
     // Curated OpenCode Go models (opencode-go/ prefix), runnable on the
     // server-shared Go subscription key. Shown first when OPENCODE_API_KEY is
     // available. These route through Go, not Zen — see SHARED_OPENCODE_ALLOWED.
@@ -122,6 +124,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode-go/mimo-v2.6-pro", label: "MiMo v2.6 Pro", requiresKey: "opencode", priceUsdPerM: 0.435 },
     { value: "opencode-go/mimo-v2.6-flash", label: "MiMo v2.6 Flash", requiresKey: "opencode", priceUsdPerM: 0.14 },
     { value: "opencode-go/minimax-m4", label: "MiniMax M4", requiresKey: "opencode", priceUsdPerM: 0.8 },
+    // MiniMax M3.1 Flash sits between M3 and M4 in Go's own catalog — was missing here.
+    { value: "opencode-go/minimax-m3.1-flash", label: "MiniMax M3.1 Flash", requiresKey: "opencode" },
     { value: "opencode-go/minimax-m3", label: "MiniMax M3", requiresKey: "opencode", priceUsdPerM: 0.3 },
     { value: "opencode-go/qwen4-max", label: "Qwen4 Max", requiresKey: "opencode", priceUsdPerM: 1.5 },
     { value: "opencode-go/qwen3.8-max", label: "Qwen3.8 Max", requiresKey: "opencode", priceUsdPerM: 2 },
@@ -138,6 +142,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/claude-sonnet-4-6", label: "Claude Sonnet 4.6", requiresKey: "opencode" },
     { value: "opencode/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "opencode" },
     { value: "opencode/claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "opencode" },
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "opencode/claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "opencode" },
     { value: "opencode/claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "opencode" },
     { value: "opencode/claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "opencode" },
     { value: "opencode/claude-opus-4-6", label: "Claude Opus 4.6", requiresKey: "opencode" },
@@ -145,6 +151,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "opencode" },
     { value: "opencode/claude-opus-5", label: "Claude Opus 5", requiresKey: "opencode" },
     { value: "opencode/claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "opencode" },
+    { value: "opencode/claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "opencode" },
     { value: "opencode/claude-fable-5", label: "Claude Fable 5", requiresKey: "opencode" },
     { value: "opencode/claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "opencode" },
     { value: "opencode/claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "opencode" },
@@ -178,6 +185,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "anthropic/claude-sonnet-4-6", label: "Claude Sonnet 4.6", requiresKey: "anthropic" },
     { value: "anthropic/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "anthropic" },
     { value: "anthropic/claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "anthropic/claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "anthropic" },
     { value: "anthropic/claude-haiku-4-5", label: "Claude Haiku 4.5", requiresKey: "anthropic" },
     { value: "anthropic/claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-4-6", label: "Claude Opus 4.6", requiresKey: "anthropic" },
@@ -185,12 +194,16 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "anthropic/claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-5", label: "Claude Opus 5", requiresKey: "anthropic" },
     { value: "anthropic/claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
+    { value: "anthropic/claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5", label: "Claude Fable 5", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
     // OpenAI direct models — route to OpenAI on the user's own OpenAI key.
     // The GPT-3.5/4/4o/4.1, GPT-5/5.1 and o-series ids are shut down or
     // deprecated (see developers.openai.com/api/docs/deprecations).
+    // Current OpenAI flagship — was missing here (present in the opencode/
+    // Zen-routed block above).
+    { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "openai/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
@@ -268,6 +281,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "commandcode" },
     { value: "google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "commandcode" },
     { value: "google/gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "commandcode" },
+    // ── Meta (Pro plan and above) ──
+    // Meta's catalog entry (Muse family) was entirely missing here — Muse
+    // Wonder is Meta's flagship per Command Code's own model catalog.
+    { value: "meta/muse-wonder-1.0", label: "Muse Wonder 1.0", requiresKey: "commandcode" },
   ],
   "codex": [
     // GPT-5.5 retired from Codex/ChatGPT sign-in (Oct 14, 2026) — see
@@ -355,7 +372,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "openai" },
     { value: "gpt-6.1-sol", label: "GPT-6.1 Sol", requiresKey: "openai" },
     { value: "gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "anthropic" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
+    { value: "claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
@@ -369,8 +389,11 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "kilo/nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra", requiresKey: "none", priceUsdPerM: 0 },
     { value: "kilo/nvidia/nemotron-3.5-super-vl:free", label: "Nemotron 3.5 Super VL", requiresKey: "none", priceUsdPerM: 0 },
     // Anthropic via Kilo gateway
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "kilo/anthropic/claude-opus-5.6", label: "Claude Opus 5.6", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-opus-5.5", label: "Claude Opus 5.5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-opus-5", label: "Claude Opus 5", requiresKey: "kilo" },
+    { value: "kilo/anthropic/claude-sonnet-5.6", label: "Claude Sonnet 5.6", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "kilo" },
     { value: "kilo/anthropic/claude-fable-5.2", label: "Claude Fable 5.2", requiresKey: "kilo" },
@@ -391,9 +414,12 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "kilo/openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "kilo" },
     { value: "kilo/openai/gpt-5.5", label: "GPT-5.5", requiresKey: "kilo" },
     // Google via Kilo gateway. gemini-2.5-pro/2.5-flash are deprecated upstream
-    // (rerouted to Flash models) and gemini-4-argon is being routed to Carbon,
-    // so they're left out.
+    // (rerouted to Flash models), so they're left out. gemini-4-argon and
+    // gemini-helium are live, unflagged entries in Kilo's own catalog — both
+    // were missing here.
+    { value: "kilo/google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "kilo" },
     { value: "kilo/google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "kilo" },
+    { value: "kilo/google/gemini-helium", label: "Gemini Helium", requiresKey: "kilo" },
     { value: "kilo/google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "kilo" },
     { value: "kilo/google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "kilo" },
@@ -436,6 +462,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     //
     // ── BYOK: Anthropic (ids per the claude-api reference) ──
     // claude-sonnet-4-5-20250929 was retired by Anthropic (Nov 30, 2026).
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     // Fable is Anthropic's most capable tier (per code.claude.com/docs/en/model-config)
     // and is a plain Anthropic API id like the rest of this block — sibling agents
@@ -445,6 +473,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-fable-5", label: "Claude Fable 5", requiresKey: "anthropic" },
     { value: "claude-opus-5", label: "Claude Opus 5", requiresKey: "anthropic" },
     { value: "claude-opus-4-8", label: "Claude Opus 4.8", requiresKey: "anthropic" },
+    { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "anthropic" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
     { value: "claude-sonnet-5", label: "Claude Sonnet 5", requiresKey: "anthropic" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
@@ -474,6 +503,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
     // ── Factory-hosted (FACTORY_API_KEY; droid's built-in catalog). There is NO
     // free/no-key tier — verified: every built-in model 401s without a Factory key.
+    // Current Anthropic flagship per Factory's own model catalog (Opus/Sonnet
+    // 5.6) — was missing here even though the BYOK block above already has it.
+    { value: "factory/claude-opus-5-6", label: "Claude Opus 5.6 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-5-5", label: "Claude Opus 5.5 (Factory)", requiresKey: "factory" },
     // Fable is the one Factory catalog id that uses a dot, not a hyphen, for
     // the point release — every other Factory id here uses a hyphen.
@@ -482,6 +514,7 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "factory/claude-fable-5", label: "Claude Fable 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-5", label: "Claude Opus 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-opus-4-8", label: "Claude Opus 4.8 (Factory)", requiresKey: "factory" },
+    { value: "factory/claude-sonnet-5-6", label: "Claude Sonnet 5.6 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-5-5", label: "Claude Sonnet 5.5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-5", label: "Claude Sonnet 5 (Factory)", requiresKey: "factory" },
     { value: "factory/claude-sonnet-4-6", label: "Claude Sonnet 4.6 (Factory)", requiresKey: "factory" },
@@ -512,7 +545,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
   "pi": [
     // Anthropic models (default provider). claude-sonnet-4-5 is retired and
     // claude-opus-4-5 deprecated upstream.
+    // Current Anthropic flagship (Opus/Sonnet 5.6) — was missing here.
+    { value: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", requiresKey: "anthropic" },
     { value: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", requiresKey: "anthropic" },
+    { value: "claude-opus-5-6", label: "Claude Opus 5.6", requiresKey: "anthropic" },
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     { value: "claude-haiku-5-5", label: "Claude Haiku 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
@@ -530,10 +566,12 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "openai/gpt-6.1-terra", label: "GPT-6.1 Terra", requiresKey: "openai" },
     { value: "openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
     // Google models — Flash-class models also run on the shared Gemini pool;
-    // Pro, Carbon, and Neon are BYOK-only. gemini-4-argon and gemini-2.5-flash
-    // are deprecated upstream.
+    // Pro, Carbon, Neon, and Argon are BYOK-only. gemini-2.5-flash is
+    // deprecated upstream. gemini-4-argon is a live, unflagged entry on
+    // pi.dev/models — was missing here.
     { value: "google/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "google/gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    { value: "google/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "gemini" },
     { value: "google/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
     { value: "google/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
     { value: "google/gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
