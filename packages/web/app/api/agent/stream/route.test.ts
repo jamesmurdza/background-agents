@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ sandboxFailure: vi.fn(), auth: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), finalize: vi.fn(), cancel: vi.fn(), failure: vi.fn(), record: vi.fn() }))
+const mocks = vi.hoisted(() => ({ sandboxFailure: vi.fn(), auth: vi.fn(), snapshot: vi.fn(), persist: vi.fn(), claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), finalize: vi.fn(), cancel: vi.fn(), failure: vi.fn(), record: vi.fn(), notify: vi.fn(), chat: vi.fn() }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class { async get() { return { process: { executeCommand: async () => ({ result: "no" }) } } } } }))
 vi.mock("@/lib/db/api-helpers", () => ({ requireChatStreamAccess: mocks.auth, isAuthError: (value: unknown) => value instanceof Response }))
-vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: vi.fn(async () => null) } } }))
+vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { findUnique: mocks.chat } } }))
 vi.mock("@/lib/agent-session", () => ({ snapshotBackgroundAgent: mocks.snapshot, finalizeTurn: mocks.finalize, cancelBackgroundAgent: mocks.cancel, formatAgentError: (error: Error) => error.message }))
 vi.mock("@/lib/server/turn-ownership", () => ({ claimTurnFinalization: mocks.claim, releaseTurn: mocks.release, abandonFinalization: mocks.abandon }))
 vi.mock("@/lib/server/turn-failure", () => ({ readTurnFailure: mocks.failure, recordTurnFailure: mocks.record }))
@@ -11,6 +11,7 @@ vi.mock("@/lib/db/activity-log", () => ({ logLlmProviderError: vi.fn() }))
 vi.mock("@/lib/server/token-metering", () => ({ meterAssistantTurn: vi.fn() }))
 vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: vi.fn() }))
 vi.mock("@/lib/server/uncommitted-files-warning", () => ({ refreshUncommittedFilesWarning: vi.fn() }))
+vi.mock("@/lib/server/turn-completion-notifier", () => ({ notifyTurnCompletion: mocks.notify }))
 vi.mock("@/lib/server/turn-secrets", () => ({ releaseTurnSecrets: vi.fn() }))
 vi.mock("@/lib/server/sandbox-failure", () => ({ finalizeSandboxFailure: mocks.sandboxFailure }))
 import { GET } from "./route"
@@ -27,6 +28,7 @@ beforeEach(() => {
   mocks.release.mockResolvedValue(true)
   mocks.failure.mockResolvedValue(null)
   mocks.record.mockResolvedValue(true)
+  mocks.chat.mockResolvedValue(null)
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers() })
 const stream = async () => (await GET(new Request("http://localhost/api/agent/stream?chatId=chat&assistantMessageId=assistant"))).text()
@@ -129,5 +131,45 @@ describe("stream self-close before the function time limit", () => {
     const frames = await reading
     expect(mocks.release).toHaveBeenCalledWith(turn, "claim", "ready", undefined)
     expect(frames).toContain("event: complete")
+  })
+})
+
+describe("stream web push", () => {
+  const notifyChat = { branch: null, repo: "__new__", userId: "user", displayName: "Fix bug" }
+
+  it("sends one push after the complete event, once the turn is released", async () => {
+    mocks.chat.mockResolvedValue(notifyChat)
+    // Log each SSE frame as the route encodes it, alongside the notify call,
+    // to check the push goes out after "complete" rather than before it.
+    const log: string[] = []
+    const encode = TextEncoder.prototype.encode
+    vi.spyOn(TextEncoder.prototype, "encode").mockImplementation(function (this: TextEncoder, input?: string) {
+      if (input?.startsWith("event: ")) log.push(input.slice(7, input.indexOf("\n")))
+      return encode.call(this, input)
+    })
+    mocks.notify.mockImplementation(async () => { log.push("notify") })
+
+    const frames = await stream()
+
+    expect(frames).toContain("event: complete")
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify).toHaveBeenCalledWith({ userId: "user", chatId: "chat", chatName: "Fix bug", status: "completed", push: undefined })
+    expect(log).toContain("complete")
+    expect(log.indexOf("notify")).toBeGreaterThan(log.indexOf("complete"))
+    expect(mocks.release.mock.invocationCallOrder[0]).toBeLessThan(mocks.notify.mock.invocationCallOrder[0])
+  })
+
+  it("sends nothing when another finalizer holds the claim", async () => {
+    mocks.chat.mockResolvedValue(notifyChat)
+    mocks.claim.mockResolvedValue(null)
+    await stream()
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when release no longer owns the turn", async () => {
+    mocks.chat.mockResolvedValue(notifyChat)
+    mocks.release.mockResolvedValue(false)
+    await stream()
+    expect(mocks.notify).not.toHaveBeenCalled()
   })
 })

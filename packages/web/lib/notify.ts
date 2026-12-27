@@ -14,6 +14,10 @@
 
 import { getElectronAPI } from "@/lib/hooks/useElectron"
 import { useToastStore } from "@/lib/stores/toast-store"
+import {
+  buildCompletionNotificationText,
+  type CompletionPush,
+} from "@/lib/notification-text"
 
 export interface NotifyOptions {
   title: string
@@ -143,35 +147,6 @@ export function notify({ title, body, chatId, sound }: NotifyOptions): void {
 }
 
 /**
- * Format the "N commits pushed to <target> (sha)" fragment. Prefers the chat's
- * human-friendly name over the git branch; falls back to repo@branch (or the
- * bare branch) only when no chat name is available.
- */
-function formatPush(
-  push: {
-    repo?: string
-    branch: string
-    commits: number
-    commitSha?: string
-  },
-  chatName?: string
-): string {
-  const target = chatName
-    ? `"${chatName}"`
-    : push.repo
-    ? `${push.repo}@${push.branch}`
-    : push.branch
-  const shaSuffix = push.commitSha ? ` (${push.commitSha})` : ""
-  // `commits` is best-effort; show the count when known, otherwise a generic
-  // message (the push itself is confirmed by the git output).
-  const lead =
-    push.commits > 0
-      ? `${push.commits} ${push.commits === 1 ? "commit" : "commits"} pushed`
-      : "Changes pushed"
-  return `${lead} to ${target}${shaSuffix}`
-}
-
-/**
  * Notify about an agent completion. Both the "finished" and "committed" facts
  * are delivered as a SINGLE notification when both apply — firing two separate
  * OS notifications in the same tick causes macOS to coalesce them (the second
@@ -183,28 +158,11 @@ export function notifyCompletion(info: {
   /** Whether the "agent finished" message should be included */
   finished: boolean
   /** Present when a push delivered changes and the user wants commit alerts */
-  push?: { repo?: string; branch: string; commits: number; commitSha?: string }
+  push?: CompletionPush
   chatId?: string
   sound?: boolean
 }): void {
-  const { chatName, status, finished, push, chatId, sound } = info
-  const label = chatName ? `"${chatName}"` : "Your agent"
-
-  const parts: string[] = []
-  let title: string
-  if (status === "error") {
-    // A failure dominates the headline; a push won't have happened on error.
-    title = "Agent failed"
-    parts.push(`${label} stopped with an error.`)
-  } else if (finished) {
-    title = "Agent finished"
-    parts.push(`${label} finished its turn.`)
-  } else {
-    // Only the commit notification was requested.
-    title = "New push"
-  }
-
-  if (push) parts.push(formatPush(push, chatName))
-
-  notify({ title, body: parts.join(" · "), chatId, sound })
+  const { chatId, sound, ...textInfo } = info
+  const { title, body } = buildCompletionNotificationText(textInfo)
+  notify({ title, body, chatId, sound })
 }

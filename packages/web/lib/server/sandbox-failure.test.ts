@@ -3,7 +3,7 @@ import type { Daytona, Sandbox } from "@daytonaio/sdk"
 import { finalizeSandboxFailure } from "./sandbox-failure"
 
 const mocks = vi.hoisted(() => ({
-  claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), record: vi.fn(), persist: vi.fn(), detach: vi.fn(), meter: vi.fn(), cancel: vi.fn(), chat: vi.fn(), message: vi.fn(), notice: vi.fn(),
+  claim: vi.fn(), release: vi.fn(), abandon: vi.fn(), record: vi.fn(), persist: vi.fn(), detach: vi.fn(), meter: vi.fn(), cancel: vi.fn(), chat: vi.fn(), message: vi.fn(), notice: vi.fn(), notify: vi.fn(),
 }))
 vi.mock("./turn-ownership", () => ({ claimTurnFinalization: mocks.claim, releaseTurn: mocks.release, abandonFinalization: mocks.abandon }))
 vi.mock("./turn-failure", () => ({ recordTurnFailure: mocks.record }))
@@ -15,6 +15,7 @@ vi.mock("@/lib/agent-session", () => ({ cancelBackgroundAgent: mocks.cancel }))
 vi.mock("@/app/api/agent/stream/_lib/persist-snapshot", () => ({ persistAgentSnapshot: mocks.persist }))
 
 vi.mock("./turn-secrets", () => ({ releaseTurnSecrets: mocks.detach }))
+vi.mock("./turn-completion-notifier", () => ({ notifyTurnCompletion: mocks.notify }))
 const daytona = {} as Daytona
 const turn = { chatId: "chat", backgroundSessionId: "session", assistantMessageId: "assistant" }
 const failure = { kind: "disk-full" as const, reason: "Sandbox disk is full" }
@@ -89,5 +90,29 @@ describe("confirmed sandbox failure finalization", () => {
     expect(await finalizeSandboxFailure({ daytona, turn, failure, sandbox: { stop } as unknown as Sandbox })).toBe(false)
     expect(stop).not.toHaveBeenCalled()
     expect(mocks.record).not.toHaveBeenCalled()
+  })
+})
+
+describe("sandbox failure notification", () => {
+  const sandbox = () => ({ state: "started", refreshData: async () => {}, stop: vi.fn(async () => {}) }) as unknown as Sandbox
+
+  it("sends exactly one 'Agent failed' push after it releases the turn", async () => {
+    mocks.chat.mockResolvedValue({ userId: "owner", agent: "claude", sessionId: "saved-session", displayName: "Fix bug" })
+    expect(await finalizeSandboxFailure({ daytona, turn, sandbox: sandbox(), failure, snapshot })).toBe(true)
+    expect(mocks.notify).toHaveBeenCalledTimes(1)
+    expect(mocks.notify).toHaveBeenCalledWith({ userId: "owner", chatId: "chat", chatName: "Fix bug", status: "error" })
+    expect(mocks.release.mock.invocationCallOrder[0]).toBeLessThan(mocks.notify.mock.invocationCallOrder[0])
+  })
+
+  it("sends nothing when the finalization claim is lost", async () => {
+    mocks.claim.mockResolvedValue(null)
+    expect(await finalizeSandboxFailure({ daytona, turn, sandbox: sandbox(), failure, snapshot })).toBe(false)
+    expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when release no longer owns the turn", async () => {
+    mocks.release.mockResolvedValue(false)
+    expect(await finalizeSandboxFailure({ daytona, turn, sandbox: sandbox(), failure, snapshot })).toBe(false)
+    expect(mocks.notify).not.toHaveBeenCalled()
   })
 })

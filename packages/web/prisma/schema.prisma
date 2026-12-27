@@ -70,6 +70,34 @@ model User {
   tokenUsages        TokenUsage[]
   creditTransactions CreditTransaction[]
   mcpCredentials     McpCredential[]
+  pushSubscriptions  PushSubscription[]
+}
+
+// =============================================================================
+// PushSubscription - a device/browser registered to receive push
+// notifications when an agent turn finishes. Web push today (kind "web",
+// populated by the browser's PushManager); the Expo mobile client registers
+// its push token through the same endpoint with kind "expo" (not sent to yet
+// — see lib/server/push.ts).
+// =============================================================================
+
+model PushSubscription {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  kind String @default("web") // "web" | "expo"
+
+  // Web push: the browser's PushManager subscription endpoint URL (globally
+  // unique — re-subscribing the same device/browser yields the same
+  // endpoint, so it's also the natural upsert key). Expo: the push token.
+  endpoint String  @unique
+  p256dh   String?
+  auth     String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 // =============================================================================

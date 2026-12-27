@@ -1,9 +1,10 @@
 "use client"
 
 import type React from "react"
-import { useSession, signOut } from "next-auth/react"
+import { useSession } from "next-auth/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { signInWithGitHub } from "@/lib/auth-utils"
+import { signOutAndRevokePush } from "@/lib/sign-out"
 import { clearAllStorage, type PendingMcpServer } from "@/lib/storage"
 import { PaletteProvider } from "@/components/search-palette"
 import type { GitHubRepo, GitHubBranch } from "@/lib/github"
@@ -269,7 +270,7 @@ export function usePaletteProps({
     onSignOut: session
       ? () => {
           clearAllStorage()
-          signOut()
+          void signOutAndRevokePush()
         }
       : undefined,
     onDeleteChat: savedChatId

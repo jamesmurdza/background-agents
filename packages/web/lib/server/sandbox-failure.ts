@@ -10,6 +10,7 @@ import { meterAssistantTurn } from "./token-metering"
 import { stripNullBytes } from "@/lib/db/pg-sanitize"
 import type { SandboxFailure } from "@/lib/sandbox-health"
 import { PATHS } from "@/lib/constants"
+import { notifyTurnCompletion } from "./turn-completion-notifier"
 
 /** Close a confirmed sandbox failure without requiring writable session files.
  * Empty output fallbacks never replace replies saved by another observer.
@@ -33,7 +34,7 @@ export async function finalizeSandboxFailure(params: {
       if (!(await persistAgentSnapshot({ prisma, turn, snapshot, finalizationClaimId: claimId })).persisted) return false
     }
     const chat = await prisma.chat.findUniqueOrThrow({
-      where: { id: turn.chatId }, select: { userId: true, agent: true, sessionId: true },
+      where: { id: turn.chatId }, select: { userId: true, agent: true, sessionId: true, displayName: true },
     })
     const message = await prisma.message.findUnique({ where: { id: turn.assistantMessageId }, select: { metadata: true } })
     const meter = async () => {
@@ -84,6 +85,17 @@ export async function finalizeSandboxFailure(params: {
       update: {},
     })
     released = await releaseTurn(turn, claimId, "error", snapshot?.sessionId, { pauseQueue: true })
+    // "Agent failed" push, only once this call has released the turn — the
+    // same rule as the stream route and cron finalizers, so each turn sends
+    // at most one. Never throws.
+    if (released) {
+      await notifyTurnCompletion({
+        userId: chat.userId,
+        chatId: turn.chatId,
+        chatName: chat.displayName ?? undefined,
+        status: "error",
+      })
+    }
     return released
   } finally {
     if (!released) await abandonFinalization(turn, claimId)
