@@ -52,6 +52,100 @@ import type { ScheduledJobRunWithJob } from "./types"
 // Job Execution
 // =============================================================================
 
+/**
+ * Repo-less continueFromLastRun: there's no remote branch to carry forward,
+ * so include the previous run's final assistant message as prompt context.
+ * Returns the unmodified prompt if there's no prior completed run to pull
+ * context from.
+ */
+async function buildContinuationPrompt(
+  job: Prisma.ScheduledJobGetPayload<object>,
+  run: Prisma.ScheduledJobRunGetPayload<object>
+): Promise<string> {
+  const lastRun = await prisma.scheduledJobRun.findFirst({
+    where: {
+      jobId: job.id,
+      status: "completed",
+      chatId: { not: null },
+      id: { not: run.id },
+    },
+    orderBy: { completedAt: "desc" },
+    select: { chatId: true },
+  })
+
+  if (!lastRun?.chatId) return job.prompt
+
+  const lastAssistantMessage = await prisma.message.findFirst({
+    where: { chatId: lastRun.chatId, role: "assistant" },
+    orderBy: { timestamp: "desc" },
+    select: { content: true },
+  })
+
+  if (!lastAssistantMessage?.content?.trim()) return job.prompt
+
+  return [
+    `## Context from previous run`,
+    ``,
+    lastAssistantMessage.content.trim(),
+    ``,
+    `---`,
+    ``,
+    job.prompt,
+  ].join("\n")
+}
+
+/**
+ * Generic incoming webhook: any external app (Jira, Slack, Linear, curl). We
+ * don't know the shape of the payload, so we hand it to the agent as a
+ * fenced JSON block plus the captured event-type header, if any.
+ */
+function buildWebhookPrompt(
+  job: Prisma.ScheduledJobGetPayload<object>,
+  run: Prisma.ScheduledJobRunGetPayload<object>
+): string {
+  const ctx = run.triggerContext as {
+    source?: string
+    receivedAt?: string
+    headers?: Record<string, string>
+    payload?: unknown
+  }
+
+  const eventType =
+    ctx.headers?.["x-github-event"] ??
+    ctx.headers?.["x-gitlab-event"] ??
+    ctx.headers?.["x-event-key"] ??
+    null
+  const userAgent = ctx.headers?.["user-agent"] ?? null
+
+  // JSON.stringify won't throw on cyclic structures coming from Prisma's
+  // JSONB column (it's already serialized), so this is safe.
+  let payloadJson = "{}"
+  try {
+    payloadJson = JSON.stringify(ctx.payload ?? {}, null, 2)
+  } catch {
+    payloadJson = String(ctx.payload)
+  }
+
+  return [
+    `## Incoming Webhook Event`,
+    ``,
+    `An external service triggered this agent run.`,
+    eventType ? `- **Event**: ${eventType}` : null,
+    userAgent ? `- **Source**: ${userAgent}` : null,
+    ctx.receivedAt ? `- **Received at**: ${ctx.receivedAt}` : null,
+    ``,
+    `### Payload`,
+    ``,
+    "```json",
+    payloadJson,
+    "```",
+    ``,
+    `---`,
+    ``,
+    job.prompt,
+  ].filter(Boolean).join("\n")
+}
+
 export async function startJobExecution(
   job: Prisma.ScheduledJobGetPayload<object>,
   run: Prisma.ScheduledJobRunGetPayload<object>,
@@ -259,86 +353,12 @@ export async function startJobExecution(
   // 8. Build the prompt (augment with trigger context for webhook-triggered runs)
   let finalPrompt = job.prompt
 
-  // Repo-less continueFromLastRun: there's no remote branch to carry forward,
-  // so include the previous run's final assistant message as prompt context.
   if (job.continueFromLastRun && isRepoLess) {
-    const lastRun = await prisma.scheduledJobRun.findFirst({
-      where: {
-        jobId: job.id,
-        status: "completed",
-        chatId: { not: null },
-        id: { not: run.id },
-      },
-      orderBy: { completedAt: "desc" },
-      select: { chatId: true },
-    })
-
-    if (lastRun?.chatId) {
-      const lastAssistantMessage = await prisma.message.findFirst({
-        where: { chatId: lastRun.chatId, role: "assistant" },
-        orderBy: { timestamp: "desc" },
-        select: { content: true },
-      })
-
-      if (lastAssistantMessage?.content?.trim()) {
-        finalPrompt = [
-          `## Context from previous run`,
-          ``,
-          lastAssistantMessage.content.trim(),
-          ``,
-          `---`,
-          ``,
-          job.prompt,
-        ].join("\n")
-      }
-    }
+    finalPrompt = await buildContinuationPrompt(job, run)
   }
 
-  // Generic incoming webhook: any external app (Jira, Slack, Linear, curl).
-  // We don't know the shape of the payload, so we hand it to the agent as a
-  // fenced JSON block plus the captured event-type header, if any.
   if (run.triggerContext && job.triggerType === "incoming") {
-    const ctx = run.triggerContext as {
-      source?: string
-      receivedAt?: string
-      headers?: Record<string, string>
-      payload?: unknown
-    }
-
-    const eventType =
-      ctx.headers?.["x-github-event"] ??
-      ctx.headers?.["x-gitlab-event"] ??
-      ctx.headers?.["x-event-key"] ??
-      null
-    const userAgent = ctx.headers?.["user-agent"] ?? null
-
-    // JSON.stringify won't throw on cyclic structures coming from Prisma's
-    // JSONB column (it's already serialized), so this is safe.
-    let payloadJson = "{}"
-    try {
-      payloadJson = JSON.stringify(ctx.payload ?? {}, null, 2)
-    } catch {
-      payloadJson = String(ctx.payload)
-    }
-
-    finalPrompt = [
-      `## Incoming Webhook Event`,
-      ``,
-      `An external service triggered this agent run.`,
-      eventType ? `- **Event**: ${eventType}` : null,
-      userAgent ? `- **Source**: ${userAgent}` : null,
-      ctx.receivedAt ? `- **Received at**: ${ctx.receivedAt}` : null,
-      ``,
-      `### Payload`,
-      ``,
-      "```json",
-      payloadJson,
-      "```",
-      ``,
-      `---`,
-      ``,
-      job.prompt,
-    ].filter(Boolean).join("\n")
+    finalPrompt = buildWebhookPrompt(job, run)
   }
 
   // 9. Create user message for the prompt
