@@ -457,6 +457,31 @@ async function clearChatForRunEnd(
   })
 }
 
+/**
+ * Keeps only the most recent 50 runs for a job, deleting older run records
+ * and their linked chats so history doesn't grow unbounded.
+ */
+async function pruneOldScheduledRuns(jobId: string): Promise<void> {
+  const oldRuns = await prisma.scheduledJobRun.findMany({
+    where: { jobId },
+    orderBy: { startedAt: "desc" },
+    skip: 50,
+    select: { id: true, chatId: true },
+  })
+
+  if (oldRuns.length === 0) return
+
+  const chatIds = oldRuns.map((r) => r.chatId).filter(Boolean) as string[]
+  if (chatIds.length > 0) {
+    await prisma.chat.deleteMany({
+      where: { id: { in: chatIds } },
+    })
+  }
+  await prisma.scheduledJobRun.deleteMany({
+    where: { id: { in: oldRuns.map((r) => r.id) } },
+  })
+}
+
 export async function finalizeScheduledRun(
   run: ScheduledJobRunWithJob,
   snapshot: AgentSnapshot,
@@ -601,24 +626,7 @@ export async function finalizeScheduledRun(
   await notifyScheduledRunFinished(run.id)
 
   // 5. Prune old runs (keep last 50)
-  const oldRuns = await prisma.scheduledJobRun.findMany({
-    where: { jobId: run.jobId },
-    orderBy: { startedAt: "desc" },
-    skip: 50,
-    select: { id: true, chatId: true },
-  })
-
-  if (oldRuns.length > 0) {
-    const chatIds = oldRuns.map((r) => r.chatId).filter(Boolean) as string[]
-    if (chatIds.length > 0) {
-      await prisma.chat.deleteMany({
-        where: { id: { in: chatIds } },
-      })
-    }
-    await prisma.scheduledJobRun.deleteMany({
-      where: { id: { in: oldRuns.map((r) => r.id) } },
-    })
-  }
+  await pruneOldScheduledRuns(run.jobId)
 
   // 6. Delete sandbox now that run is complete
   if (run.sandboxId) {
