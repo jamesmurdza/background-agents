@@ -12,8 +12,13 @@ vi.mock("./push", () => ({
   sendWebPushToUser: vi.fn(),
 }))
 
+vi.mock("./expo-push", () => ({
+  sendExpoPushToUser: vi.fn(),
+}))
+
 import { prisma } from "@/lib/db/prisma"
 import { sendWebPushToUser } from "./push"
+import { sendExpoPushToUser } from "./expo-push"
 import { notifyTurnCompletion } from "./turn-completion-notifier"
 
 beforeEach(() => {
@@ -100,5 +105,54 @@ describe("notifyTurnCompletion", () => {
     expect(sendWebPushToUser).not.toHaveBeenCalled()
     expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
+  })
+
+  it("sends phones a generic body, keeping the chat name off Expo's servers", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      settings: { notifyOnAgentFinished: true, notifyOnAgentCommitted: true },
+    } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
+
+    await notifyTurnCompletion({
+      userId: "user-1",
+      chatId: "chat-1",
+      chatName: "fix-bug",
+      status: "completed",
+    })
+
+    expect(sendExpoPushToUser).toHaveBeenCalledWith("user-1", {
+      title: "Agent finished",
+      body: "Open Backgrounder to see the result.",
+      chatId: "chat-1",
+    })
+  })
+
+  it("does not send to Expo when both notification settings are off", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      settings: { notifyOnAgentFinished: false, notifyOnAgentCommitted: false },
+    } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
+
+    await notifyTurnCompletion({ userId: "user-1", chatId: "chat-1", status: "completed" })
+
+    expect(sendExpoPushToUser).not.toHaveBeenCalled()
+  })
+
+  it("still sends web push when the Expo channel fails, and vice versa", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      settings: { notifyOnAgentFinished: true, notifyOnAgentCommitted: true },
+    } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    vi.mocked(sendExpoPushToUser).mockRejectedValueOnce(new Error("db down"))
+    await expect(
+      notifyTurnCompletion({ userId: "user-1", chatId: "chat-1", status: "completed" })
+    ).resolves.toBeUndefined()
+    expect(sendWebPushToUser).toHaveBeenCalledTimes(1)
+
+    vi.mocked(sendWebPushToUser).mockRejectedValueOnce(new Error("db down"))
+    await expect(
+      notifyTurnCompletion({ userId: "user-1", chatId: "chat-2", status: "completed" })
+    ).resolves.toBeUndefined()
+    expect(sendExpoPushToUser).toHaveBeenCalledTimes(2)
+    consoleError.mockRestore()
   })
 })

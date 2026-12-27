@@ -103,6 +103,43 @@ describe("POST /api/user/push-subscriptions", () => {
   })
 })
 
+describe("POST /api/user/push-subscriptions (kind: expo)", () => {
+  it("upserts an Expo push token with no keys", async () => {
+    const res = await post({ kind: "expo", endpoint: "ExponentPushToken[abc-DEF_123]" })
+
+    expect(res.status).toBe(200)
+    expect(prisma.pushSubscription.upsert).toHaveBeenCalledWith({
+      where: { endpoint: "ExponentPushToken[abc-DEF_123]" },
+      update: { userId: "user-1", kind: "expo", p256dh: null, auth: null },
+      create: { userId: "user-1", kind: "expo", endpoint: "ExponentPushToken[abc-DEF_123]", p256dh: null, auth: null },
+    })
+  })
+
+  it("accepts the older ExpoPushToken prefix", async () => {
+    const res = await post({ kind: "expo", endpoint: "ExpoPushToken[abc123]" })
+    expect(res.status).toBe(200)
+  })
+
+  it.each([
+    ["a URL", "https://exp.host/--/api/v2/push/send"],
+    ["a web push endpoint", "https://fcm.googleapis.com/fcm/send/abc"],
+    ["an empty token", "ExponentPushToken[]"],
+    ["a malformed token", "ExponentPushToken[abc"],
+    ["trailing junk", "ExponentPushToken[abc]x"],
+    ["a wrong prefix", "FooPushToken[abc]"],
+  ])("rejects %s as an Expo token", async (_label, endpoint) => {
+    const res = await post({ kind: "expo", endpoint })
+    expect(res.status).toBe(400)
+    expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
+  })
+
+  it("still requires a push-service URL and keys when kind is omitted", async () => {
+    const res = await post({ endpoint: "ExponentPushToken[abc]", keys: { p256dh: "p1", auth: "a1" } })
+    expect(res.status).toBe(400)
+    expect(prisma.pushSubscription.upsert).not.toHaveBeenCalled()
+  })
+})
+
 describe("DELETE /api/user/push-subscriptions", () => {
   it("deletes a subscription the caller owns", async () => {
     vi.mocked(prisma.pushSubscription.findUnique).mockResolvedValue(

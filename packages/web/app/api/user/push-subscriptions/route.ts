@@ -11,15 +11,14 @@
  *          subscription has gone away (the service worker calls this before
  *          re-subscribing on a `pushsubscriptionchange` event).
  *
- * The Expo mobile client (tushcmd/backgrounder-mobile) will register through
- * this same endpoint later with kind: "expo" — not accepted yet (see
- * ALLOWED_KINDS below).
+ * The Expo mobile app registers through this same endpoint with
+ * kind: "expo", sending its Expo push token as `endpoint` (no keys).
  */
 import { NextRequest } from "next/server"
 import { prisma } from "@/lib/db/prisma"
 import { requireAuth, isAuthError, badRequest, forbidden, internalError } from "@/lib/db/api-helpers"
 
-const ALLOWED_KINDS = ["web"] as const
+const ALLOWED_KINDS = ["web", "expo"] as const
 type AllowedKind = (typeof ALLOWED_KINDS)[number]
 
 interface SubscribeBody {
@@ -66,6 +65,9 @@ function isAllowedPushEndpoint(endpoint: string): boolean {
   )
 }
 
+/** Expo push tokens look like ExponentPushToken[xxxx] (older SDKs: ExpoPushToken[xxxx]). */
+const EXPO_PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/
+
 export async function POST(req: NextRequest): Promise<Response> {
   const authResult = await requireAuth()
   if (isAuthError(authResult)) return authResult
@@ -85,30 +87,36 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!isNonEmptyString(body.endpoint)) {
     return badRequest("endpoint is required")
   }
-  if (!isAllowedPushEndpoint(body.endpoint)) {
-    return badRequest("endpoint must be an https URL on a supported push service")
-  }
   const kind: AllowedKind = isNonEmptyString(body.kind) && ALLOWED_KINDS.includes(body.kind as AllowedKind)
     ? (body.kind as AllowedKind)
     : "web"
-  if (kind === "web" && (!isNonEmptyString(body.keys?.p256dh) || !isNonEmptyString(body.keys?.auth))) {
-    return badRequest("keys.p256dh and keys.auth are required for a web subscription")
+  if (kind === "expo") {
+    // An Expo token is not a URL we request; the server only ever sends it to
+    // Expo's fixed push API, so the web endpoint allowlist doesn't apply.
+    if (!EXPO_PUSH_TOKEN_PATTERN.test(body.endpoint)) {
+      return badRequest("endpoint must be an Expo push token for an expo subscription")
+    }
+  } else {
+    if (!isAllowedPushEndpoint(body.endpoint)) {
+      return badRequest("endpoint must be an https URL on a supported push service")
+    }
+    if (!isNonEmptyString(body.keys?.p256dh) || !isNonEmptyString(body.keys?.auth)) {
+      return badRequest("keys.p256dh and keys.auth are required for a web subscription")
+    }
   }
+  // Expo tokens carry no keys; clear any left over if this endpoint was
+  // registered under another kind.
+  const p256dh = kind === "web" ? (body.keys?.p256dh as string) : null
+  const auth = kind === "web" ? (body.keys?.auth as string) : null
 
   try {
     await prisma.pushSubscription.upsert({
       where: { endpoint: body.endpoint },
       // A subscription endpoint re-registering under a different signed-in
-      // user (shared machine) reassigns ownership rather than erroring —
+      // user (shared machine or phone) reassigns ownership rather than erroring —
       // the browser, not the account, owns the endpoint.
-      update: { userId, kind, p256dh: body.keys?.p256dh as string, auth: body.keys?.auth as string },
-      create: {
-        userId,
-        kind,
-        endpoint: body.endpoint,
-        p256dh: body.keys?.p256dh as string,
-        auth: body.keys?.auth as string,
-      },
+      update: { userId, kind, p256dh, auth },
+      create: { userId, kind, endpoint: body.endpoint, p256dh, auth },
     })
     return Response.json({ ok: true })
   } catch (error) {
