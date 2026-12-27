@@ -39,6 +39,20 @@ interface InstallationToken {
   expiresAt: number
 }
 
+/**
+ * Narrows a minted token below what the installation (and App) allow.
+ * Omitting a field mints the token with the installation's full access.
+ */
+export interface GitHubTokenScope {
+  /** `owner/repo` entries to restrict the token to. Omit for every repo. */
+  repositories?: string[]
+  /**
+   * Requests only read on issues/PRs even though the App may be granted
+   * write. False/omitted requests the App's full grant.
+   */
+  readOnly?: boolean
+}
+
 /** Refresh tokens 5 minutes before expiry to avoid handing out stale tokens. */
 const REFRESH_BEFORE_MS = 5 * 60 * 1000
 
@@ -75,25 +89,78 @@ export class GitHubMcpProvider implements ITokenMintingProvider {
   }
 
   /**
-   * Mint a fresh installation token. Refreshes lazily when within
-   * REFRESH_BEFORE_MS of expiry so callers never get an about-to-die token.
+   * Mint a fresh installation token, optionally narrowed by `scope`.
+   * Refreshes lazily when within REFRESH_BEFORE_MS of expiry so callers
+   * never get an about-to-die token.
+   *
+   * Different connections on the same installation can ask for different
+   * scopes at once — each (installation, scope) pair mints and caches its
+   * own token independently; GitHub allows many outstanding installation
+   * tokens per installation simultaneously.
    */
-  async getToken(installationId: string): Promise<string> {
-    const cached = this.tokenCache.get(installationId)
+  async getToken(installationId: string, scope?: GitHubTokenScope): Promise<string> {
+    const key = this.cacheKey(installationId, scope)
+    const cached = this.tokenCache.get(key)
     const now = Date.now()
     if (cached && cached.expiresAt - now > REFRESH_BEFORE_MS) {
       return cached.token
     }
-    const fresh = await this.mintInstallationToken(installationId)
-    this.tokenCache.set(installationId, fresh)
+    const fresh = await this.mintInstallationToken(installationId, scope)
+    this.tokenCache.set(key, fresh)
     return fresh.token
   }
 
   /**
-   * Drop a cached token — used after disconnect.
+   * Drop every cached token for this installation, across all scopes —
+   * used after disconnect/uninstall.
    */
   invalidateToken(installationId: string): void {
-    this.tokenCache.delete(installationId)
+    const prefix = `${installationId}:`
+    for (const key of this.tokenCache.keys()) {
+      if (key.startsWith(prefix)) this.tokenCache.delete(key)
+    }
+  }
+
+  /**
+   * List the repos this installation can access (for a repo picker in the
+   * UI). Always uses the installation's full, unscoped token — listing
+   * isn't itself a privileged action.
+   */
+  async listInstallationRepos(
+    installationId: string
+  ): Promise<{ fullName: string }[]> {
+    const token = await this.getToken(installationId)
+    const repos: { fullName: string }[] = []
+    let page = 1
+    for (;;) {
+      const res = await fetch(
+        `https://api.github.com/installation/repositories?per_page=100&page=${page}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+          },
+        }
+      )
+      if (!res.ok) {
+        const body = await res.text().catch(() => "")
+        throw new Error(`GitHub installation repos request failed: ${res.status} ${body}`)
+      }
+      const data = (await res.json()) as { repositories: { full_name: string }[] }
+      repos.push(...data.repositories.map((r) => ({ fullName: r.full_name })))
+      if (data.repositories.length < 100) break
+      page += 1
+    }
+    return repos
+  }
+
+  private cacheKey(installationId: string, scope?: GitHubTokenScope): string {
+    const repos = scope?.repositories?.length
+      ? [...scope.repositories].sort().join(",")
+      : "*"
+    const mode = scope?.readOnly ? "ro" : "rw"
+    return `${installationId}:${repos}:${mode}`
   }
 
   /**
@@ -131,7 +198,8 @@ export class GitHubMcpProvider implements ITokenMintingProvider {
    * what the agent's tool calls actually use against api.githubcopilot.com.
    */
   private async mintInstallationToken(
-    installationId: string
+    installationId: string,
+    scope?: GitHubTokenScope
   ): Promise<InstallationToken> {
     const jwt = await this.signAppJwt()
     const res = await fetch(
@@ -143,6 +211,12 @@ export class GitHubMcpProvider implements ITokenMintingProvider {
           Accept: "application/vnd.github+json",
           "X-GitHub-Api-Version": "2022-11-28",
         },
+        body: JSON.stringify({
+          ...(scope?.repositories?.length && { repositories: scope.repositories }),
+          ...(scope?.readOnly && {
+            permissions: { issues: "read", pull_requests: "read" },
+          }),
+        }),
       }
     )
     if (!res.ok) {

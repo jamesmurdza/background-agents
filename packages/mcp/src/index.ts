@@ -28,8 +28,14 @@ export {
   createGitHubMcpProvider,
   GitHubMcpProvider,
   type GitHubMcpConfig,
+  type GitHubTokenScope,
   GITHUB_MCP_URL,
   GITHUB_MCP_QUALIFIED_NAME,
+  githubToolPolicySchema,
+  type GitHubToolPolicy,
+  GITHUB_POLICY_PRESETS,
+  DEFAULT_GITHUB_POLICY,
+  parseGitHubToolPolicy,
 } from "./github"
 
 // Vendor-hosted MCP servers over OAuth

@@ -27,6 +27,16 @@
         "default": "./dist/github/index.cjs"
       }
     },
+    "./github/policy": {
+      "import": {
+        "types": "./dist/github/policy.d.ts",
+        "default": "./dist/github/policy.js"
+      },
+      "require": {
+        "types": "./dist/github/policy.d.cts",
+        "default": "./dist/github/policy.cjs"
+      }
+    },
     "./gmail": {
       "import": {
         "types": "./dist/gmail/index.d.ts",
@@ -73,7 +83,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsup src/index.ts src/github/index.ts src/gmail/index.ts src/gmail/policy.ts src/google-drive/index.ts src/google-drive/policy.ts --format esm,cjs --dts --clean --sourcemap",
+    "build": "tsup src/index.ts src/github/index.ts src/github/policy.ts src/gmail/index.ts src/gmail/policy.ts src/google-drive/index.ts src/google-drive/policy.ts --format esm,cjs --dts --clean --sourcemap",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

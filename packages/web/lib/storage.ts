@@ -9,6 +9,7 @@
  */
 
 import type { Chat, Settings } from "./types"
+import type { GitHubToolPolicy } from "@background-agents/mcp/github/policy"
 import type { GmailToolPolicy } from "@background-agents/mcp/gmail/policy"
 import type { GoogleDriveToolPolicy } from "@background-agents/mcp/google-drive/policy"
 
@@ -68,7 +69,7 @@ export interface PendingMcpServer {
   name: string
   iconUrl: string | null
   attachPath: string
-  toolPolicy?: GmailToolPolicy | GoogleDriveToolPolicy
+  toolPolicy?: GitHubToolPolicy | GmailToolPolicy | GoogleDriveToolPolicy
 }
 
 /** Preview state for a chat */

@@ -7,4 +7,12 @@ export {
   createGitHubMcpProvider,
   GitHubMcpProvider,
   type GitHubMcpConfig,
+  type GitHubTokenScope,
 } from "./provider"
+export {
+  githubToolPolicySchema,
+  type GitHubToolPolicy,
+  GITHUB_POLICY_PRESETS,
+  DEFAULT_GITHUB_POLICY,
+  parseGitHubToolPolicy,
+} from "./policy"
