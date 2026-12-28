@@ -13,6 +13,17 @@ export const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
+ * Public URL for a job's incoming-webhook trigger, or "" when there's no
+ * token (not an incoming-trigger job) or we're rendering server-side (no
+ * window to read the origin from).
+ */
+export function buildIncomingWebhookUrl(incomingToken: string | null): string {
+  if (!incomingToken) return ""
+  if (typeof window === "undefined") return ""
+  return `${window.location.origin}/wh/${incomingToken}`
+}
+
+/**
  * Subset of run fields included in lastRun
  */
 export interface ScheduledJobLastRun {
