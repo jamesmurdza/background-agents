@@ -118,11 +118,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // GLM-5.4 (Dec 3, 2026) is the newest tier; GLM-5.3 is still offered.
     { value: "opencode-go/glm-5.4", label: "GLM-5.4", requiresKey: "opencode", priceUsdPerM: 1.4 },
     { value: "opencode-go/glm-5.3", label: "GLM-5.3", requiresKey: "opencode", priceUsdPerM: 1.4 },
-    // Kimi K3.2 Flash just launched on kimi.com/code and is already in Go's
-    // own catalog, but it isn't on Moonshot's own API platform yet (per
-    // platform.kimi.ai's pricing docs) — so it's added here, not to the
-    // "kimi" agent's own catalog below, which runs on KIMI_API_KEY directly
-    // against api.moonshot.ai.
+    // Kimi K3.2 Flash — also now on Moonshot's own API platform, see the
+    // "kimi" agent's own catalog below.
     { value: "opencode-go/kimi-k3.2-flash", label: "Kimi K3.2 Flash", requiresKey: "opencode" },
     { value: "opencode-go/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode", priceUsdPerM: 2 },
     { value: "opencode-go/kimi-k3", label: "Kimi K3", requiresKey: "opencode", priceUsdPerM: 3 },
@@ -445,6 +442,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Moonshot (Kimi) models, routed through the user's KIMI_API_KEY against
     // https://api.moonshot.ai/v1. Each value must match a [models."<id>"] entry
     // declared in the generated ~/.kimi-code/config.toml (see the kimi agent).
+    // Kimi K3.2 Flash now has its own entry on platform.kimi.ai's pricing/model
+    // docs (it had only launched on kimi.com/code and Go's catalog before) —
+    // was missing here; see the now-stale note on opencode-go/kimi-k3.2-flash.
+    { value: "kimi-k3.2-flash", label: "Kimi K3.2 Flash", requiresKey: "kimi" },
     { value: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "kimi" },
     { value: "kimi-k3.1-pro-highspeed", label: "Kimi K3.1 Pro Highspeed", requiresKey: "kimi" },
     { value: "kimi-k3", label: "Kimi K3", requiresKey: "kimi" },
