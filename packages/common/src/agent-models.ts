@@ -366,7 +366,18 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "gemini", priceUsdPerM: 0.3 },
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
     { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    // Current-gen Flash-adjacent models — run on the shared pool like the Flash
+    // models above. Every other agent exposing Gemini (opencode, droid, pi,
+    // copilot, command-code, kilo) already lists these; were missing here.
+    { value: "gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
+    // Current Pro-tier flagships. SHARED_GEMINI_POOL_PRO_MODELS above already
+    // gates bare "gemini-4-carbon" / "gemini-4-neon" as exposed by this agent,
+    // but they were never actually added to the catalog itself.
+    { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
+    { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
   ],
   "goose": [
     // gpt-4o/gpt-4-turbo and claude-sonnet-4-5/claude-opus-4-5 are shut down or
