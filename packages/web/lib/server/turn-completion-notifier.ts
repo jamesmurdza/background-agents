@@ -22,8 +22,21 @@ import { buildCompletionNotificationText, type CompletionPush } from "@/lib/noti
 import { sendWebPushToUser } from "./push"
 import { sendExpoPushToUser } from "./expo-push"
 
-/** Body sent through Expo's push service, which sees it in plaintext. */
+/** Body sent to phones for a chat that has no name. */
 const EXPO_GENERIC_BODY = "Open Backgrounder to see the result."
+/** Keeps a long chat name from being cut off awkwardly by the OS. */
+const EXPO_MAX_NAME_LENGTH = 100
+
+/**
+ * Phones get the chat's name under the headline. Expo's push service (and FCM
+ * or APNs after it) sees this in plaintext, so the name is the only
+ * user-written text sent that way; commit details and repo names stay off it.
+ */
+function expoBody(chatName?: string): string {
+  const name = chatName?.trim()
+  if (!name) return EXPO_GENERIC_BODY
+  return name.length > EXPO_MAX_NAME_LENGTH ? `${name.slice(0, EXPO_MAX_NAME_LENGTH - 1)}…` : name
+}
 
 export interface TurnCompletionContext {
   userId: string
@@ -64,11 +77,11 @@ export async function notifyTurnCompletion(ctx: TurnCompletionContext): Promise<
     })
 
     // Web push is end-to-end encrypted, so it carries the full text. Expo's
-    // service sees the payload in plaintext, so phones get the headline and a
-    // generic body; the chat name and commit details stay off it.
+    // service sees the payload in plaintext, so phones get the headline and
+    // the chat's name; commit details stay off it.
     const results = await Promise.allSettled([
       sendWebPushToUser(ctx.userId, { title, body, chatId: ctx.chatId }),
-      sendExpoPushToUser(ctx.userId, { title, body: EXPO_GENERIC_BODY, chatId: ctx.chatId }),
+      sendExpoPushToUser(ctx.userId, { title, body: expoBody(ctx.chatName), chatId: ctx.chatId }),
     ])
     // One channel failing (e.g. a database error) must not stop the other.
     for (const result of results) {

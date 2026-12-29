@@ -9,8 +9,9 @@
  * has "enhanced push security" turned on.
  *
  * Unlike web push, the payload is not end-to-end encrypted: it passes through
- * Expo's servers (and then FCM/APNs) in plaintext. Callers should send generic
- * text and put only identifiers (chatId) in `data`.
+ * Expo's servers (and then FCM/APNs) in plaintext. Callers should keep the
+ * text short and non-sensitive (a headline and a chat name) and put only
+ * identifiers (chatId) in `data`.
  */
 import "server-only"
 import { prisma } from "@/lib/db/prisma"
