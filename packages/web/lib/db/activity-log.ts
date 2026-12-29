@@ -22,6 +22,7 @@ export type ActivityAction =
   // An LLM provider/model call failed for a turn (auth, balance, rate limit,
   // model unavailable, network, or an otherwise-unclassified model error).
   | "llm_provider_error"
+  | "agent_crashed"
   // An admin moved a user's purchased credit balance by hand — a grant, or a
   // correction. Stripe purchases are not logged here; they live in the
   // CreditTransaction ledger with their Stripe ids attached.
@@ -138,6 +139,21 @@ export function logActivityAsync(
 ): void {
   logActivity(userId, action, metadata).catch(() => {
     // Errors already logged in logActivity
+  })
+}
+
+/** Only the first observer to save the turn failure reports it. Never put
+ * process output in the feed: it can contain private data. */
+export function logAgentCrash(
+  userId: string,
+  chat: { id: string; agent: string; model?: string | null },
+  source: "stream" | "cron-interactive",
+  error: string,
+): void {
+  // Recognized provider failures are already logged by logLlmProviderError.
+  if (classifyAgentError(error).category !== "unknown") return
+  logActivityAsync(userId, "agent_crashed", {
+    chatId: chat.id, agent: chat.agent, model: chat.model ?? undefined, source,
   })
 }
 

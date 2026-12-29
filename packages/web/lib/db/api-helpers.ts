@@ -133,6 +133,8 @@ export interface ChatStreamAccessResult {
   userId: string
   chat: {
     id: string
+    agent: string
+    model: string | null
     sandboxId: string | null
     backgroundSessionId: string | null
     activeAssistantMessageId: string | null
@@ -175,6 +177,8 @@ export async function requireChatStreamAccess(
     userId,
     chat: {
       id: chat.id,
+      agent: chat.agent,
+      model: chat.model,
       sandboxId: chat.sandboxId,
       backgroundSessionId: chat.backgroundSessionId,
       activeAssistantMessageId: chat.activeAssistantMessageId,
