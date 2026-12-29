@@ -83,6 +83,29 @@ describe("inspectChanges", () => {
     ])
   })
 
+  it("compares uncommitted changes with the last commit, not the base branch", async () => {
+    const f = sandboxFixture()
+    f.write("src/toast.tsx", "line 1\nline 2 changed\n")
+    f.write("added.ts", "export {}\n")
+    // Big enough to use up the size limit on its own.
+    f.write("big.txt", "0123456789\n".repeat(100_000))
+    f.git("add", ".")
+    f.git("commit", "-qm", "agent commit")
+    f.write("src/toast.tsx", "line 1\nline 2 changed\nline 3\n")
+    f.git("rm", "-q", "added.ts")
+    f.write("new file.ts", "export {}\n")
+
+    const { truncated, uncommitted } = await inspectChanges(f.sandbox, f.repo, "main")
+    expect(truncated).toBe(true)
+    expect(uncommitted.truncated).toBe(false)
+    expect(uncommitted.files.map(({ path, status, uncommitted }) => ({ path, status, uncommitted }))).toEqual([
+      { path: "added.ts", status: "deleted", uncommitted: true },
+      { path: "new file.ts", status: "added", uncommitted: true },
+      { path: "src/toast.tsx", status: "modified", uncommitted: true },
+    ])
+    expect(uncommitted.files[2].lines).toEqual(["@@ -1,2 +1,3 @@", " line 1", " line 2 changed", "+line 3"])
+  })
+
   it.each([
     ["merged", ["--no-ff", "--no-commit"]],
     ["squash-merged", ["--squash"]],

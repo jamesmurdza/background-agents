@@ -64,7 +64,14 @@ export function usePreview({ currentChat, updateCurrentChat, availableServers }:
     )
     if (existingIndex >= 0) {
       // Item already exists, just switch to it and unhide the pane
-      updateCurrentChat({ activePreviewIndex: existingIndex, previewPaneHidden: false })
+      updateCurrentChat({
+        activePreviewIndex: existingIndex,
+        previewPaneHidden: false,
+        // The Changes panel may be open on its other view.
+        ...(next.type === "changes" && {
+          previewItems: previewItems.map((item, i) => (i === existingIndex ? next : item)),
+        }),
+      })
     } else {
       // Add new item, switch to it, and unhide the pane
       const newItems = [...previewItems, next]

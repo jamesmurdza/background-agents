@@ -745,7 +745,7 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
                     const filename = basename(filePath)
                     preview.openPreview({ type: "file", filePath, filename })
                   }}
-                  onOpenChanges={() => preview.openPreview({ type: "changes" })}
+                  onOpenChanges={(uncommittedOnly) => preview.openPreview({ type: "changes", uncommittedOnly })}
                   onOpenEnvVars={handleOpenEnvVars}
                   onOpenSkills={() => setSkillsModalOpen(true)}
                   isDraftChat={!!displayCurrentChatId && isDraftChatId(displayCurrentChatId)}

@@ -7,6 +7,7 @@ import type { ChangedFile, ChangesResult } from "@/lib/git/changes"
 import { describeLines, lineCommentContext, numberDiffLines, type DiffLine } from "@/lib/git/diff-lines"
 import { PanelState } from "./PanelState"
 import { CommentBox } from "./CommentBox"
+import { SegmentedControl, type SegmentedOption } from "@/components/admin/DashboardControls"
 import { useSandboxResource, assertSandboxOk } from "@/lib/hooks/useSandboxResource"
 import { useChatCommentsStore } from "@/lib/stores/chat-comments-store"
 import { cn } from "@/lib/utils"
@@ -14,12 +15,20 @@ import { cn } from "@/lib/utils"
 // Files with longer diffs start collapsed, so a lockfile doesn't bury the rest.
 const COLLAPSE_LINES = 300
 
+type View = "all" | "uncommitted"
+
+const VIEWS: SegmentedOption<View>[] = [
+  { key: "all", label: "All changes" },
+  { key: "uncommitted", label: "Uncommitted" },
+]
+
 // Tagged with its sandbox, since the panel is reused when switching chats.
 type LoadedChanges = ChangesResult & { sandboxId: string }
 
 /** Lines with an open comment box: indexes into one file's patch lines, from the clicked line to the Shift+clicked one. */
 interface LineSelection {
   sandboxId: string
+  view: View
   path: string
   anchor: number
   head: number
@@ -125,7 +134,8 @@ function DiffLines({
   )
 }
 
-function ChangesComponent({ sandboxId, chatId, messages, explicitStart, onRefresh }: PanelProps) {
+function ChangesComponent({ item, sandboxId, chatId, messages, explicitStart, onRefresh, onOpenItem }: PanelProps) {
+  const view: View = item.type === "changes" && item.uncommittedOnly ? "uncommitted" : "all"
   // Re-fetch whenever one of the agent's tool calls finishes (output attached),
   // since any of them may have changed files, and after a merge or other git
   // action, which posts a message to the chat.
@@ -146,7 +156,8 @@ function ChangesComponent({ sandboxId, chatId, messages, explicitStart, onRefres
     deps: [reloadSignal],
     load: ({ autoStart, signal }) => loadChanges({ sandboxId: sandboxId!, autoStart, signal }),
   })
-  // Files the user opened or closed, flipping their default.
+  // Files the user opened or closed, flipping their default. Keyed by view and
+  // path, since a file's diff can be long in one view and short in the other.
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const [lineSelection, setLineSelection] = useState<LineSelection | null>(null)
 
@@ -158,24 +169,25 @@ function ChangesComponent({ sandboxId, chatId, messages, explicitStart, onRefres
   const changes = data?.sandboxId === sandboxId ? data : null
   if (!changes) return <PanelState status="loading" />
 
-  const { files, baseBranch, truncated } = changes
-  if (files.length === 0) {
+  const { baseBranch } = changes
+  if (changes.files.length === 0 && changes.uncommitted.files.length === 0) {
     return <div className="p-4 text-center text-sm text-muted-foreground">No changes from {baseBranch} yet.</div>
   }
+  const { files, truncated } = view === "uncommitted" ? changes.uncommitted : changes
 
-  const toggle = (path: string) =>
+  const toggle = (key: string) =>
     setToggled((prev) => {
       const next = new Set(prev)
-      if (!next.delete(path)) next.add(path)
+      if (!next.delete(key)) next.add(key)
       return next
     })
 
-  const selection = lineSelection?.sandboxId === changes.sandboxId ? lineSelection : null
+  const selection = lineSelection?.sandboxId === changes.sandboxId && lineSelection.view === view ? lineSelection : null
   const selectLine = (path: string, index: number, extend: boolean, lines: DiffLine[]) => {
     const anchor = extend && selection?.path === path ? selection.anchor : index
     const from = Math.min(anchor, index)
     const to = Math.max(anchor, index)
-    setLineSelection({ sandboxId: changes.sandboxId, path, anchor, head: index, lines: lines.slice(from, to + 1) })
+    setLineSelection({ sandboxId: changes.sandboxId, view, path, anchor, head: index, lines: lines.slice(from, to + 1) })
   }
   const addComment = (comment: string) => {
     if (!chatId || !selection) return
@@ -190,20 +202,36 @@ function ChangesComponent({ sandboxId, chatId, messages, explicitStart, onRefres
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex-shrink-0">
+          <SegmentedControl
+            variant="outline"
+            options={VIEWS}
+            value={view}
+            onChange={(next) => onOpenItem?.({ type: "changes", uncommittedOnly: next === "uncommitted" })}
+            ariaLabel="Changes to show"
+          />
+        </div>
         <span className="flex-1 truncate">
-          {files.length} {files.length === 1 ? "file" : "files"} changed from {baseBranch}
+          {files.length} {files.length === 1 ? "file" : "files"}
+          {view === "all" && ` changed from ${baseBranch}`}
         </span>
         <span className="text-green-600 dark:text-green-400">+{files.reduce((n, f) => n + f.additions, 0)}</span>
         <span className="text-red-600 dark:text-red-400">−{files.reduce((n, f) => n + f.deletions, 0)}</span>
       </div>
-      <div className="flex-1 overflow-auto">
+      <div key={view} className="flex-1 overflow-auto">
+        {files.length === 0 && (
+          <div className="p-4 text-center text-sm text-muted-foreground">
+            {view === "uncommitted" ? "No uncommitted changes." : `No changes from ${baseBranch}.`}
+          </div>
+        )}
         {files.map((file) => {
-          const open = (file.lines.length <= COLLAPSE_LINES) !== toggled.has(file.path)
+          const toggleKey = `${view}:${file.path}`
+          const open = (file.lines.length <= COLLAPSE_LINES) !== toggled.has(toggleKey)
           return (
             <div key={file.path} className="border-b">
               <button
                 type="button"
-                onClick={() => toggle(file.path)}
+                onClick={() => toggle(toggleKey)}
                 className="sticky top-0 z-10 flex w-full items-center gap-2 bg-background px-3 py-1.5 text-left text-sm hover:bg-accent cursor-pointer"
               >
                 <ChevronRight
@@ -213,7 +241,7 @@ function ChangesComponent({ sandboxId, chatId, messages, explicitStart, onRefres
                 {file.status !== "modified" && (
                   <span className="flex-shrink-0 text-xs text-muted-foreground">{file.status}</span>
                 )}
-                {file.uncommitted && (
+                {file.uncommitted && view === "all" && (
                   <span className="flex-shrink-0 rounded bg-amber-500/10 px-1.5 text-xs text-amber-600 dark:text-amber-400">
                     Uncommitted
                   </span>

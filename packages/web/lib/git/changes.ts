@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { createSandboxGit, esc, type SandboxLike } from "@background-agents/sandbox-git"
 import { UNCOMMITTED_STATUS_COMMAND, parseUncommittedPaths } from "./uncommitted-files"
 
@@ -13,18 +14,25 @@ export interface ChangedFile {
   uncommitted: boolean
 }
 
-export interface ChangesResult {
-  baseBranch: string
+interface Diff {
   files: ChangedFile[]
   /** The diff hit MAX_DIFF_BYTES, so the last files are cut off or missing. */
   truncated: boolean
 }
 
-// Keeps the response well under Vercel's 4.5 MB limit; a lockfile rewrite
-// alone can be several MB.
+export interface ChangesResult extends Diff {
+  baseBranch: string
+  /**
+   * Only what a commit would add, compared with the last commit. Filtering
+   * `files` wouldn't do: those are compared with the base branch, so they mix
+   * in committed lines and miss edits that undo a commit.
+   */
+  uncommitted: Diff
+}
+
+// Keeps the response, which holds two diffs, under Vercel's 4.5 MB limit; a
+// lockfile rewrite alone can be several MB.
 const MAX_DIFF_BYTES = 1_000_000
-// Separates the sections of one command's result.
-const SEPARATOR = "\x1e"
 // A stalled fetch shouldn't hold the panel up.
 const FETCH_TIMEOUT_MS = 10_000
 
@@ -62,29 +70,43 @@ export async function inspectChanges(
   }
 
   const diff = "git -c core.quotePath=false diff --no-color --no-ext-diff"
+  const limit = `head -c ${MAX_DIFF_BYTES + 1}`
+  // Separates the sections of the result. Random, so no diff can contain it.
+  const separator = randomUUID()
   const command = [
     `cd ${esc(repoPath)} || exit 1`,
     `base=$(git merge-base ${esc(baseRef)} HEAD 2>/dev/null) || exit 2`,
+    `${diff} "$base" | ${limit}`,
+    `printf '${separator}'`,
+    `${diff} HEAD | ${limit}`,
+    `printf '${separator}'`,
     // New files aren't in `git diff`; diff each against /dev/null instead.
-    `{ ${diff} "$base"; git ls-files --others --exclude-standard -z | xargs -0 -r -n1 ${diff} --no-index -- /dev/null; } | head -c ${MAX_DIFF_BYTES + 1}`,
-    `printf '${SEPARATOR}'`,
+    `git ls-files --others --exclude-standard -z | xargs -0 -r -n1 ${diff} --no-index -- /dev/null | ${limit}`,
+    `printf '${separator}'`,
     UNCOMMITTED_STATUS_COMMAND,
-    `printf '${SEPARATOR}'`,
+    `printf '${separator}'`,
     `git diff --name-only --no-renames -z ${esc(baseRef)}`,
   ].join("\n")
   const { result, exitCode } = await sandbox.process.executeCommand(command)
   if (exitCode === 2) throw new Error(`Couldn't find where this branch started from ${baseBranch}.`)
   if (exitCode !== 0) throw new Error(`Couldn't read the changes: ${result.slice(0, 200)}`)
 
-  const sections = result.split(SEPARATOR)
-  const differFromBase = new Set(sections.pop()!.split("\0"))
-  const uncommitted = new Set(parseUncommittedPaths(sections.pop()!))
-  const patch = sections.join(SEPARATOR)
-  const files = parsePatch(patch.slice(0, MAX_DIFF_BYTES))
-    .map((file) => ({ ...file, uncommitted: uncommitted.has(file.path) }))
-    .filter((file) => file.uncommitted || differFromBase.has(file.path))
-    .sort((a, b) => a.path.localeCompare(b.path))
-  return { baseBranch, files, truncated: patch.length > MAX_DIFF_BYTES }
+  const [sinceBase, sinceCommit, newFiles, gitStatus, baseDiffPaths] = result.split(separator)
+  const uncommittedPaths = new Set(parseUncommittedPaths(gitStatus))
+  const differFromBase = new Set(baseDiffPaths.split("\0"))
+  const toDiff = (patch: string): Diff => ({
+    files: parsePatch(patch.slice(0, MAX_DIFF_BYTES))
+      .map((file) => ({ ...file, uncommitted: uncommittedPaths.has(file.path) }))
+      .sort((a, b) => a.path.localeCompare(b.path)),
+    truncated: patch.length > MAX_DIFF_BYTES,
+  })
+  const all = toDiff(sinceBase + newFiles)
+  return {
+    baseBranch,
+    files: all.files.filter((file) => file.uncommitted || differFromBase.has(file.path)),
+    truncated: all.truncated,
+    uncommitted: toDiff(sinceCommit + newFiles),
+  }
 }
 
 /** Split `git diff` output into files. */
