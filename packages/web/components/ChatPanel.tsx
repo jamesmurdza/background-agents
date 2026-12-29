@@ -33,7 +33,7 @@ interface ChatPanelProps {
   onUpdateChat?: (updates: Partial<Chat>) => void
   onSlashCommand?: (command: SlashCommandType) => void
   onOpenFile?: (filePath: string) => void
-  onOpenChanges?: () => void
+  onOpenChanges?: (uncommittedOnly: boolean) => void
   /** Callback to open the environment variables modal */
   onOpenEnvVars?: () => void
   /** Callback to open the skills modal */

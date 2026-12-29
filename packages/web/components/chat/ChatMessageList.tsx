@@ -29,7 +29,7 @@ interface ChatMessageListProps {
   git: GitContextValue
   onOpenFile?: (filePath: string) => void
   /** Opens the Changes panel, linked from the uncommitted-files warning. */
-  onOpenChanges?: () => void
+  onOpenChanges?: (uncommittedOnly: boolean) => void
   /** Opens the repo-creation dialog, linked from the uncommitted-files
    * warning when the chat has no GitHub repo linked yet. */
   onCreateRepo?: () => void
@@ -463,7 +463,7 @@ export function ChatMessageList({
                     <button
                       type="button"
                       data-testid="uncommitted-files-no-repo-review"
-                      onClick={onOpenChanges}
+                      onClick={() => onOpenChanges(false)}
                       className="underline underline-offset-2 hover:no-underline cursor-pointer"
                     >
                       review your changes
@@ -488,7 +488,7 @@ export function ChatMessageList({
                   <>
                     <button
                       type="button"
-                      onClick={onOpenChanges}
+                      onClick={() => onOpenChanges(true)}
                       className="underline underline-offset-2 hover:no-underline cursor-pointer"
                     >
                       Review

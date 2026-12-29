@@ -224,7 +224,7 @@ export interface Chat {
     | { type: "server"; port: number; url: string }
     | { type: "plan"; content: string; messageId: string }
     | { type: "directory"; dirPath: string }
-    | { type: "changes" }
+    | { type: "changes"; uncommittedOnly?: boolean }
   >
 
   /** Index of the currently active preview item in previewItems array */

@@ -9,7 +9,8 @@ export type PreviewItem =
   | { type: "terminal"; id: string }
   | { type: "server"; port: number; url: string }
   | { type: "directory"; dirPath: string }
-  | { type: "changes" }
+  /** `uncommittedOnly` picks the Changes panel's "Uncommitted" view. */
+  | { type: "changes"; uncommittedOnly?: boolean }
 
 /** Get a unique key for a preview item, e.g. for deduping or React list keys. */
 export function getPreviewItemKey(item: PreviewItem): string {
