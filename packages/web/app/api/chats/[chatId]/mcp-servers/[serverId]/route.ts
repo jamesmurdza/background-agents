@@ -1,6 +1,6 @@
 /**
  * DELETE /api/chats/<chatId>/mcp-servers/<serverId>
- * PATCH  /api/chats/<chatId>/mcp-servers/<serverId>  { toolPolicy }  (Gmail, Google Drive)
+ * PATCH  /api/chats/<chatId>/mcp-servers/<serverId>  { toolPolicy }  (Gmail, Google Drive, Google Contacts)
  */
 import { resolveMcpOwner } from "@/lib/mcp/owner"
 import { disconnectResponse, updateToolPolicyResponse } from "@/lib/mcp/connections"

@@ -11,6 +11,7 @@
 import type { Chat, Settings } from "./types"
 import type { GmailToolPolicy } from "@background-agents/mcp/gmail/policy"
 import type { GoogleDriveToolPolicy } from "@background-agents/mcp/google-drive/policy"
+import type { GoogleContactsToolPolicy } from "@background-agents/mcp/google-contacts/policy"
 
 // =============================================================================
 // Storage Keys
@@ -68,7 +69,7 @@ export interface PendingMcpServer {
   name: string
   iconUrl: string | null
   attachPath: string
-  toolPolicy?: GmailToolPolicy | GoogleDriveToolPolicy
+  toolPolicy?: GmailToolPolicy | GoogleDriveToolPolicy | GoogleContactsToolPolicy
 }
 
 /** Preview state for a chat */

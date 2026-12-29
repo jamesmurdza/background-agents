@@ -7,6 +7,7 @@ import {
   GITHUB_MCP_QUALIFIED_NAME,
   GMAIL_MCP_QUALIFIED_NAME,
   GOOGLE_DRIVE_MCP_QUALIFIED_NAME,
+  GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
   MCP_VENDORS,
   vendorQualifiedName,
 } from "@background-agents/mcp"
@@ -16,6 +17,7 @@ import { useSettingsQuery } from "@/lib/query/hooks/useSettingsQuery"
 import { connectNetlify } from "@/lib/netlify-connect"
 import { GmailIcon } from "@/components/icons/gmail-icon"
 import { GoogleDriveIcon } from "@/components/icons/google-drive-icon"
+import { GoogleContactsIcon } from "@/components/icons/google-contacts-icon"
 import { McpConnectionRow, type McpConnectionRowConfig } from "./McpConnectionRow"
 import { MobileSectionHeader, SettingsRow } from "./shared"
 
@@ -53,6 +55,14 @@ const INTEGRATIONS: McpConnectionRowConfig[] = [
     connectApi: "/api/mcp/connect/google-drive",
     popupName: "google-drive-oauth",
     readOnlyOption: true,
+  },
+  {
+    slug: GOOGLE_CONTACTS_MCP_QUALIFIED_NAME,
+    name: "Google Contacts",
+    description: "Search and read contacts, scoped per chat",
+    icon: GoogleContactsIcon,
+    connectApi: "/api/mcp/connect/google-contacts",
+    popupName: "google-contacts-oauth",
   },
   ...MCP_VENDORS.map(
     (vendor): McpConnectionRowConfig => ({

@@ -2,8 +2,9 @@
 
 /**
  * Building blocks shared by the settings dialogs of the MCP servers we host
- * ourselves (GmailSettingsDialog, GoogleDriveSettingsDialog): access presets,
- * per-tool switches and the account unlink row.
+ * ourselves (GmailSettingsDialog, GoogleDriveSettingsDialog,
+ * GoogleContactsSettingsDialog): access presets, per-tool switches and the
+ * account unlink row.
  */
 
 import { Unlink } from "lucide-react"
