@@ -259,6 +259,8 @@ VAPID_PRIVATE_KEY="<private-key>"            # server-only
 VAPID_SUBJECT="mailto:you@example.com"
 ```
 
+Phones running the Expo mobile app register an Expo push token through the same `POST /api/user/push-subscriptions` endpoint (`kind: "expo"`, the token as `endpoint`), and need no server configuration: pushes go to Expo's push service. Unlike web push, those payloads are not end-to-end encrypted and pass through Expo's servers, so phones get a generic message body with only the chat ID attached. Set `EXPO_ACCESS_TOKEN` only if the Expo project has enhanced push security enabled.
+
 Deploys to Vercel via `packages/web/vercel.json`. The `prebuild` script (`scripts/prisma-deploy.mjs`) runs `npx prisma migrate deploy` during the Vercel build to apply migrations to the production database. It connects using the first of `DIRECT_URL`, `POSTGRES_URL_NON_POOLING`, or `DATABASE_URL` that is set, and refuses to run through a transaction pooler (port 6543) because `prisma migrate deploy` takes a session-level advisory lock that hangs behind PgBouncer.
 
 To enable MCP servers (vendor-hosted ones like Linear and Notion, GitHub and

@@ -2,7 +2,7 @@
  * Shared "a turn just finished" notification path: honors the same
  * notifyOnAgentFinished/notifyOnAgentCommitted settings the client applies
  * for toasts/browser/Electron notifications (see lib/hooks/useStreaming.ts),
- * and sends a web push covering whichever facts apply — one notification per
+ * and sends a web push (and an Expo push to the user's phones) covering whichever facts apply — one notification per
  * turn, combining "finished" and "committed" the same way
  * buildCompletionNotificationText does for the client, so two pushes never
  * land back-to-back for the same turn.
@@ -20,6 +20,10 @@ import { DEFAULT_SETTINGS } from "@/lib/storage"
 import type { Settings } from "@/lib/types"
 import { buildCompletionNotificationText, type CompletionPush } from "@/lib/notification-text"
 import { sendWebPushToUser } from "./push"
+import { sendExpoPushToUser } from "./expo-push"
+
+/** Body sent through Expo's push service, which sees it in plaintext. */
+const EXPO_GENERIC_BODY = "Open Backgrounder to see the result."
 
 export interface TurnCompletionContext {
   userId: string
@@ -59,7 +63,19 @@ export async function notifyTurnCompletion(ctx: TurnCompletionContext): Promise<
       push: committed ? ctx.push : undefined,
     })
 
-    await sendWebPushToUser(ctx.userId, { title, body, chatId: ctx.chatId })
+    // Web push is end-to-end encrypted, so it carries the full text. Expo's
+    // service sees the payload in plaintext, so phones get the headline and a
+    // generic body; the chat name and commit details stay off it.
+    const results = await Promise.allSettled([
+      sendWebPushToUser(ctx.userId, { title, body, chatId: ctx.chatId }),
+      sendExpoPushToUser(ctx.userId, { title, body: EXPO_GENERIC_BODY, chatId: ctx.chatId }),
+    ])
+    // One channel failing (e.g. a database error) must not stop the other.
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("[turn-completion-notifier] a push channel failed", result.reason)
+      }
+    }
   } catch (err) {
     console.error("[turn-completion-notifier] failed to notify turn completion", err)
   }
