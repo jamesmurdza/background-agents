@@ -31,7 +31,11 @@ export async function dispatchQueuedPrompt(chatId: string, userId: string): Prom
     const safeReason = response.status === 503 && body?.code === SECRETS_UNAVAILABLE_CODE
       ? TURN_SECRETS_UNAVAILABLE_MESSAGE
       // Only responses worded for the user carry a message, so it's safe on a 5xx too.
-      : body?.message || (response.status >= 500 ? fallback : body?.error || fallback)
+      : body?.message
+        // SANDBOX_* codes come from SandboxOperationError, whose message is user-facing
+        // by contract — surface it so a broken sandbox isn't reported as a bare "HTTP 500".
+        || (body?.code?.startsWith("SANDBOX_") ? body.error : undefined)
+        || (response.status >= 500 ? fallback : body?.error || fallback)
     await releaseFailedPrompt(claimed.id, safeReason)
     return "paused"
   } catch (error) {
