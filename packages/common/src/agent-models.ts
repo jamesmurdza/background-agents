@@ -118,6 +118,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // GLM-5.4 (Dec 3, 2026) is the newest tier; GLM-5.3 is still offered.
     { value: "opencode-go/glm-5.4", label: "GLM-5.4", requiresKey: "opencode", priceUsdPerM: 1.4 },
     { value: "opencode-go/glm-5.3", label: "GLM-5.3", requiresKey: "opencode", priceUsdPerM: 1.4 },
+    // Kimi K3.2 Flash — also now on Moonshot's own API platform, see the
+    // "kimi" agent's own catalog below.
+    { value: "opencode-go/kimi-k3.2-flash", label: "Kimi K3.2 Flash", requiresKey: "opencode" },
     { value: "opencode-go/kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "opencode", priceUsdPerM: 2 },
     { value: "opencode-go/kimi-k3", label: "Kimi K3", requiresKey: "opencode", priceUsdPerM: 3 },
     // Kimi K2.7 Code retired from Go's catalog Dec 1, 2026.
@@ -363,7 +366,18 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", requiresKey: "gemini", priceUsdPerM: 0.3 },
     { value: "gemini-3-flash-preview", label: "Gemini 3 Flash", requiresKey: "gemini", priceUsdPerM: 0.5 },
     { value: "gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    // Current-gen Flash-adjacent models — run on the shared pool like the Flash
+    // models above. Every other agent exposing Gemini (opencode, droid, pi,
+    // copilot, command-code, kilo) already lists these; were missing here.
+    { value: "gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "gemini", priceUsdPerM: 0.75 },
+    { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "gemini", priceUsdPerM: 1.5 },
+    { value: "gemini-helium", label: "Gemini Helium", requiresKey: "gemini", priceUsdPerM: 1.5 },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
+    // Current Pro-tier flagships. SHARED_GEMINI_POOL_PRO_MODELS above already
+    // gates bare "gemini-4-carbon" / "gemini-4-neon" as exposed by this agent,
+    // but they were never actually added to the catalog itself.
+    { value: "gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "gemini" },
+    { value: "gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "gemini" },
   ],
   "goose": [
     // gpt-4o/gpt-4-turbo and claude-sonnet-4-5/claude-opus-4-5 are shut down or
@@ -439,6 +453,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     // Moonshot (Kimi) models, routed through the user's KIMI_API_KEY against
     // https://api.moonshot.ai/v1. Each value must match a [models."<id>"] entry
     // declared in the generated ~/.kimi-code/config.toml (see the kimi agent).
+    // Kimi K3.2 Flash now has its own entry on platform.kimi.ai's pricing/model
+    // docs (it had only launched on kimi.com/code and Go's catalog before) —
+    // was missing here; see the now-stale note on opencode-go/kimi-k3.2-flash.
+    { value: "kimi-k3.2-flash", label: "Kimi K3.2 Flash", requiresKey: "kimi" },
     { value: "kimi-k3.1-pro", label: "Kimi K3.1 Pro", requiresKey: "kimi" },
     { value: "kimi-k3.1-pro-highspeed", label: "Kimi K3.1 Pro Highspeed", requiresKey: "kimi" },
     { value: "kimi-k3", label: "Kimi K3", requiresKey: "kimi" },
