@@ -11,12 +11,9 @@
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_SETTINGS } from "@/lib/storage"
 import { NEW_REPOSITORY, type Settings } from "@/lib/types"
+import { appBaseUrl } from "@/lib/config"
 import { buildScheduledRunEmail, shouldEmailScheduledRun } from "./scheduled-run-email"
 import { sendEmail } from "./tinysend"
-
-function appBaseUrl(): string {
-  return (process.env.NEXTAUTH_URL ?? "http://localhost:4000").replace(/\/$/, "")
-}
 
 /**
  * Best-effort: never throws. An email that fails to send must not fail the

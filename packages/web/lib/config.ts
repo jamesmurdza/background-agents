@@ -16,3 +16,12 @@ export function formatPageTitle(...parts: (string | null | undefined)[]): string
   }
   return `${filtered.join(" · ")} · ${APP_NAME}`
 }
+
+/**
+ * Base URL of this deployment (no trailing slash), for building absolute
+ * URLs such as OAuth redirect URIs and links in emails. Defaults to the
+ * local dev server when NEXTAUTH_URL isn't set.
+ */
+export function appBaseUrl(): string {
+  return (process.env.NEXTAUTH_URL ?? "http://localhost:4000").replace(/\/$/, "")
+}

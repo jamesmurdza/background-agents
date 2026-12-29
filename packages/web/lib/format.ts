@@ -75,3 +75,22 @@ export function formatDurationMs(ms: number): string {
   return `${m} m ${s} s`
 }
 
+/**
+ * Truncate a prompt down to a short name: its first 5 words, then capped at
+ * 40 chars with an ellipsis. Used as a placeholder/fallback name wherever an
+ * LLM-generated title isn't available yet (or fails) — see
+ * `suggestTitleFromPrompt` (chat titles) and `useCreateScheduledJobFromComposer`
+ * (scheduled job names), which both want the same truncation rule so the
+ * placeholder looks like the real thing it stands in for.
+ *
+ * Falls back to `fallback` (default "") when the prompt has no words left
+ * after trimming.
+ */
+export function truncatePromptToName(prompt: string, fallback = ""): string {
+  const words = prompt.trim().split(/\s+/).filter(Boolean).slice(0, 5)
+  let name = words.join(" ")
+  if (name.length > 40) {
+    name = name.slice(0, 37) + "..."
+  }
+  return name || fallback
+}

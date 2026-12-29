@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react"
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard"
-import { type ScheduledJob } from "@/lib/scheduled-jobs/types"
+import { buildIncomingWebhookUrl, type ScheduledJob } from "@/lib/scheduled-jobs/types"
 import { agentModels, getAgentModels, type Agent, NEW_REPOSITORY } from "@/lib/types"
 import { useSettingsQuery } from "@/lib/query/hooks/useSettingsQuery"
 import {
@@ -220,11 +220,10 @@ export function useScheduledJobForm({ open, job, onClose, onSuccess }: UseSchedu
    * Build the URL the user pastes into their external app. Browser-only —
    * SSR returns an empty string and the panel hides the value until hydration.
    */
-  const incomingWebhookUrl = useMemo(() => {
-    if (!incomingToken) return ""
-    if (typeof window === "undefined") return ""
-    return `${window.location.origin}/wh/${incomingToken}`
-  }, [incomingToken])
+  const incomingWebhookUrl = useMemo(
+    () => buildIncomingWebhookUrl(incomingToken),
+    [incomingToken]
+  )
 
   const handleCopyUrl = async () => {
     if (!incomingWebhookUrl) return

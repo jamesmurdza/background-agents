@@ -13,6 +13,7 @@
  */
 import { prisma } from "@/lib/db/prisma"
 import { decrypt, encrypt } from "@/lib/db/encryption"
+import { appBaseUrl } from "@/lib/config"
 import {
   createVendorOAuth,
   McpOAuthError,
@@ -40,10 +41,6 @@ export function missingVendorOAuthConfig(vendor: McpVendor): string | null {
   if (!process.env.MCP_OAUTH_STATE_SECRET) return MCP_OAUTH_CONFIG_VARS
   if (vendor.slug === "vercel" && !vercelClientMetadata()) return "NEXTAUTH_URL (public HTTPS URL)"
   return null
-}
-
-function appBaseUrl(): string {
-  return (process.env.NEXTAUTH_URL ?? "http://localhost:4000").replace(/\/$/, "")
 }
 
 function vendorRedirectUri(vendor: McpVendor): string {

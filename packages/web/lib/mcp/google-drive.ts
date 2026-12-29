@@ -7,6 +7,7 @@ import {
   createGoogleDriveMcpProvider,
   type GoogleDriveMcpProvider,
 } from "@background-agents/mcp"
+import { appBaseUrl } from "@/lib/config"
 
 let googleDriveProvider: GoogleDriveMcpProvider | null = null
 
@@ -27,10 +28,6 @@ export function getGoogleDriveProvider(): GoogleDriveMcpProvider | null {
 
   googleDriveProvider = createGoogleDriveMcpProvider({ clientId, clientSecret, jwtSecret })
   return googleDriveProvider
-}
-
-function appBaseUrl(): string {
-  return (process.env.NEXTAUTH_URL ?? "http://localhost:4000").replace(/\/$/, "")
 }
 
 /** Must match an authorized redirect URI on the Google OAuth client. */

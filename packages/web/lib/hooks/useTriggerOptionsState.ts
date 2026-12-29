@@ -9,6 +9,7 @@ import {
   type IntervalUnit,
 } from "@/components/scheduled-jobs/form-config"
 import type { ScheduledJobFormErrors, ScheduledJobFormField } from "@/lib/scheduled-jobs/form-validation"
+import { buildIncomingWebhookUrl } from "@/lib/scheduled-jobs/types"
 
 interface UseTriggerOptionsStateArgs {
   /** Whether a repo is currently selected in the composer — drives the
@@ -80,11 +81,10 @@ export function useTriggerOptionsState({ isRepoLess, open }: UseTriggerOptionsSt
     }
   }, [triggerType, incomingToken])
 
-  const incomingWebhookUrl = useMemo(() => {
-    if (!incomingToken) return ""
-    if (typeof window === "undefined") return ""
-    return `${window.location.origin}/wh/${incomingToken}`
-  }, [incomingToken])
+  const incomingWebhookUrl = useMemo(
+    () => buildIncomingWebhookUrl(incomingToken),
+    [incomingToken]
+  )
 
   const handleCopyUrl = () => {
     if (!incomingWebhookUrl) return

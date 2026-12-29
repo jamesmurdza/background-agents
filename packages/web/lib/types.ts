@@ -47,12 +47,6 @@ export interface EnvVar {
   value: string
 }
 
-/** Environment variables for chat and repository levels (for UI state) */
-export interface EnvironmentVariables {
-  chat: EnvVar[]
-  repository: EnvVar[]
-}
-
 // =============================================================================
 // Messages
 // =============================================================================
