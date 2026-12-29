@@ -4,6 +4,7 @@ import { addMinutes, differenceInMinutes } from "date-fns"
 import { prisma } from "@/lib/db/prisma"
 import { logLlmProviderError } from "@/lib/db/activity-log"
 import { UsageLimitError } from "@/lib/db/usage-limit"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 import { INTERACTIVE_HARD_TIMEOUT, SCHEDULED_HARD_TIMEOUT } from "./_lib/constants"
 import { resolveUserRunLimit } from "./_lib/user-run-limit"
@@ -32,11 +33,8 @@ const PREPARED_LAUNCH_TIMEOUT_MS = 2 * 60 * 1000
 // The heavy lifting for each phase lives in ./_lib.
 
 export async function GET(req: Request) {
-  // Verify cron secret (skip auth if not configured, for local development)
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
 
   const daytonaApiKey = process.env.DAYTONA_API_KEY
   if (!daytonaApiKey) {

@@ -10,6 +10,7 @@
  */
 import { Daytona } from "@daytonaio/sdk"
 import { deleteStaleSecrets } from "@background-agents/sandbox-secrets"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 // maxDuration configures the timeout for this Vercel function.
 export const maxDuration = 300
@@ -18,10 +19,8 @@ export const maxDuration = 300
 const UNUSED_MS = 24 * 60 * 60 * 1000
 
 export async function GET(req: Request): Promise<Response> {
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
   const apiKey = process.env.DAYTONA_API_KEY
   if (!apiKey) return Response.json({ skipped: "DAYTONA_API_KEY is not set" })
 

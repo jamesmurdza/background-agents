@@ -1,5 +1,6 @@
 import { Daytona } from "@daytonaio/sdk"
 import { rebuildSnapshot } from "@background-agents/sandbox-image"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 // maxDuration configures the timeout for this Vercel function. Manual,
 // on-demand zero-downtime snapshot rebuild. Not on a cron schedule — trigger
@@ -9,11 +10,8 @@ import { rebuildSnapshot } from "@background-agents/sandbox-image"
 export const maxDuration = 300
 
 export async function POST(req: Request) {
-  // Verify secret (skip auth if not configured, for local development).
-  const secret = process.env.CRON_SECRET
-  if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
 
   const apiKey = process.env.DAYTONA_API_KEY
   if (!apiKey) {
