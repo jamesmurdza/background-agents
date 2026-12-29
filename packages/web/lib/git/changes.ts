@@ -88,7 +88,7 @@ export async function inspectChanges(
 }
 
 /** Split `git diff` output into files. */
-export function parsePatch(patch: string): Omit<ChangedFile, "uncommitted">[] {
+function parsePatch(patch: string): Omit<ChangedFile, "uncommitted">[] {
   const files: Omit<ChangedFile, "uncommitted">[] = []
   for (const block of patch.split(/^(?=diff --git )/m)) {
     if (!block.startsWith("diff --git ")) continue
