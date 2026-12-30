@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@daytonaio/sdk"],
   // Silences turbopack warning since we're using webpack
   turbopack: {},
+  // Next.js 16.5 auto-writes/regenerates an AGENTS.md with AI-agent reading
+  // instructions on every `next dev`/`next build`. This repo already has its
+  // own AGENTS.md (root) with real contribution rules — disable both
+  // generators so `packages/web/AGENTS.md` isn't recreated as noise.
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
 }
 
 export default nextConfig
