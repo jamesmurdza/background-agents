@@ -14,7 +14,7 @@ export const authOptions: NextAuthOptions = {
         clientSecret: process.env.GITHUB_CLIENT_SECRET!,
         authorization: {
           params: {
-            scope: "repo read:user user:email",
+            scope: "repo workflow read:user user:email",
           },
         },
         allowDangerousEmailAccountLinking: true,
