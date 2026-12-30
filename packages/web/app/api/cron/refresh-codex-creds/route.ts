@@ -8,6 +8,7 @@
  */
 import { prisma } from "@/lib/db/prisma"
 import { refreshCodexCredentialForUser } from "@/lib/server/codex-credentials"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 // maxDuration configures the timeout for this Vercel function.
 export const maxDuration = 300
@@ -54,10 +55,8 @@ function tallyOutcome(tally: Tally, outcome: RefreshOutcome): void {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
   // Only users who actually have the credential. Uses the `->` accessor
   // rather than the `?` containment operator: `?` is ambiguous with a driver
   // parameter placeholder inside a Prisma tagged template.

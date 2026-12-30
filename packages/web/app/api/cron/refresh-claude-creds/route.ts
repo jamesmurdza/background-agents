@@ -2,6 +2,7 @@ import {
   refreshCredentials,
   refreshResultToResponse,
 } from "@/lib/server/refresh-claude-credentials"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 // maxDuration configures the timeout for this Vercel function. Daytona's
 // first build of the ccauth image can take a few minutes; after the snapshot
@@ -10,11 +11,8 @@ import {
 export const maxDuration = 300
 
 export async function GET(req: Request) {
-  // Verify cron secret (skip auth if not configured, for local development)
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
 
   // `?force=1` bypasses the skip-while-fresh threshold so a token can be
   // regenerated on demand for testing. The hourly cron never sets it.

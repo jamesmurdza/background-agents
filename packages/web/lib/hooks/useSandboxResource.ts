@@ -9,7 +9,7 @@ export type ResourceStatus = "loading" | "ready" | "stopped" | "expired" | "erro
  * maps it onto the corresponding {@link ResourceStatus}. Use {@link assertSandboxOk}
  * to raise it for you.
  */
-export class SandboxStateError extends Error {
+class SandboxStateError extends Error {
   constructor(public readonly state: Exclude<SandboxState, "ready">) {
     super(state)
     this.name = "SandboxStateError"

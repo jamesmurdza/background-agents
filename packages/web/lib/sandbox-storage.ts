@@ -1,7 +1,7 @@
 import type { Sandbox } from "@daytonaio/sdk"
 import { SandboxOperationError, sandboxErrorDetails } from "@/lib/sandbox-error"
 
-export const MIN_AGENT_FREE_BYTES = 100 * 1024 * 1024
+const MIN_AGENT_FREE_BYTES = 100 * 1024 * 1024
 
 export interface SandboxFilesystemCapacity {
   path: string

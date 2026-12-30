@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma"
 import { recoverStaleClaims } from "@/lib/server/prompt-queue"
 import { dispatchQueuedPrompt } from "@/lib/server/dispatch-queued-prompt"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 export const maxDuration = 300
 
@@ -9,11 +10,8 @@ export const maxDuration = 300
  * server worker can start the next turn after the previous one is finalized.
  */
 export async function GET(req: Request): Promise<Response> {
-  const secret = process.env.CRON_SECRET
-  if ((process.env.NODE_ENV === "production" && !secret) ||
-      (secret && req.headers.get("authorization") !== `Bearer ${secret}`)) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req, { requireInProduction: true })
+  if (unauthorized) return unauthorized
 
   const results = { recovered: 0, started: 0, paused: 0, errors: 0 }
   try {

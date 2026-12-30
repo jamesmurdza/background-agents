@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 import { DAILY_CREDIT_TARGET_USD, usdToMicro } from "@/lib/server/credits"
+import { verifyCronSecret } from "@/lib/server/cron-auth"
 
 /**
  * Daily credit refill.
@@ -36,11 +37,8 @@ export const maxDuration = 60
 const TARGET_MICRO = usdToMicro(DAILY_CREDIT_TARGET_USD)
 
 export async function GET(req: Request) {
-  // Verify cron secret (skip auth if not configured, for local development)
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret && req.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+  const unauthorized = verifyCronSecret(req)
+  if (unauthorized) return unauthorized
 
   // The UTC day is the idempotency key, so it is computed here and passed in
   // rather than read from the database clock: two instances that disagree about

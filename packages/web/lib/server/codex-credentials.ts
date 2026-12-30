@@ -296,7 +296,7 @@ export async function refreshCodexCredentialForUser(
  * credentials. Unset disables the pool entirely — a run with no subscription
  * and no OPENAI_API_KEY then behaves exactly as it did before this existed.
  */
-export function sharedCodexPoolUserId(): string | undefined {
+function sharedCodexPoolUserId(): string | undefined {
   return process.env.CODEX_SHARED_POOL_USER_ID || undefined
 }
 

@@ -1,6 +1,6 @@
 import type { SandboxStorageCapacity } from "./sandbox-storage"
 
-export const STORAGE_WARNING_RATIO = 0.8
+const STORAGE_WARNING_RATIO = 0.8
 export const STORAGE_POLL_INTERVAL_MS = 30_000
 
 /** Warn on the fullest monitored filesystem; do not sum duplicate mounts. */
