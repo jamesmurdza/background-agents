@@ -7,7 +7,7 @@ import { inspect } from "node:util"
 import { describe, expect, it } from "vitest"
 import { redactToken } from "../src/auth.js"
 import { clone, fetch, fetchBranch, pull, push } from "../src/commands.js"
-import { GitAuthError, GitError, GitNotFoundError } from "../src/errors.js"
+import { GitAuthError, GitError, GitNotFoundError, isWorkflowScopeError } from "../src/errors.js"
 import type { SandboxProcess } from "../src/types.js"
 
 const TOKEN = "gho_exampleToken1234567890abcdef"
@@ -67,5 +67,22 @@ describe("errors from authenticated commands", () => {
   it("leaves text alone without a token", () => {
     expect(redactToken("fatal: no token here", "")).toBe("fatal: no token here")
     expect(redactToken("fatal: no token here", undefined)).toBe("fatal: no token here")
+  })
+})
+
+describe("isWorkflowScopeError", () => {
+  it("detects GitHub refusing a push over the missing workflow scope", () => {
+    const output =
+      "To https://github.com/owner/repo.git\n ! [remote rejected] HEAD -> main (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)"
+    expect(isWorkflowScopeError(output)).toBe(true)
+  })
+
+  it("is case-insensitive", () => {
+    expect(isWorkflowScopeError("REFUSING TO ALLOW AN OAUTH APP ... WITHOUT `WORKFLOW` SCOPE")).toBe(true)
+  })
+
+  it("does not flag unrelated push failures", () => {
+    expect(isWorkflowScopeError("! [rejected] main -> main (non-fast-forward)")).toBe(false)
+    expect(isWorkflowScopeError("fatal: could not read Username")).toBe(false)
   })
 })

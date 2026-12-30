@@ -13,6 +13,7 @@ import { useTurnPhaseLabel } from "@/lib/hooks/useTurnPhaseLabel"
 import { isSandboxRecoveryFailure, isSandboxStorageFailure, latestFailedAssistant, persistedProviderFailure, persistedSecretsFailureCount, secretsReportUrl, timeLimitMessage, unsupportedModelFailure } from "@/lib/turn-error-presentation"
 import { TURN_SECRETS_UNAVAILABLE_MESSAGE } from "@/lib/secrets-failure"
 import { useToastStore } from "@/lib/stores/toast-store"
+import { signInWithGitHub } from "@/lib/auth-utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -99,6 +100,14 @@ export function ChatMessageList({
   // entry. At most one is ever outstanding (see clearPushFailureMessages).
   const forcePushFailure = chat.messages.find(
     (message) => message.isError && message.metadata?.action === "force-push"
+  )
+
+  // A push rejected because the GitHub OAuth token lacks the `workflow`
+  // scope (needed to touch .github/workflows/*) — force-pushing the same
+  // token can't fix this, so it gets its own banner pointing at reauth
+  // instead. Same dedup rule as force-push (see clearPushFailureMessages).
+  const reauthorizeGithubFailure = chat.messages.find(
+    (message) => message.isError && message.metadata?.action === "reauthorize-github"
   )
 
   // A merge attempted from a sandbox not checked out on the target branch
@@ -407,6 +416,30 @@ export function ChatMessageList({
                   {git.actionLoading ? "Rebasing…" : "Rebase"}
                 </button>{" "}
                 onto {rebaseSuggestion.linkBranch ? `"${rebaseSuggestion.linkBranch}"` : "it"} before merging.
+              </span>
+            </div>
+          )}
+          {reauthorizeGithubFailure && (
+            <div
+              data-testid="reauthorize-github-warning"
+              role="status"
+              className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                {reauthorizeGithubFailure.content.replace(
+                  /\s*Reauthorize GitHub to grant the `workflow` permission and try again\.?$/,
+                  ""
+                )}{" "}
+                <button
+                  type="button"
+                  data-testid="reauthorize-github-action"
+                  onClick={() => signInWithGitHub()}
+                  className="underline underline-offset-2 hover:no-underline cursor-pointer"
+                >
+                  Reauthorize GitHub
+                </button>{" "}
+                to grant the <code>workflow</code> permission and try again.
               </span>
             </div>
           )}

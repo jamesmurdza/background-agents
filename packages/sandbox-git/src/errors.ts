@@ -81,6 +81,21 @@ export function isNonFastForwardError(output: string): boolean {
 }
 
 /**
+ * Check if output indicates GitHub rejected the push because the OAuth
+ * token lacks the `workflow` scope (required to create/update files under
+ * `.github/workflows/`). Retrying or force-pushing can't fix this — the
+ * user has to reauthorize GitHub to mint a token with the broader scope.
+ */
+export function isWorkflowScopeError(output: string): boolean {
+  const lower = output.toLowerCase()
+  return (
+    lower.includes("workflow` scope") ||
+    lower.includes("without the `workflow` scope") ||
+    (lower.includes("oauth app") && lower.includes("workflow"))
+  )
+}
+
+/**
  * Create appropriate error from git command failure
  */
 export function createGitError(

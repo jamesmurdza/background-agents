@@ -55,7 +55,7 @@ export interface EnvVar {
 export type MessageType = "chat" | "git-operation" | "error"
 
 /** Action types for git-operation messages */
-export type MessageAction = "force-push" | "view-pr" | "view-branch" | "rebase"
+export type MessageAction = "force-push" | "view-pr" | "view-branch" | "rebase" | "reauthorize-github"
 
 /** Metadata for git-operation messages */
 export interface MessageMetadata {

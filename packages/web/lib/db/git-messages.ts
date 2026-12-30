@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { nanoid } from "nanoid"
 import { isGitHubApiError } from "@background-agents/common"
+import { isWorkflowScopeError } from "@background-agents/sandbox-git"
 import { prisma } from "@/lib/db/prisma"
 
 /**
@@ -8,7 +9,7 @@ import { prisma } from "@/lib/db/prisma"
  * Used to provide action hints for the frontend (e.g., making "force push" clickable).
  */
 export interface GitOperationMetadata {
-  action?: "force-push" | "view-pr" | "view-branch" | "rebase"
+  action?: "force-push" | "view-pr" | "view-branch" | "rebase" | "reauthorize-github"
   prUrl?: string
   prNumber?: number
 }
@@ -72,15 +73,20 @@ export async function createGitOperationMessage(
 }
 
 /**
- * Record an auto-push failure, offering a clickable "force push" recovery.
+ * Record an auto-push failure, offering a clickable recovery action: "force
+ * push" for most failures, or "reauthorize GitHub" when the error is GitHub
+ * refusing the push because the OAuth token lacks the `workflow` scope
+ * (required to touch `.github/workflows/*`) — force-pushing the same token
+ * can't fix that, only a fresh grant of the scope can (see
+ * {@link isWorkflowScopeError}).
  *
  * Idempotent by design: auto-push runs from several places that can fire for the
  * same completed turn — every open SSE stream (reconnects / multiple tabs) plus
  * the cron lifecycle finalizer. Left unguarded they each append their own
  * "Push failed" line and spam the history with identical errors. So we skip
  * creating a new one when the chat's most recent git-operation message is
- * already an unresolved push failure; a later success (which clears these, see
- * {@link clearPushFailureMessages}) re-arms it.
+ * already an unresolved push failure of the same kind; a later success (which
+ * clears these, see {@link clearPushFailureMessages}) re-arms it.
  *
  * Returns the created message, or null when a duplicate was suppressed.
  */
@@ -88,32 +94,35 @@ export async function createPushFailedMessage(
   chatId: string,
   error: string
 ): Promise<GitOperationMessageResponse | null> {
+  const action = isWorkflowScopeError(error) ? "reauthorize-github" : "force-push"
+
   const latest = await prisma.message.findFirst({
     where: { chatId, messageType: "git-operation" },
     orderBy: { timestamp: "desc" },
     select: { isError: true, metadata: true },
   })
   const latestMeta = latest?.metadata as GitOperationMetadata | null
-  if (latest?.isError && latestMeta?.action === "force-push") {
+  if (latest?.isError && latestMeta?.action === action) {
     // The outstanding failure is still the newest git-operation message —
     // don't stack another identical one on top of it.
     return null
   }
 
-  return createGitOperationMessage(
-    chatId,
-    `Push failed: ${error}. You can force push to overwrite the remote history.`,
-    true,
-    { action: "force-push" }
-  )
+  const content =
+    action === "reauthorize-github"
+      ? `Push failed: ${error}. Reauthorize GitHub to grant the \`workflow\` permission and try again.`
+      : `Push failed: ${error}. You can force push to overwrite the remote history.`
+
+  return createGitOperationMessage(chatId, content, true, { action })
 }
 
 /**
  * Remove any outstanding "Push failed" messages for a chat.
  *
  * Called when a push finally lands (successful auto-push or an explicit force
- * push) so the now-stale failure — and its dangling "force push" link — is
- * replaced by the success message rather than lingering above it.
+ * push) so the now-stale failure — and its dangling "force push"/"reauthorize
+ * GitHub" link — is replaced by the success message rather than lingering
+ * above it.
  */
 export async function clearPushFailureMessages(chatId: string): Promise<void> {
   await prisma.message.deleteMany({
@@ -121,7 +130,10 @@ export async function clearPushFailureMessages(chatId: string): Promise<void> {
       chatId,
       messageType: "git-operation",
       isError: true,
-      metadata: { path: ["action"], equals: "force-push" },
+      OR: [
+        { metadata: { path: ["action"], equals: "force-push" } },
+        { metadata: { path: ["action"], equals: "reauthorize-github" } },
+      ],
     },
   })
 }
