@@ -120,7 +120,7 @@ describe("parseElizaLine", () => {
       }),
       mappings
     )
-    expect(event).toEqual({ type: "tool_end", output: "File written successfully" })
+    expect(event).toEqual({ type: "tool_end", output: "File written successfully", toolCallId: "toolu_abc" })
   })
 
   it("parses tool_result error", () => {
@@ -141,7 +141,7 @@ describe("parseElizaLine", () => {
       }),
       mappings
     )
-    expect(event).toEqual({ type: "tool_end", output: "Error: Permission denied" })
+    expect(event).toEqual({ type: "tool_end", output: "Error: Permission denied", toolCallId: "toolu_abc" })
   })
 
   it("parses result success event", () => {

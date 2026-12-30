@@ -144,14 +144,14 @@ export function parseCodexLine(
     } else {
       input = undefined
     }
-    return createToolStartEvent(name, input, toolMappings)
+    return createToolStartEvent(name, input, toolMappings, it.id)
   }
 
   // Item completed - tool/action result (current Codex schema)
   if (json.type === "item.completed" && json.item) {
     const it = json.item
     if (it.type === "command_execution" && it.aggregated_output !== undefined) {
-      return { type: "tool_end", output: it.aggregated_output }
+      return { type: "tool_end", output: it.aggregated_output, toolCallId: it.id }
     }
     if (it.type === "mcp_tool_call") {
       let output: string | undefined
@@ -160,7 +160,7 @@ export function parseCodexLine(
       } else if (it.result) {
         output = JSON.stringify(it.result)
       }
-      return { type: "tool_end", output }
+      return { type: "tool_end", output, toolCallId: it.id }
     }
     // file_change: emit tool_start then tool_end (Codex only sends item.completed)
     if (it.type === "file_change" && it.changes && it.changes.length > 0) {
@@ -171,8 +171,8 @@ export function parseCodexLine(
         content: null,
       }
       return [
-        createToolStartEvent("write", input, toolMappings),
-        { type: "tool_end", output: JSON.stringify(it.changes) },
+        createToolStartEvent("write", input, toolMappings, it.id),
+        { type: "tool_end", output: JSON.stringify(it.changes), toolCallId: it.id },
       ]
     }
     return null

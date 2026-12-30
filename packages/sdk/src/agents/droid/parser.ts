@@ -23,6 +23,8 @@ import { matchPlainTextErrorLine, resolveAgentError } from "../../utils/errors"
 
 interface DroidEvent {
   type?: string
+  /** Tool call id on tool_call and tool_result events. */
+  id?: string
   subtype?: string
   role?: string
   text?: string
@@ -63,12 +65,12 @@ export function parseDroidLine(
 
     case "tool_call":
       if (json.toolName) {
-        return createToolStartEvent(json.toolName, json.parameters, toolMappings)
+        return createToolStartEvent(json.toolName, json.parameters, toolMappings, json.id)
       }
       return null
 
     case "tool_result":
-      return { type: "tool_end", output: stringifyToolResult(json.value) }
+      return { type: "tool_end", output: stringifyToolResult(json.value), toolCallId: json.id }
 
     // Successful end. `completion.finalText` is NOT new text — it's a verbatim
     // echo of the assistant `message` events we already streamed (verified against

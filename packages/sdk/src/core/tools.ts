@@ -100,7 +100,8 @@ export function stringifyToolResult(value: unknown): string | undefined {
 export function createToolStartEvent(
   name: string,
   rawInput: unknown,
-  agentMappings: Record<string, string> = {}
+  agentMappings: Record<string, string> = {},
+  toolCallId?: string
 ): ToolStartEvent {
   const normalizedName = normalizeToolName(name, agentMappings)
   const normalizedInput = normalizeToolInput(normalizedName, rawInput)
@@ -109,5 +110,6 @@ export function createToolStartEvent(
     type: "tool_start",
     name: normalizedName,
     input: normalizedInput,
+    toolCallId,
   }
 }

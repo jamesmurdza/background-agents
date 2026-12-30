@@ -127,7 +127,7 @@ describe("parseGeminiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_start", name: "shell", input: { command: "echo hi" } })
+    expect(event).toEqual({ type: "tool_start", name: "shell", input: { command: "echo hi" }, toolCallId: "xyz789" })
   })
 
   it("parses tool_result event (current format) with output", () => {
@@ -143,7 +143,7 @@ describe("parseGeminiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_end", output: "hello.txt" })
+    expect(event).toEqual({ type: "tool_end", output: "hello.txt", toolCallId: "abc123" })
   })
 
   it("parses tool_result with no output (empty string) as undefined output", () => {
@@ -153,7 +153,7 @@ describe("parseGeminiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_end", output: undefined })
+    expect(event).toEqual({ type: "tool_end", output: undefined, toolCallId: "noop" })
   })
 
   it("returns null for unknown event types", () => {

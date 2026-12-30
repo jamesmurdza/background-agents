@@ -48,6 +48,7 @@ interface CommandCodeAgentEvent {
   /** text_delta */
   delta?: string
   /** tool_* */
+  toolCallId?: string
   toolName?: string
   input?: unknown
   result?: unknown
@@ -90,19 +91,19 @@ function parseAgentEvent(
     // tool_running frame repeats the name without the input, so ignore that one.
     case "tool_queued":
       return event.toolName
-        ? createToolStartEvent(event.toolName, event.input, toolMappings)
+        ? createToolStartEvent(event.toolName, event.input, toolMappings, event.toolCallId)
         : null
 
     case "tool_completed":
-      return { type: "tool_end", output: stringifyToolResult(event.result) }
+      return { type: "tool_end", output: stringifyToolResult(event.result), toolCallId: event.toolCallId }
 
     case "tool_errored":
-      return { type: "tool_end", output: stringifyToolResult(event.error) }
+      return { type: "tool_end", output: stringifyToolResult(event.error), toolCallId: event.toolCallId }
 
     // The permission engine refused the call: no result ever arrives, so close
     // the tool card here or the UI leaves it spinning for the rest of the turn.
     case "tool_denied":
-      return { type: "tool_end", output: "Tool call denied" }
+      return { type: "tool_end", output: "Tool call denied", toolCallId: event.toolCallId }
 
     // Stash, don't emit: the run continues to its result line (see the header).
     case "run_error":

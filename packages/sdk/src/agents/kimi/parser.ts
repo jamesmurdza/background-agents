@@ -63,7 +63,7 @@ export function parseKimiLine(
 
   // Tool result line.
   if (json.role === "tool") {
-    return { type: "tool_end", output: json.content }
+    return { type: "tool_end", output: json.content, toolCallId: json.tool_call_id }
   }
 
   // Assistant turn: optional text content followed by zero or more tool calls.
@@ -76,7 +76,7 @@ export function parseKimiLine(
       const name = call.function?.name
       if (!name) continue
       const input = safeJsonParse<unknown>(call.function?.arguments ?? "") ?? {}
-      events.push(createToolStartEvent(name, input, toolMappings))
+      events.push(createToolStartEvent(name, input, toolMappings, call.id))
     }
     if (events.length === 0) return null
     return events.length === 1 ? events[0] : events

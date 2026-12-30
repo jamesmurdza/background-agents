@@ -208,6 +208,7 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
   let pendingText = ""
   let pendingToolCalls: ToolCall[] = []
   const allToolCalls: ToolCall[] = []
+  const toolCallsById = new Map<string, ToolCall>()
   let allContent = ""
 
   for (const event of events) {
@@ -237,16 +238,21 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
       const toolCall: ToolCall = { tool, summary, fullSummary, filePath, filePaths }
       pendingToolCalls.push(toolCall)
       allToolCalls.push(toolCall)
+      if (toolEvent.toolCallId) toolCallsById.set(toolEvent.toolCallId, toolCall)
     } else if (event.type === "tool_end") {
       const toolEndEvent = event as ToolEndEvent
       const rawOutput = toolEndEvent.output
-      // Attach output to the last tool call if one exists and output is non-empty
-      if (rawOutput && rawOutput.trim() && allToolCalls.length > 0) {
+      // Parallel calls can finish in any order, so match the output to its call
+      // by id. Agents that send no id fall back to the latest call.
+      const toolCall = toolEndEvent.toolCallId
+        ? toolCallsById.get(toolEndEvent.toolCallId)
+        : allToolCalls[allToolCalls.length - 1]
+      if (toolCall && rawOutput && rawOutput.trim()) {
         let output = rawOutput.trim()
         if (output.length > TOOL_OUTPUT_MAX_CHARS) {
           output = output.slice(0, TOOL_OUTPUT_MAX_CHARS) + "\n... (output truncated)"
         }
-        allToolCalls[allToolCalls.length - 1].output = output
+        toolCall.output = output
       }
     }
   }

@@ -229,7 +229,7 @@ export function parsePiLine(
   // Tool execution start
   if (json.type === "tool_execution_start") {
     const toolName = json.toolName ?? "unknown"
-    return createToolStartEvent(toolName, json.args, toolMappings)
+    return createToolStartEvent(toolName, json.args, toolMappings, json.toolCallId)
   }
 
   // Tool execution update - partial results (emit as tool_delta)
@@ -243,7 +243,7 @@ export function parsePiLine(
 
   // Tool execution end
   if (json.type === "tool_execution_end") {
-    return { type: "tool_end", output: stringifyToolResult(json.result) }
+    return { type: "tool_end", output: stringifyToolResult(json.result), toolCallId: json.toolCallId }
   }
 
   // message_end / turn_end carry the assistant message. On a provider failure Pi
