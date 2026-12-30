@@ -241,7 +241,7 @@ export function parseGeminiLine(
     }
     // Store the normalized name so tool_result can reference it (not strictly needed but aids debugging)
     ;(context.state.pendingToolIds as Record<string, string>)[json.tool_id] = name
-    return createToolStartEvent(name, json.parameters, toolMappings)
+    return createToolStartEvent(name, json.parameters, toolMappings, json.tool_id)
   }
 
   // tool_result: the tool invocation completed, contains stdout/stderr in output.
@@ -254,7 +254,7 @@ export function parseGeminiLine(
     const output = typeof json.output === "string" && json.output.trim()
       ? json.output.trim()
       : undefined
-    return { type: "tool_end", output }
+    return { type: "tool_end", output, toolCallId: json.tool_id }
   }
 
   // ── Legacy Gemini streaming format ────────────────────────────────────────

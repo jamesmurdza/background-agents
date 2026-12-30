@@ -277,7 +277,7 @@ export function parseCopilotLine(
       return null
     }
     const args = ev.data?.arguments ?? ev.arguments
-    return createToolStartEvent(name, args, toolMappings)
+    return createToolStartEvent(name, args, toolMappings, ev.data?.toolCallId ?? ev.callId)
   }
 
   // ─── Tool result ──────────────────────────────────────────
@@ -295,7 +295,7 @@ export function parseCopilotLine(
       return null
     }
     const output = ev.data?.result?.content ?? ev.result ?? ev.output
-    return { type: "tool_end", output }
+    return { type: "tool_end", output, toolCallId: callId }
   }
 
   // ─── MCP server auth failure ─────────────────────────────

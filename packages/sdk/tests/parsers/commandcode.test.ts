@@ -62,7 +62,7 @@ describe("parseCommandCodeLine", () => {
         mappings,
         ctx
       )
-    ).toEqual({ type: "tool_start", name: "read", input: { file_path: "/repo/index.ts" } })
+    ).toEqual({ type: "tool_start", name: "read", input: { file_path: "/repo/index.ts" }, toolCallId: "t1" })
 
     // tool_running repeats the name without the input — dropping it is what
     // keeps a single tool call from opening two cards.
@@ -87,7 +87,7 @@ describe("parseCommandCodeLine", () => {
         mappings,
         createContext()
       )
-    ).toEqual({ type: "tool_start", name: "shell", input: { command: "ls" } })
+    ).toEqual({ type: "tool_start", name: "shell", input: { command: "ls" }, toolCallId: "t2" })
   })
 
   it("closes the tool on completion, error and denial", () => {
@@ -98,7 +98,7 @@ describe("parseCommandCodeLine", () => {
         mappings,
         ctx
       )
-    ).toEqual({ type: "tool_end", output: "3 matches" })
+    ).toEqual({ type: "tool_end", output: "3 matches", toolCallId: "t1" })
 
     expect(
       parseCommandCodeLine(
@@ -106,7 +106,7 @@ describe("parseCommandCodeLine", () => {
         mappings,
         ctx
       )
-    ).toEqual({ type: "tool_end", output: "no such file" })
+    ).toEqual({ type: "tool_end", output: "no such file", toolCallId: "t1" })
 
     expect(
       parseCommandCodeLine(
@@ -114,7 +114,7 @@ describe("parseCommandCodeLine", () => {
         mappings,
         ctx
       )
-    ).toEqual({ type: "tool_end", output: "Tool call denied" })
+    ).toEqual({ type: "tool_end", output: "Tool call denied", toolCallId: "t1" })
   })
 
   it("ends the turn on the result line without replaying finalText", () => {

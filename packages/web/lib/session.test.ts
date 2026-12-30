@@ -1,10 +1,11 @@
 /**
- * Unit tests for buildSystemPrompt.
+ * Unit tests for buildSystemPrompt and buildContentBlocks.
  *
- * Pure function — no mocks needed.
+ * Pure functions — no mocks needed.
  */
 import { describe, it, expect } from "vitest"
-import { buildSystemPrompt } from "./session"
+import type { Event } from "@background-agents/sdk"
+import { buildContentBlocks, buildSystemPrompt } from "./session"
 import type { SkillCatalogEntry } from "./session"
 
 describe("buildSystemPrompt", () => {
@@ -106,5 +107,57 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("Never use the AskUserQuestion tool")
     expect(prompt).toContain("numbered list of questions")
     expect(prompt).toContain("finish your turn")
+  })
+})
+
+describe("buildContentBlocks tool output", () => {
+  const start = (command: string, toolCallId?: string): Event => ({
+    type: "tool_start",
+    name: "shell",
+    input: { command },
+    toolCallId,
+  })
+  const end = (output: string | undefined, toolCallId?: string): Event => ({
+    type: "tool_end",
+    output,
+    toolCallId,
+  })
+  const outputs = (events: Event[]) =>
+    buildContentBlocks(events).toolCalls.map((t) => [t.summary, t.output])
+
+  it("puts each output on its own call when parallel calls finish out of order", () => {
+    const events = [
+      start("lint", "a"),
+      start("types", "b"),
+      start("tests", "c"),
+      end("tests output", "c"),
+      { type: "token", text: "One done. " } as Event,
+      end("lint output", "a"),
+      end("types output", "b"),
+    ]
+    const expected = [
+      ["Bash: lint", "lint output"],
+      ["Bash: types", "types output"],
+      ["Bash: tests", "tests output"],
+    ]
+    expect(outputs(events)).toEqual(expected)
+    // The blocks the chat renders carry the same outputs, not just the flat list.
+    const rendered = buildContentBlocks(events).contentBlocks.flatMap((b) =>
+      b.type === "tool_calls" ? b.toolCalls.map((t) => [t.summary, t.output]) : []
+    )
+    expect(rendered).toEqual(expected)
+  })
+
+  it("drops an output whose call was never shown instead of guessing a row", () => {
+    expect(outputs([start("lint", "a"), end("hidden output", "z")])).toEqual([
+      ["Bash: lint", undefined],
+    ])
+  })
+
+  it("falls back to the latest call when the agent sends no ids", () => {
+    expect(outputs([start("lint"), end("lint output"), start("types"), end("types output")])).toEqual([
+      ["Bash: lint", "lint output"],
+      ["Bash: types", "types output"],
+    ])
   })
 })

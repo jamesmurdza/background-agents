@@ -63,7 +63,7 @@ export interface ToolInputMap {
 }
 
 /** Tool start event – discriminated by name for typed input */
-export type ToolStartEvent =
+export type ToolStartEvent = (
   | { type: "tool_start"; name: "write"; input?: WriteToolInput }
   | { type: "tool_start"; name: "read"; input?: ReadToolInput }
   | { type: "tool_start"; name: "edit"; input?: EditToolInput }
@@ -71,6 +71,10 @@ export type ToolStartEvent =
   | { type: "tool_start"; name: "grep"; input?: GrepToolInput }
   | { type: "tool_start"; name: "shell"; input?: ShellToolInput }
   | { type: "tool_start"; name: string; input?: unknown }
+) & {
+  /** The CLI's id for this call, repeated on its tool_end */
+  toolCallId?: string
+}
 
 /** Tool delta event - partial input being streamed to a tool */
 export interface ToolDeltaEvent {
@@ -83,6 +87,8 @@ export interface ToolEndEvent {
   type: "tool_end"
   /** Tool result/output when provided by the CLI */
   output?: string
+  /** Id of the call this result belongs to, when the CLI provides one */
+  toolCallId?: string
 }
 
 /** End event - indicates the message/turn is complete */

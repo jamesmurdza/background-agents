@@ -92,7 +92,7 @@ export function parseElizaLine(
           events.push({ type: "token", text: block.text })
         }
         if (block.type === "tool_use" && block.name) {
-          events.push(createToolStartEvent(block.name, block.input, toolMappings))
+          events.push(createToolStartEvent(block.name, block.input, toolMappings, block.id))
         }
       }
 
@@ -113,7 +113,7 @@ export function parseElizaLine(
         const output = block.is_error
           ? `Error: ${block.content}`
           : block.content
-        return { type: "tool_end", output }
+        return { type: "tool_end", output, toolCallId: block.tool_use_id }
       }
     }
     return null

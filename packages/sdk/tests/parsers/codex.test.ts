@@ -99,6 +99,7 @@ describe("parseCodexLine", () => {
         type: "tool_start",
         name: "shell",
         input: { command: "ls -la" },
+        toolCallId: "1",
       })
     })
 
@@ -107,7 +108,7 @@ describe("parseCodexLine", () => {
         '{"type": "item.started", "item": {"id": "1", "type": "file_change"}}',
         mappings
       )
-      expect(event).toEqual({ type: "tool_start", name: "write", input: {} })
+      expect(event).toEqual({ type: "tool_start", name: "write", input: {}, toolCallId: "1" })
     })
 
     it("parses item.started mcp_tool_call, mapping the tool name and passing through arguments", () => {
@@ -119,6 +120,7 @@ describe("parseCodexLine", () => {
         type: "tool_start",
         name: "read",
         input: { file_path: "foo.ts" },
+        toolCallId: "1",
       })
     })
 
@@ -127,7 +129,7 @@ describe("parseCodexLine", () => {
         '{"type": "item.completed", "item": {"id": "1", "type": "command_execution", "aggregated_output": "total 0\\n"}}',
         mappings
       )
-      expect(event).toEqual({ type: "tool_end", output: "total 0\n" })
+      expect(event).toEqual({ type: "tool_end", output: "total 0\n", toolCallId: "1" })
     })
 
     it("parses item.completed mcp_tool_call result text as tool_end", () => {
@@ -135,7 +137,7 @@ describe("parseCodexLine", () => {
         '{"type": "item.completed", "item": {"id": "1", "type": "mcp_tool_call", "result": {"content": [{"type": "text", "text": "ok"}]}}}',
         mappings
       )
-      expect(event).toEqual({ type: "tool_end", output: "ok" })
+      expect(event).toEqual({ type: "tool_end", output: "ok", toolCallId: "1" })
     })
 
     it("falls back to JSON.stringify for an mcp_tool_call result with no content", () => {
@@ -146,6 +148,7 @@ describe("parseCodexLine", () => {
       expect(event).toEqual({
         type: "tool_end",
         output: JSON.stringify({ structured_content: { ok: true } }),
+        toolCallId: "1",
       })
     })
 
@@ -159,10 +162,12 @@ describe("parseCodexLine", () => {
           type: "tool_start",
           name: "write",
           input: { file_path: "a.ts", kind: "add", content: null },
+          toolCallId: "1",
         },
         {
           type: "tool_end",
           output: JSON.stringify([{ path: "a.ts", kind: "add" }]),
+          toolCallId: "1",
         },
       ])
     })

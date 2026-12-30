@@ -26,6 +26,7 @@ interface ClaudeAssistantMessage {
     content: Array<{
       type: "text" | "tool_use"
       text?: string
+      id?: string
       name?: string
       input?: unknown
     }>
@@ -49,6 +50,7 @@ interface ClaudeResult {
 
 interface ClaudeToolUse {
   type: "tool_use"
+  id?: string
   name: string
   input?: unknown
 }
@@ -126,7 +128,7 @@ export function parseClaudeLine(
           return { type: "token", text: block.text }
         }
         if (block.type === "tool_use" && block.name) {
-          return createToolStartEvent(block.name, block.input, toolMappings)
+          return createToolStartEvent(block.name, block.input, toolMappings, block.id)
         }
       }
     }
@@ -135,19 +137,19 @@ export function parseClaudeLine(
 
   // Tool use event
   if (json.type === "tool_use" && "name" in json) {
-    return createToolStartEvent(json.name, json.input, toolMappings)
+    return createToolStartEvent(json.name, json.input, toolMappings, json.id)
   }
 
   // Tool result (standalone)
   if (json.type === "tool_result") {
-    return { type: "tool_end", output: toolResultOutput(json) }
+    return { type: "tool_end", output: toolResultOutput(json), toolCallId: json.tool_use_id }
   }
 
   // Tool result inside user message
   if (json.type === "user" && json.message?.content) {
     for (const block of json.message.content) {
       if (block.type === "tool_result") {
-        return { type: "tool_end", output: toolResultOutput(block) }
+        return { type: "tool_end", output: toolResultOutput(block), toolCallId: block.tool_use_id }
       }
     }
   }

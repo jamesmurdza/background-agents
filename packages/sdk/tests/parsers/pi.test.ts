@@ -91,6 +91,7 @@ describe("parsePiLine", () => {
       type: "tool_start",
       name: "shell",
       input: { command: "ls -la" },
+      toolCallId: "tool_123",
     })
   })
 
@@ -110,6 +111,7 @@ describe("parsePiLine", () => {
       type: "tool_start",
       name: "read",
       input: { file_path: "/path/to/file.ts" },
+      toolCallId: "tool_456",
     })
   })
 
@@ -123,7 +125,7 @@ describe("parsePiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_start", name: "unknown", input: {} })
+    expect(event).toEqual({ type: "tool_start", name: "unknown", input: {}, toolCallId: "tool_789" })
   })
 
   it("parses tool_execution_update event with string result", () => {
@@ -186,7 +188,7 @@ describe("parsePiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_end", output: "command output" })
+    expect(event).toEqual({ type: "tool_end", output: "command output", toolCallId: "tool_123" })
   })
 
   it("parses tool_execution_end event with object result", () => {
@@ -201,7 +203,7 @@ describe("parsePiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_end", output: '{"lines":100}' })
+    expect(event).toEqual({ type: "tool_end", output: '{"lines":100}', toolCallId: "tool_123" })
   })
 
   it("parses tool_execution_end event without result", () => {
@@ -215,7 +217,7 @@ describe("parsePiLine", () => {
       mappings,
       ctx
     )
-    expect(event).toEqual({ type: "tool_end" })
+    expect(event).toEqual({ type: "tool_end", toolCallId: "tool_123" })
   })
 
   it("parses agent_end event", () => {

@@ -72,6 +72,7 @@ describe("parseCopilotLine", () => {
     expect(event).toMatchObject({
       type: "tool_start",
       name: "shell",
+      toolCallId: "call_001",
     })
   })
 
@@ -117,6 +118,7 @@ describe("parseCopilotLine", () => {
     expect(event).toEqual({
       type: "tool_end",
       output: "main.go\nREADME.md",
+      toolCallId: "call_001",
     })
   })
 
@@ -279,7 +281,7 @@ describe("parseCopilotLine", () => {
       mappings,
       ctx
     )
-    expect(endEvent).toEqual({ type: "tool_end", output: "file.ts\n" })
+    expect(endEvent).toEqual({ type: "tool_end", output: "file.ts\n", toolCallId: "call_sh_001" })
   })
 
   // ─── assistant.message_delta ───────────────────────────────────────────────

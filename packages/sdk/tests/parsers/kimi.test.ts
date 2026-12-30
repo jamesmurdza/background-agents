@@ -25,14 +25,14 @@ describe("parseKimiLine", () => {
     )
     expect(event).toEqual([
       { type: "token", text: "Hi" },
-      { type: "tool_start", name: "shell", input: { command: "ls" } },
+      { type: "tool_start", name: "shell", input: { command: "ls" }, toolCallId: "Bash_0" },
     ])
   })
 
   it("emits tool_end from a tool result line", () => {
     expect(
       parseKimiLine('{"role":"tool","tool_call_id":"Bash_0","content":"ok"}', mappings)
-    ).toEqual({ type: "tool_end", output: "ok" })
+    ).toEqual({ type: "tool_end", output: "ok", toolCallId: "Bash_0" })
   })
 
   it("emits session + end from the resume_hint meta line", () => {

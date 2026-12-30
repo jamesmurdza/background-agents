@@ -264,9 +264,9 @@ const session = await getSession(
 |-------|-------------|--------|
 | `session` | Session started | `id: string` |
 | `token` | Streamed text | `text: string` |
-| `tool_start` | Tool invoked | `name: string`, `input?: unknown` |
+| `tool_start` | Tool invoked | `name: string`, `input?: unknown`, `toolCallId?: string` |
 | `tool_delta` | Tool streaming | `text: string` |
-| `tool_end` | Tool finished | `output?: string` |
+| `tool_end` | Tool finished | `output?: string`, `toolCallId?: string` (matches its `tool_start`) |
 | `end` | Task complete | `error?: string` |
 | `agent_crashed` | Process crashed | `message?: string`, `output?: string` |
 
@@ -274,9 +274,9 @@ const session = await getSession(
 type Event =
   | { type: "session"; id: string }
   | { type: "token"; text: string }
-  | { type: "tool_start"; name: string; input?: unknown }
+  | { type: "tool_start"; name: string; input?: unknown; toolCallId?: string }
   | { type: "tool_delta"; text: string }
-  | { type: "tool_end"; output?: string }
+  | { type: "tool_end"; output?: string; toolCallId?: string }
   | { type: "end"; error?: string }
   | { type: "agent_crashed"; message?: string; output?: string }
 ```

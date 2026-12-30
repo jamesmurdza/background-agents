@@ -75,7 +75,7 @@ describe("parseClaudeLine", () => {
       '{"type": "tool_result", "tool_use_id": "tool_123"}',
       mappings
     )
-    expect(event).toEqual({ type: "tool_end" })
+    expect(event).toEqual({ type: "tool_end", toolCallId: "tool_123" })
   })
 
   it("parses result event", () => {
