@@ -33,7 +33,7 @@ export interface ChatContextValue {
   addMessage: (message: Message) => void
 
   // Queue operations
-  enqueueMessage: (message: string, agent?: string, model?: string, reasoningEffort?: string) => void
+  enqueueMessage: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => Promise<boolean>
   removeQueuedMessage: (id: string) => void
   resumeQueue: () => void
 

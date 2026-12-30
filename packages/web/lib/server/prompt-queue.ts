@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db/prisma"
 import type { QueuedMessage } from "@/lib/types"
 
 export type QueueItem = Pick<QueuedPrompt,
-  "id" | "clientId" | "content" | "agent" | "model" | "reasoningEffort" | "lastError" | "position" | "userMessageId" | "status"
+  "id" | "clientId" | "content" | "agent" | "model" | "reasoningEffort" | "uploadedFiles" | "lastError" | "position" | "userMessageId" | "status"
 >
 
 export function toQueuedMessage(item: QueueItem): QueuedMessage {
@@ -18,6 +18,7 @@ export function toQueuedMessage(item: QueueItem): QueuedMessage {
     agent: item.agent,
     model: item.model,
     reasoningEffort: item.reasoningEffort ?? undefined,
+    uploadedFiles: (item.uploadedFiles as string[] | null) ?? undefined,
     lastError: item.lastError ?? undefined,
   }
 }
@@ -28,6 +29,8 @@ export interface QueueInput {
   agent: string
   model: string
   reasoningEffort?: string
+  /** Sandbox paths of attachments, already uploaded. */
+  uploadedFiles?: string[]
 }
 
 export class QueueIdConflict extends Error {
@@ -36,8 +39,11 @@ export class QueueIdConflict extends Error {
   }
 }
 
-/** One idempotent insert, with the FIFO position allocated by the chat row. */
-export async function enqueuePrompt(chatId: string, input: QueueInput): Promise<QueuedPrompt> {
+/**
+ * One idempotent insert, with the FIFO position allocated by the chat row.
+ * Queueing a prompt also resumes a paused queue, unless `resume` is false.
+ */
+export async function enqueuePrompt(chatId: string, input: QueueInput, { resume = true } = {}): Promise<QueuedPrompt> {
   return prisma.$transaction(async (tx) => {
     // Serialize inserts for this chat before checking clientId.
     // Otherwise two tabs can both observe no row and one gets a unique-key
@@ -56,7 +62,7 @@ export async function enqueuePrompt(chatId: string, input: QueueInput): Promise<
 
     const chat = await tx.chat.update({
       where: { id: chatId },
-      data: { queueSequence: { increment: 1 }, queuePaused: false },
+      data: { queueSequence: { increment: 1 }, ...(resume && { queuePaused: false }) },
       select: { queueSequence: true },
     })
     return tx.queuedPrompt.create({
@@ -68,6 +74,7 @@ export async function enqueuePrompt(chatId: string, input: QueueInput): Promise<
         agent: input.agent,
         model: input.model,
         reasoningEffort: input.reasoningEffort === "default" ? null : input.reasoningEffort,
+        uploadedFiles: input.uploadedFiles,
         userMessageId: randomUUID(),
         assistantMessageId: randomUUID(),
       },

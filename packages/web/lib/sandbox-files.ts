@@ -2,8 +2,8 @@
  * File upload helpers for an existing sandbox.
  *
  * Split out of lib/sandbox.ts (which focuses on sandbox lifecycle) since
- * these are a self-contained concern used only by the message send path and
- * sandbox recovery.
+ * these are a self-contained concern used by the message send path and the
+ * prompt queue.
  */
 
 import type { Daytona } from "@daytonaio/sdk"

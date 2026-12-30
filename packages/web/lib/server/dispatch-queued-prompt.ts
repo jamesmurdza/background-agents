@@ -22,6 +22,7 @@ export async function dispatchQueuedPrompt(chatId: string, userId: string): Prom
         assistantMessageId: claimed.assistantMessageId,
       },
       files: [],
+      uploadedFiles: (claimed.uploadedFiles as string[] | null) ?? undefined,
       claimedPromptId: claimed.id,
     })
     if (response.ok) return "started"

@@ -295,8 +295,10 @@ export type ChatStatus =
    *  running in the background; recovery: refresh the chat history (Reload). */
   | "disconnected"
 
-/** A message that the user submitted while the agent was busy. Files are not persisted. */
+/** A message that the user submitted while the agent was busy. */
 export interface QueuedMessage {
+  /** Attachments: file names while saving, then their paths in the sandbox. */
+  uploadedFiles?: string[]
   reasoningEffort?: string
   id: string
   content: string

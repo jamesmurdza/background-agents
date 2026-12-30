@@ -44,6 +44,8 @@ interface SendTurnArgs {
   chatId: string
   payload: MessagePayload
   files: File[]
+  /** Sandbox paths of attachments that were uploaded when the prompt was queued. */
+  uploadedFiles?: string[]
   /** Set only after a queue worker atomically reserves this chat and prompt. */
   claimedPromptId?: string
 }
@@ -54,7 +56,7 @@ interface SendTurnArgs {
  * persistence identical instead of teaching the cron a second send path.
  */
 export async function sendChatTurn({
-  userId, chatId, payload, files, claimedPromptId,
+  userId, chatId, payload, files, uploadedFiles = [], claimedPromptId,
 }: SendTurnArgs): Promise<Response> {
   const chat = await getChatWithAuth(chatId, userId)
   if (!chat) return notFound("Chat not found")
@@ -134,7 +136,7 @@ export async function sendChatTurn({
     if (pull instanceof Response) return pull
     const { pullConflictNote } = pull
 
-    let uploadedFilePaths: string[] = []
+    let uploadedFilePaths = uploadedFiles
     if (files.length > 0) {
       try {
         uploadedFilePaths = await uploadFilesToSandbox(sandbox, PATHS.UPLOADS_DIR, files)

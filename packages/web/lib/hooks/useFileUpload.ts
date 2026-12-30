@@ -47,6 +47,8 @@ interface UseFileUploadReturn {
   removeFile: (id: string) => void
   /** Clear all pending files */
   clearFiles: () => void
+  /** Put back files whose message couldn't be sent */
+  restoreFiles: (files: PendingFile[]) => void
   /** Clear the error message */
   clearError: () => void
   /** Set the preview file (for modal) */
@@ -226,6 +228,14 @@ export function useFileUpload(options: UseFileUploadOptions = {}): UseFileUpload
   }, [])
 
   /**
+   * Put back files whose message couldn't be sent. They were validated when added.
+   */
+  const restoreFiles = useCallback((files: PendingFile[]) => {
+    setPendingFiles(prev => [...files, ...prev])
+    files.forEach(({ file, id }) => readFileContent(file, id))
+  }, [readFileContent])
+
+  /**
    * Clear the error message
    */
   const clearError = useCallback(() => {
@@ -335,6 +345,7 @@ export function useFileUpload(options: UseFileUploadOptions = {}): UseFileUpload
     addFiles,
     removeFile,
     clearFiles,
+    restoreFiles,
     clearError,
     setPreviewFile,
     handleDragOver,

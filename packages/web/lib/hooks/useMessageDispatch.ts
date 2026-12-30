@@ -80,7 +80,7 @@ export interface MessageDispatch {
     reasoningEffort?: string
   ) => Promise<void>
   stopAgent: () => Promise<void>
-  enqueueMessage: (content: string, agent?: string, model?: string, reasoningEffort?: string) => void
+  enqueueMessage: (content: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => Promise<boolean>
   removeQueuedMessage: (id: string) => void
   resumeQueue: () => void
 }

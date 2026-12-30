@@ -30,6 +30,8 @@ vi.mock("./agent-env", () => ({ buildAgentEnv: async () => ({}) }))
 vi.mock("@/lib/agent-session", () => ({ createBackgroundAgentSession: async () => ({ backgroundSessionId: launch.nextId, start: launch.start }) }))
 
 import { prisma } from "@/lib/db/prisma"
+import { dispatchQueuedPrompt } from "@/lib/server/dispatch-queued-prompt"
+import { enqueuePrompt } from "@/lib/server/prompt-queue"
 import { sendChatTurn } from "./send-turn"
 import { SandboxSecretsPreparationError } from "@background-agents/sandbox-secrets"
 import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
@@ -86,4 +88,17 @@ it.skipIf(!process.env.DATABASE_URL)("runs a file-only message on its uploaded f
   expect((await sendChatTurn({ userId, chatId: chat.id, payload: sent, files: [file] })).status).toBe(200)
   expect(launch.start).toHaveBeenCalledWith("Uploaded files:\n- /home/daytona/uploads/shot.png", undefined)
   expect(await prisma.message.findUniqueOrThrow({ where: { id: sent.userMessageId } })).toMatchObject({ content: "", uploadedFiles: ["/home/daytona/uploads/shot.png"] })
+})
+
+it.skipIf(!process.env.DATABASE_URL)("starts a queued prompt with the files it was queued with", async () => {
+  launch.start.mockClear()
+  launch.upload.mockClear()
+  launch.nextId = randomUUID()
+  const chat = await prisma.chat.create({ data: { userId, repo: "__new__", status: "ready", sandboxId: "isolated-test" } })
+  const uploadedFiles = ["/home/daytona/uploads/shot.png"]
+  const queued = await enqueuePrompt(chat.id, { clientId: randomUUID(), content: "What is this?", agent: "eliza", model: "eliza-classic-1.0", uploadedFiles })
+  expect(await dispatchQueuedPrompt(chat.id, userId)).toBe("started")
+  expect(launch.upload).not.toHaveBeenCalled()
+  expect(launch.start).toHaveBeenCalledWith("What is this?\n\n---\nUploaded files:\n- /home/daytona/uploads/shot.png", undefined)
+  expect(await prisma.message.findUniqueOrThrow({ where: { id: queued.userMessageId } })).toMatchObject({ content: "What is this?", uploadedFiles })
 })

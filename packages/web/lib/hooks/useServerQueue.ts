@@ -45,7 +45,7 @@ function localItem(chatId: string, id: string) {
 function restoreDraft(chatId: string, content: string) {
   const store = useChatSyncStore.getState()
   const newerDraft = store.localChatState.drafts[chatId]
-  store.setDraftText(chatId, newerDraft ? `${content}\n\n${newerDraft}` : content)
+  store.setDraftText(chatId, [content, newerDraft].filter(Boolean).join("\n\n"))
 }
 
 /**
@@ -54,7 +54,7 @@ function restoreDraft(chatId: string, content: string) {
  */
 export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: UseServerQueueOptions) {
   const queryClient = useQueryClient()
-  const enqueueTail = useRef<Map<string, Promise<void>>>(new Map())
+  const enqueueTail = useRef<Map<string, Promise<unknown>>>(new Map())
   const refreshes = useRef<Map<string, Promise<Awaited<ReturnType<typeof fetchPromptQueue>>>>>(new Map())
   const resuming = useRef<Set<string>>(new Set())
 
@@ -105,13 +105,18 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
     return () => window.clearInterval(timer)
   }, [currentChat?.id, isHydrated, isAuthenticated, refreshQueue, wakeQueuedPrompt])
 
-  const enqueueMessage = useCallback((content: string, agent?: string, model?: string, reasoningEffort?: string) => {
-    if (!currentChat || currentChat.id.startsWith("draft-")) return
+  /**
+   * Resolves to false when the prompt couldn't be saved. The text is then back
+   * in the draft; the caller still has the files.
+   */
+  const enqueueMessage = useCallback(async (content: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]): Promise<boolean> => {
+    if (!currentChat || currentChat.id.startsWith("draft-")) return false
     const chatId = currentChat.id
     const selectedAgent = agent ?? currentChat.agent ?? "opencode"
     const selectedModel = model ?? currentChat.model ?? getDefaultModelForAgent(selectedAgent as Agent, null)
     const item: QueuedMessage = {
       id: crypto.randomUUID(), content, agent: selectedAgent, model: selectedModel, reasoningEffort, pendingSync: true,
+      uploadedFiles: files?.length ? files.map((file) => file.name) : undefined,
       sendImmediately: currentChat.status === "ready" && !currentChat.backgroundSessionId && !currentChat.queuedMessages?.length,
     }
     updateLocalQueue(chatId, (items) => [...items, item])
@@ -120,12 +125,12 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
     // receives, but cannot know which of two concurrent requests was typed first.
     const previous = enqueueTail.current.get(chatId) ?? Promise.resolve()
     const task = previous.then(async () => {
-      if (!localItem(chatId, item.id)) return // Removed before it was sent.
+      if (!localItem(chatId, item.id)) return true // Removed before it was sent.
       let saved: QueuedMessage
       try {
         saved = await enqueuePromptApi(chatId, {
           clientId: item.id, content, agent: selectedAgent, model: selectedModel, reasoningEffort,
-        })
+        }, files)
       } catch (error) {
         console.error("[queue] Failed to save queued prompt:", error)
         // A lost response can still have saved it. Check the queue once before
@@ -133,14 +138,14 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
         const queue = await refreshQueue(chatId).catch(() => undefined)
         const removed = !localItem(chatId, item.id)
         updateLocalQueue(chatId, (items) => items.filter((entry) => entry.id !== item.id))
-        if (removed || queue?.queuedMessages.some((queued) => queued.clientId === item.id)) return
+        if (removed || queue?.queuedMessages.some((queued) => queued.clientId === item.id)) return true
         restoreDraft(chatId, content)
         useToastStore.getState().addToast({
           title: "Could not queue your prompt",
           body: queue ? "It's back in the message box so you can send it again." : "It's back in the message box. Check the queue before sending it again.",
           chatId,
         })
-        return
+        return false
       }
       updateLocalQueue(chatId, (items) => items.map((entry) => entry.id === item.id ? { ...entry, userMessageId: saved.userMessageId } : entry))
       wakeQueuedPrompt(chatId)
@@ -152,14 +157,17 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
       } catch (error) {
         console.error("[queue] Failed to refresh after saving a prompt:", error)
       }
+      return true
     }).catch((error) => {
       // Keep the chain alive so later prompts from this tab still go out.
       console.error("[queue] Unexpected error while queueing a prompt:", error)
+      return true
     })
     enqueueTail.current.set(chatId, task)
     void task.finally(() => {
       if (enqueueTail.current.get(chatId) === task) enqueueTail.current.delete(chatId)
     })
+    return task
   }, [currentChat, refreshQueue, wakeQueuedPrompt])
 
   const removeQueuedMessage = useCallback((id: string) => {

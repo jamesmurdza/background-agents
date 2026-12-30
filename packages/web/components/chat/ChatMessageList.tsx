@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react"
-import { MoreHorizontal, GitBranchPlus, Trash2, ArrowDown, AlertTriangle } from "lucide-react"
+import { MoreHorizontal, GitBranchPlus, Trash2, ArrowDown, AlertTriangle, FileText } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { basename } from "@/lib/format"
 import type { Chat, Agent } from "@/lib/types"
 import type { GitContextValue } from "@/lib/contexts/GitContext"
 import { ErrorBanner } from "./ErrorBanner"
@@ -196,7 +197,7 @@ export function ChatMessageList({
           {pending && (
             <div data-testid="pending-submission">
               <MessageBubble
-                message={{ id: pending.userMessageId ?? pending.id, role: "user", content: pending.content, timestamp: 0 }}
+                message={{ id: pending.userMessageId ?? pending.id, role: "user", content: pending.content, uploadedFiles: pending.uploadedFiles, timestamp: 0 }}
                 isMobile={isMobile}
               />
             </div>
@@ -525,7 +526,13 @@ export function ChatMessageList({
                   className="flex items-center gap-2 px-3 py-1.5 border-b border-border/40 last:border-b-0"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="truncate text-sm text-foreground/80">{m.content}</div>
+                    {m.content && <div className="truncate text-sm text-foreground/80">{m.content}</div>}
+                    {!!m.uploadedFiles?.length && (
+                      <div className="flex items-center gap-1 text-[13px] text-muted-foreground">
+                        <FileText className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{m.uploadedFiles.map(basename).join(", ")}</span>
+                      </div>
+                    )}
                     {m.lastError && <div className="break-words text-xs text-destructive">Paused: {m.lastError}</div>}
                   </div>
                   <DropdownMenu>
@@ -538,7 +545,8 @@ export function ChatMessageList({
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="min-w-[180px]">
-                      {git.canBranch && (
+                      {/* A new chat gets its own sandbox, without these files. */}
+                      {git.canBranch && !m.uploadedFiles?.length && (
                         <DropdownMenuItem
                           onClick={() => git.handleBranchQueuedMessage(m.id, m.content, m.agent, m.model, m.reasoningEffort)}
                         >
