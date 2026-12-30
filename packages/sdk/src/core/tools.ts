@@ -20,6 +20,7 @@ export type CanonicalToolName =
   | "shell"
   | "web_search"
   | "user_file"
+  | "subagent"
 
 /**
  * Normalize a provider-specific tool name to canonical form.
@@ -101,7 +102,8 @@ export function createToolStartEvent(
   name: string,
   rawInput: unknown,
   agentMappings: Record<string, string> = {},
-  toolCallId?: string
+  toolCallId?: string,
+  parentToolCallId?: string
 ): ToolStartEvent {
   const normalizedName = normalizeToolName(name, agentMappings)
   const normalizedInput = normalizeToolInput(normalizedName, rawInput)
@@ -111,5 +113,6 @@ export function createToolStartEvent(
     name: normalizedName,
     input: normalizedInput,
     toolCallId,
+    parentToolCallId,
   }
 }

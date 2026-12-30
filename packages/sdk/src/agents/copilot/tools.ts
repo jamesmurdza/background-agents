@@ -30,4 +30,6 @@ export const COPILOT_TOOL_MAPPINGS: Record<string, string> = {
   // Content search
   grep: "grep",
   grep_search: "grep",
+  // Subagents
+  task: "subagent",
 }

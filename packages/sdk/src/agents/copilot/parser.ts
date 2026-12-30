@@ -34,6 +34,8 @@ interface CopilotBaseEvent {
   type: string
   /** When true, event is internal (reasoning/narration) and should not be shown */
   ephemeral?: boolean
+  /** Set on everything a subagent does */
+  agentId?: string
   [key: string]: unknown
 }
 
@@ -174,6 +176,9 @@ const STREAMED_MESSAGE_IDS_KEY = "copilot_streamed_message_ids"
  */
 const TASK_COMPLETE_KEY = "copilot_task_complete"
 
+/** Prefix + agentId holds the id of the `task` call that started that subagent. */
+const SUBAGENT_CALL_KEY = "copilot_subagent_call_"
+
 function getSuppressedIds(context: ParseContext): Set<string> {
   if (!context.state[SUPPRESSED_IDS_KEY]) {
     context.state[SUPPRESSED_IDS_KEY] = new Set<string>()
@@ -197,6 +202,21 @@ export function parseCopilotLine(
     const ev = json as CopilotSessionStart
     return { type: "session", id: ev.sessionId ?? "" }
   }
+
+  // ─── Subagents ────────────────────────────────────────────
+  if (json.type === "subagent.started" && context) {
+    const { toolCallId, executionMode } = json.data as { toolCallId: string; executionMode?: string }
+    context.state[SUBAGENT_CALL_KEY + json.agentId] = toolCallId
+    // In the background, the `task` call returns as soon as the subagent starts.
+    if (executionMode === "background") getSuppressedIds(context).add(toolCallId)
+    return null
+  }
+  if (json.type === "subagent.completed" || json.type === "subagent.failed") {
+    return { type: "tool_end", toolCallId: (json.data as { toolCallId: string }).toolCallId }
+  }
+  // Skip what a subagent writes, so it doesn't end up in the main agent's
+  // answer. Its report still arrives as the result of the `task` call.
+  if (json.agentId && json.type.startsWith("assistant.message")) return null
 
   // ─── Text streaming ───────────────────────────────────────
   // @github/copilot wraps content in data.deltaContent.
@@ -277,7 +297,8 @@ export function parseCopilotLine(
       return null
     }
     const args = ev.data?.arguments ?? ev.arguments
-    return createToolStartEvent(name, args, toolMappings, ev.data?.toolCallId ?? ev.callId)
+    const parentId = context?.state[SUBAGENT_CALL_KEY + ev.agentId] as string | undefined
+    return createToolStartEvent(name, args, toolMappings, ev.data?.toolCallId ?? ev.callId, parentId)
   }
 
   // ─── Tool result ──────────────────────────────────────────

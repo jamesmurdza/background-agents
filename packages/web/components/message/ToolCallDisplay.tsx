@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronDown, ChevronRight, Terminal, FileText, Search, LucideIcon } from "lucide-react"
+import { Bot, ChevronDown, ChevronRight, Terminal, FileText, Search, LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { ContentBlock, ToolCall } from "@/lib/types"
 
@@ -67,23 +67,77 @@ function splitToolSummary(summary: string): { prefix: string; linkText: string }
 
 interface ToolCallGroupProps {
   toolCalls: ToolCall[]
+  /** Show this subagent's steps instead of the main agent's calls. */
+  parentId?: string
+  isStreaming?: boolean
   onOpenFile?: (filePath: string) => void
   isMobile?: boolean
 }
 
-export function ToolCallGroup({ toolCalls, isMobile = false, onOpenFile }: ToolCallGroupProps) {
+export function ToolCallGroup({ parentId, ...group }: ToolCallGroupProps) {
+  const { isMobile = false, onOpenFile } = group
+  const toolCalls = group.toolCalls.filter((tool) => tool.parentId === parentId)
   if (toolCalls.length === 0) return null
 
   return (
     <div>
-      {toolCalls.map((tool, index) => (
-        <ToolCallRow
-          key={`${tool.tool}-${tool.summary}-${index}`}
-          tool={tool}
-          isMobile={isMobile}
-          onOpenFile={onOpenFile}
-        />
-      ))}
+      {toolCalls.map((tool, index) => {
+        const key = `${tool.tool}-${tool.summary}-${index}`
+        return tool.tool === "Subagent"
+          ? <SubagentBox key={key} tool={tool} {...group} />
+          : <ToolCallRow key={key} tool={tool} isMobile={isMobile} onOpenFile={onOpenFile} />
+      })}
+    </div>
+  )
+}
+
+/** A subagent's task and status, with the steps it ran inside. */
+function SubagentBox({ tool, ...group }: ToolCallGroupProps & { tool: ToolCall }) {
+  const { toolCalls, isStreaming, isMobile, onOpenFile } = group
+  const [expanded, setExpanded] = useState(false)
+  const steps = toolCalls.filter((step) => tool.id && step.parentId === tool.id)
+  const canExpand = steps.length > 0 || !!tool.output
+  const working = isStreaming && !tool.done
+  const Chevron = expanded ? ChevronDown : ChevronRight
+  const iconSize = isMobile ? "h-4 w-4" : "h-3 w-3"
+
+  return (
+    <div data-testid="subagent" className={cn("py-1 text-muted-foreground", isMobile ? "text-sm" : "text-[13px]")}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={!canExpand}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="flex min-w-0 items-center gap-1.5 rounded-md border border-border px-2 py-0.5 enabled:cursor-pointer enabled:hover:bg-accent"
+        >
+          <Bot className={cn("shrink-0", iconSize)} />
+          <span className="truncate text-foreground">{splitToolSummary(tool.summary).linkText}</span>
+          {canExpand && <Chevron className={cn("shrink-0", iconSize)} />}
+        </button>
+        <span className="shrink-0 italic">{tool.done ? "Done" : working ? "Working" : "Stopped"}</span>
+      </div>
+
+      {/* The latest step, so it's clear what the subagent is doing */}
+      {working && !expanded && steps.length > 0 && (
+        <div className="relative ml-7 before:absolute before:-left-4 before:top-0 before:h-3 before:w-2.5 before:rounded-bl before:border-b before:border-l before:border-border">
+          <ToolCallRow key={steps.length} tool={steps[steps.length - 1]} isMobile={isMobile} onOpenFile={onOpenFile} />
+        </div>
+      )}
+
+      {expanded && (
+        <div className={cn("mt-1 pl-3 border-l-2 border-border", isMobile ? "ml-5" : "ml-4")}>
+          {steps.length > 0 && <ToolCallGroup {...group} parentId={tool.id} />}
+          {tool.output && (
+            <pre className={cn(
+              "mt-1 font-mono whitespace-pre-wrap overflow-x-auto max-w-full mobile-scroll",
+              isMobile ? "text-xs max-h-64" : "text-[11px] max-h-48"
+            )}>
+              {tool.output}
+            </pre>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -74,6 +74,8 @@ export type ToolStartEvent = (
 ) & {
   /** The CLI's id for this call, repeated on its tool_end */
   toolCallId?: string
+  /** For a step a subagent ran: the toolCallId of the call that started the subagent */
+  parentToolCallId?: string
 }
 
 /** Tool delta event - partial input being streamed to a tool */

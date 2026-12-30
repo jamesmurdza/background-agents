@@ -32,6 +32,7 @@ const TOOL_NAME_MAP: Record<string, string> = {
   glob: "Glob",
   grep: "Grep",
   user_file: "SendUserFile",
+  subagent: "Subagent",
 }
 
 function mapToolName(sdkTool: string): string {
@@ -186,6 +187,9 @@ function getToolDetail(toolName: string, input: unknown): ToolDetailResult {
   if (mappedName === "Grep" && inp.pattern) {
     return { summary: String(inp.pattern) }
   }
+  if (mappedName === "Subagent" && inp.description) {
+    return { summary: String(inp.description) }
+  }
 
   return { summary: "" }
 }
@@ -236,6 +240,12 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
       const summary = detail ? `${tool}: ${detail}` : tool
       const fullSummary = fullDetail ? `${tool}: ${fullDetail}` : undefined
       const toolCall: ToolCall = { tool, summary, fullSummary, filePath, filePaths }
+      if (tool === "Subagent") toolCall.id = toolEvent.toolCallId
+      // Only link a step to a subagent in the same block. If the main agent has
+      // written text since, the step stays a normal row below that text.
+      toolCall.parentId = pendingToolCalls.find(
+        (call) => call.id && call.id === toolEvent.parentToolCallId
+      )?.id
       pendingToolCalls.push(toolCall)
       allToolCalls.push(toolCall)
       if (toolEvent.toolCallId) toolCallsById.set(toolEvent.toolCallId, toolCall)
@@ -247,6 +257,7 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
       const toolCall = toolEndEvent.toolCallId
         ? toolCallsById.get(toolEndEvent.toolCallId)
         : allToolCalls[allToolCalls.length - 1]
+      if (toolCall?.tool === "Subagent") toolCall.done = true
       if (toolCall && rawOutput && rawOutput.trim()) {
         let output = rawOutput.trim()
         if (output.length > TOOL_OUTPUT_MAX_CHARS) {
