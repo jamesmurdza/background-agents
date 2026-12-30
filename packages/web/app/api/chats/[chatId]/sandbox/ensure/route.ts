@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db/prisma"
 import { ensureSandboxRunning } from "@/lib/sandbox"
 import { sandboxErrorDetails } from "@/lib/sandbox-error"
 import { sanitizeInitialResources } from "@/lib/sandbox-resources"
+import { autoPushChat } from "@/lib/git/auto-push"
+import { PATHS } from "@/lib/constants"
 import {
   requireAuth,
   isAuthError,
@@ -30,12 +32,15 @@ import {
  * two routes are behaviorally identical, `recreate` just gives the preview
  * panel a URL matching its "recreate" mental model.
  *
- * Body: {} or { resources?: { memory?: number; disk?: number }, releaseDraftCreating?: boolean }
+ * Body: {} or { resources?: { memory?: number; disk?: number }, releaseDraftCreating?: boolean, publishBranch?: boolean }
  *   (chatId comes from the route param). `resources` only takes effect when a
  *   fresh sandbox is actually being created (ignored when reusing an existing
  *   one) and only for admins — see `sanitizeInitialResources`.
  *   `releaseDraftCreating` flips the "creating" status a just-materialized
  *   draft was created with to "ready" once the sandbox is up.
+ *   `publishBranch` pushes the chat's branch to GitHub (the same push that ends
+ *   every agent turn), so /merge, /rebase and /pr run straight from a new chat
+ *   behave exactly as they would after a first message.
  * Responses:
  *   200 { sandboxId, previewUrlPattern, branch }
  *   404 — chat not found / not owned by caller
@@ -71,6 +76,18 @@ export async function POST(
         { error: "SANDBOX_NOT_FOUND", message: "Sandbox not found. GitHub re-authentication required to recreate." },
         { status: 410 }
       )
+    }
+
+    if (body?.publishBranch === true && !isNewRepo && ensured.branch) {
+      // autoPushChat records its own "Push failed" chat message; the git action
+      // that asked for this push then fails with its own message too.
+      await autoPushChat({
+        sandbox: ensured.sandbox,
+        repoPath: `${PATHS.SANDBOX_HOME}/${ensured.repoName}`,
+        chatId,
+        userId: auth.userId,
+        branch: ensured.branch,
+      })
     }
 
     // A draft materialized for this request is created as "creating" so the

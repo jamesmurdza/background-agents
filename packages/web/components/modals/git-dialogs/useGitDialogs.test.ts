@@ -234,3 +234,111 @@ describe("pending git actions", () => {
     expect(dialogs.actionLoading).toBe(false)
   })
 })
+
+describe("git commands on a new chat", () => {
+  const DRAFT: Chat = {
+    ...makeChat("draft"), id: "draft-1", repo: "owner/repo", baseBranch: "feature-x",
+    branch: null, sandboxId: null, displayName: null,
+  }
+  const CREATED: Chat = { ...DRAFT, id: "real", status: "creating" }
+  const READY: Chat = { ...CREATED, branch: "agent/real", sandboxId: "sandbox-real", status: "ready" }
+  const prepare = vi.fn<[draftId: string, onChatCreated: (chatId: string) => void], Promise<boolean>>()
+
+  function DraftProbe({ chat }: { chat: Chat | null }) {
+    dialogs = useGitDialogs({
+      chat, chats: [READY, CHAT_B], updateChatById: vi.fn(),
+      isDraftChatId: (id) => id === DRAFT.id, prepareDraftChat: prepare,
+    })
+    return null
+  }
+  const render = (chat: Chat | null) => act(async () => root.render(createElement(DraftProbe, { chat })))
+  const openers = { merge: "setMergeOpen", rebase: "setRebaseOpen", pr: "setPROpen" } as const
+  const submit = (type: keyof typeof openers) =>
+    type === "merge" ? dialogs.handleMerge() : type === "rebase" ? dialogs.handleRebase() : dialogs.handleCreatePR()
+  const sent = (type: keyof typeof openers) => type === "pr"
+    ? mocks.fetch.mock.calls.filter(([url]) => url === "/api/github/pr").map(([, init]) => JSON.parse(init.body))
+    : mocks.git.mock.calls.map(([request]) => request).filter((request) => request.action === type)
+
+  beforeEach(() => {
+    mocks.fetch.mockImplementation(async (url: string) => url === "/api/github/pr"
+      ? Response.json({})
+      : Response.json({ branches: [{ name: "main" }, { name: "feature-x" }] }))
+  })
+
+  // The selection can switch to the real chat before or after prepareDraftChat
+  // reports its id, depending on when React renders the store update.
+  it.each([
+    ["merge", "selection first"], ["rebase", "selection first"], ["pr", "selection first"],
+    ["rebase", "id first"],
+  ] as const)("%s opens at once and runs on the chat's new branch once it is ready (%s)", async (type, order) => {
+    const ready = deferred<boolean>()
+    let onChatCreated!: (chatId: string) => void
+    prepare.mockImplementation((_draftId, created) => { onChatCreated = created; return ready.promise })
+
+    await render(DRAFT)
+    await act(async () => dialogs[openers[type]](true))
+    expect(dialogs[`${type}Open`]).toBe(true)
+    expect(dialogs.sourceLabel).toBe("Untitled")
+    expect(dialogs.selectedBranch).toBe("feature-x")
+    await act(async () => dialogs.setSelectedBranch("main"))
+
+    let action!: Promise<void>
+    await act(async () => { action = submit(type) })
+    expect(prepare).toHaveBeenCalledWith(DRAFT.id, expect.any(Function))
+
+    if (order === "selection first") {
+      await render(CREATED)
+      await act(async () => onChatCreated(CREATED.id))
+    } else {
+      await act(async () => onChatCreated(CREATED.id))
+      await render(CREATED)
+    }
+    expect(dialogs[`${type}Open`]).toBe(true)
+    expect(dialogs.actionLoading).toBe(true)
+    expect(sent(type)).toEqual([])
+
+    await render(READY)
+    await act(async () => {
+      ready.resolve(true)
+      await action
+    })
+
+    const expected = type === "pr"
+      ? { head: READY.branch, base: "main", chatId: READY.id }
+      : { chatId: READY.id, sandboxId: READY.sandboxId, currentBranch: READY.branch, targetBranch: "main" }
+    expect(sent(type)).toEqual([expect.objectContaining(expected)])
+    expect(dialogs[`${type}Open`]).toBe(false)
+    expect(dialogs.actionLoading).toBe(false)
+  })
+
+  it("does not run the action after leaving the new chat while it is being prepared", async () => {
+    const ready = deferred<boolean>()
+    prepare.mockImplementation((_draftId, created) => { created(CREATED.id); return ready.promise })
+    await render(DRAFT)
+    await act(async () => dialogs.setRebaseOpen(true))
+    let action!: Promise<void>
+    await act(async () => { action = dialogs.handleRebase() })
+    await render(CREATED)
+    await render(CHAT_B)
+    await act(async () => {
+      ready.resolve(true)
+      await action
+    })
+    await render(READY)
+
+    expect(sent("rebase")).toEqual([])
+    expect(dialogs.rebaseOpen).toBe(false)
+    expect(dialogs.actionLoading).toBe(false)
+  })
+
+  it("closes the dialog without running the action when the chat can't be prepared", async () => {
+    prepare.mockResolvedValue(false)
+    await render(DRAFT)
+    await act(async () => dialogs.setRebaseOpen(true))
+    await act(async () => dialogs.handleRebase())
+
+    expect(sent("rebase")).toEqual([])
+    expect(dialogs.rebaseOpen).toBe(false)
+    expect(dialogs.actionLoading).toBe(false)
+  })
+})

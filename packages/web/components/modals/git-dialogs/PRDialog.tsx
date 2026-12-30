@@ -67,7 +67,7 @@ export function PRDialog({ open, onClose, gitDialogs, chat, isMobile = false }: 
             <div>
               <DialogLabel isMobile={isMobile}>From chat</DialogLabel>
               <DialogReadonlyField isMobile={isMobile}>
-                {gitDialogs.branchName ? gitDialogs.branchLabel(gitDialogs.branchName) : "No chat"}
+                {gitDialogs.sourceLabel}
               </DialogReadonlyField>
             </div>
 

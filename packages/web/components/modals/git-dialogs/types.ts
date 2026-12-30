@@ -37,6 +37,16 @@ export interface UseGitDialogsOptions {
   setOnConflictStateChange?: (
     callback: ((state: RebaseConflictState) => void) | null
   ) => void
+  /** Whether a chat id belongs to a draft (new chat with no DB row yet). */
+  isDraftChatId?: (chatId: string | null) => boolean
+  /**
+   * Turn a draft into a real chat whose new branch is on GitHub — the same
+   * state a chat is in after its first message. Submitting merge/rebase/PR on
+   * a draft runs this first, then the normal action on the real chat. Must
+   * call `onChatCreated` with the real id as soon as the chat row exists
+   * (the selection switches to it then). Resolves false on failure.
+   */
+  prepareDraftChat?: (draftId: string, onChatCreated: (chatId: string) => void) => Promise<boolean>
 }
 
 export interface UseGitDialogsResult {
@@ -71,6 +81,8 @@ export interface UseGitDialogsResult {
 
   // Current branch info
   branchName: string
+  /** Display text for the source branch ("Untitled" on a new chat that has no branch yet). */
+  sourceLabel: string
   /** Resolve a branch → chat display name, for use in the dialog UI. */
   branchLabel: (branch: string) => string
 

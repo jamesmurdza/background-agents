@@ -74,7 +74,7 @@ export function GitBranchDialog({
         <div>
           <DialogLabel isMobile={isMobile}>{config.sourceLabel}</DialogLabel>
           <DialogReadonlyField isMobile={isMobile}>
-            {gitDialogs.branchName ? gitDialogs.branchLabel(gitDialogs.branchName) : "No chat"}
+            {gitDialogs.sourceLabel}
           </DialogReadonlyField>
         </div>
 

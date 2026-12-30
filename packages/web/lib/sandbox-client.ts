@@ -161,7 +161,11 @@ export async function materializeDraftChat(
  */
 export async function ensureSandboxForChat(
   chatId: string,
-  queryClient: QueryClient
+  queryClient: QueryClient,
+  options?: {
+    /** Push the chat's branch to GitHub, as the end of a first turn would (see the ensure route). */
+    publishBranch?: boolean
+  }
 ): Promise<EnsuredDraftSandbox | null> {
   try {
     const res = await fetch(`/api/chats/${chatId}/sandbox/ensure`, {
@@ -169,7 +173,7 @@ export async function ensureSandboxForChat(
       headers: { "Content-Type": "application/json" },
       // Every caller materialized the chat as "creating" (materializeDraftChat);
       // the server resolves that to "ready" once the sandbox is up.
-      body: JSON.stringify({ releaseDraftCreating: true }),
+      body: JSON.stringify({ releaseDraftCreating: true, publishBranch: options?.publishBranch === true }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -204,7 +208,7 @@ export async function ensureSandboxForChat(
  * on it while it was still a draft" — the env vars (`pendingEnvironmentVariables`)
  * and MCP servers (`pendingMcpServers`) on `DraftChatConfig`. Every caller that
  * materializes a draft (opening the Terminal panel, invoking /merge, /rebase,
- * or /pr on a draft chat — see app/page.tsx's `ensureChatReadyForGitCommand`)
+ * or /pr on a draft chat — see app/page.tsx's `prepareDraftForGitCommand`)
  * needs this same translation from `draftChatConfig` into the
  * `PendingEnv`/`PendingMcp` shapes `materializeDraftChat` expects, so it's
  * centralized here instead of duplicated per caller.

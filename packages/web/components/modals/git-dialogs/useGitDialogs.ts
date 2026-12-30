@@ -11,18 +11,34 @@ import { callSandboxGit } from "./api"
 // useGitDialogs Hook
 // ============================================================================
 
+/** A merge/rebase/PR submitted on a new chat, waiting for that chat to be ready. */
+interface DraftCommand {
+  type: "merge" | "rebase" | "pr"
+  draftId: string
+  /** The real chat's id, once the draft has been turned into one. */
+  chatId: string | null
+  /** True once the real chat has a sandbox and its branch is on GitHub. */
+  ready: boolean
+  targetBranch: string
+  squash: boolean
+  descriptionType: PRDescriptionType
+}
+
 export function useGitDialogs({
   chat,
   chats,
   updateChatById,
   refetchMessages,
   setOnConflictStateChange,
+  isDraftChatId,
+  prepareDraftChat,
 }: UseGitDialogsOptions): UseGitDialogsResult {
   const chatId = chat?.id ?? ""
   const branchName = chat?.branch ?? ""
   const baseBranch = chat?.baseBranch ?? ""
   const sandboxId = chat?.sandboxId ?? ""
   const repo = chat?.repo ?? ""
+  const isDraft = Boolean(chatId && isDraftChatId?.(chatId))
 
   // A new visit gets a new identity even when navigating A -> B -> A. Old
   // callbacks must never open a dialog or submit an action on a later visit.
@@ -66,10 +82,24 @@ export function useGitDialogs({
   const [dialog, setDialog] = useState<{ type: GitDialogType; chatId: string } | null>(null)
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
-  const mergeOpen = dialog?.chatId === chatId && dialog.type === "merge"
-  const rebaseOpen = dialog?.chatId === chatId && dialog.type === "rebase"
-  const prOpen = dialog?.chatId === chatId && dialog.type === "pr"
-  const squashOpen = dialog?.chatId === chatId && dialog.type === "squash"
+
+  // A merge/rebase/PR submitted on a new chat waits here while the draft
+  // becomes a real chat (see prepareDraftChat). Creating the chat changes the
+  // selected chat id, so its dialog follows the draft into the chat it became
+  // instead of being treated as left behind by navigation.
+  const [draftCommand, setDraftCommandState] = useState<DraftCommand | null>(null)
+  const draftCommandRef = useRef(draftCommand)
+  const setDraftCommand = useCallback((update: (current: DraftCommand | null) => DraftCommand | null) => {
+    draftCommandRef.current = update(draftCommandRef.current)
+    setDraftCommandState(draftCommandRef.current)
+  }, [])
+  const followsDraftCommand = draftCommand !== null && dialog?.chatId === draftCommand.draftId &&
+    (draftCommand.chatId === null || draftCommand.chatId === chatId)
+  const ownsDialog = dialog?.chatId === chatId || followsDraftCommand
+  const mergeOpen = ownsDialog && dialog?.type === "merge"
+  const rebaseOpen = ownsDialog && dialog?.type === "rebase"
+  const prOpen = ownsDialog && dialog?.type === "pr"
+  const squashOpen = ownsDialog && dialog?.type === "squash"
   const setDialogOpen = useCallback((type: GitDialogType, open: boolean) => {
     if (!isCurrentSelection()) return
     setDialog((current) => open ? { type, chatId } : current?.type === type ? null : current)
@@ -87,7 +117,9 @@ export function useGitDialogs({
   // Claim synchronously as well as updating rendered state, so repeated
   // submissions cannot race React's next render. Claims survive navigation.
   const pendingActionsRef = useRef(pendingActions)
-  const actionLoading = pendingActions.has(chatId)
+  const preparingDraftCommand = draftCommand !== null &&
+    (followsDraftCommand || draftCommand.draftId === chatId || draftCommand.chatId === chatId)
+  const actionLoading = pendingActions.has(chatId) || preparingDraftCommand
 
   // Track pre-selected branch from drag-and-drop. This ref is set when
   // setSelectedBranch is called before the dialog opens, and consumed
@@ -127,6 +159,10 @@ export function useGitDialogs({
   }, [isCurrentSelection])
 
   useEffect(() => {
+    // The draft becoming a real chat is not navigation: keep its dialog state.
+    const command = draftCommandRef.current
+    if (command && dialogRef.current?.chatId === command.draftId &&
+      (command.chatId === null || command.chatId === chatId)) return
     setDialog((current) => current?.chatId === chatId ? current : null)
     setRemoteBranches([])
     setSelectedBranchState("")
@@ -251,8 +287,9 @@ export function useGitDialogs({
     [chat, updateChatById]
   )
 
-  // Handle merge
-  const handleMerge = useCallback(async () => {
+  // Shared merge mechanics, parameterized so a merge submitted on a new chat
+  // can run once that chat is ready, with the choices made in the dialog.
+  const performMerge = useCallback(async (selectedBranch: string, squashMerge: boolean) => {
     if (!selectedBranch || !branchName || !sandboxId || !chatId) return
 
     // Look up the *other* chat that owns the target branch in this repo (if any).
@@ -317,7 +354,7 @@ export function useGitDialogs({
         void updateChatById(chatId, { baseBranch: selectedBranch })
       }
     }, setMergeOpen)
-  }, [selectedBranch, branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, squashMerge, findOtherChatOnBranch, chat, resolveChatName, updateChatById, runGitAction, syncRecreatedSandboxId])
+  }, [branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, findOtherChatOnBranch, chat, resolveChatName, updateChatById, runGitAction, syncRecreatedSandboxId, setMergeOpen])
 
   // Shared rebase mechanics, parameterized on the target branch so callers
   // that already know it (the rebase-suggestion banner) can skip the
@@ -355,18 +392,13 @@ export function useGitDialogs({
     }, closeDialog)
   }, [branchName, sandboxId, chatId, repoName, repoOwner, repoApiName, runGitAction, syncRecreatedSandboxId])
 
-  // Handle rebase from the dialog, using its own selected target branch.
-  const handleRebase = useCallback(async () => {
-    await performRebase(selectedBranch, setRebaseOpen)
-  }, [performRebase, selectedBranch])
-
   // Rebase onto an explicit branch, bypassing the dialog entirely.
   const rebaseOnto = useCallback(async (targetBranch: string) => {
     await performRebase(targetBranch)
   }, [performRebase])
 
-  // Handle create PR
-  const handleCreatePR = useCallback(async (descriptionType: PRDescriptionType = "short") => {
+  // Shared PR creation, parameterized like performMerge.
+  const performCreatePR = useCallback(async (selectedBranch: string, descriptionType: PRDescriptionType) => {
     if (!selectedBranch || !branchName || !repoOwner || !repoApiName || !chatId) return
 
     await runGitAction(async () => {
@@ -383,7 +415,86 @@ export function useGitDialogs({
         }),
       })
     }, setPROpen)
-  }, [selectedBranch, branchName, repoOwner, repoApiName, chatId, runGitAction])
+  }, [branchName, repoOwner, repoApiName, chatId, runGitAction, setPROpen])
+
+  // Submitting on a new chat: make it the same chat you'd have after sending a
+  // first message (real chat, sandbox, new branch pushed), then run the action
+  // there. The dialog stays open and loading until the action finishes.
+  const submitDraftCommand = useCallback(async (command: Pick<DraftCommand, "type" | "targetBranch" | "squash" | "descriptionType">) => {
+    if (!command.targetBranch || !prepareDraftChat || !isCurrentSelection() || draftCommandRef.current) return
+    const draftId = chatId
+    const created: { chatId: string | null } = { chatId: null }
+    setDraftCommand(() => ({ ...command, draftId, chatId: null, ready: false }))
+    let ready = false
+    try {
+      ready = await prepareDraftChat(draftId, (realId) => {
+        created.chatId = realId
+        setDraftCommand((current) => current?.draftId === draftId ? { ...current, chatId: realId } : current)
+      })
+    } catch (error) {
+      // prepareDraftChat reports its own failures to the user; just give up.
+      console.error("[git-dialogs] Failed to prepare new chat for git action:", error)
+    }
+    if (ready && created.chatId) {
+      setDraftCommand((current) => current?.draftId === draftId ? { ...current, ready: true } : current)
+      return
+    }
+    setDraftCommand((current) => current?.draftId === draftId ? null : current)
+    setDialog((current) => current && (current.chatId === draftId || current.chatId === created.chatId) ? null : current)
+  }, [chatId, prepareDraftChat, isCurrentSelection, setDraftCommand])
+
+  // Move a draft command's dialog onto the real chat, then run the action once
+  // the chat's sandbox and branch are in place.
+  useEffect(() => {
+    const command = draftCommand
+    // Still on the draft: the selection hasn't switched to the real chat yet.
+    if (!command || command.chatId === null || chatId === command.draftId) return
+    const current = dialogRef.current
+    const dialogOpen = current?.type === command.type &&
+      (current.chatId === command.draftId || current.chatId === command.chatId)
+    // Navigated away from the new chat, or closed the dialog: don't run it.
+    if (command.chatId !== chatId || !dialogOpen) {
+      setDraftCommand((pending) => pending === command ? null : pending)
+      if (current?.chatId === command.draftId) setDialog(null)
+      return
+    }
+    if (current.chatId === command.draftId) {
+      // Keep the dialog's target pick when its branch list reloads for the real chat.
+      pendingSelectedBranchRef.current = { chatId, branch: command.targetBranch }
+      setDialog({ type: command.type, chatId })
+      return
+    }
+    if (!command.ready || !sandboxId || !branchName) return
+    setDraftCommand((pending) => pending === command ? null : pending)
+    if (command.type === "rebase") void performRebase(command.targetBranch, setRebaseOpen)
+    else if (command.type === "merge") void performMerge(command.targetBranch, command.squash)
+    else void performCreatePR(command.targetBranch, command.descriptionType)
+  }, [draftCommand, dialog, chatId, sandboxId, branchName, setDraftCommand, performRebase, performMerge, performCreatePR, setRebaseOpen])
+
+  const handleMerge = useCallback(async () => {
+    if (isDraft) {
+      await submitDraftCommand({ type: "merge", targetBranch: selectedBranch, squash: squashMerge, descriptionType: "short" })
+      return
+    }
+    await performMerge(selectedBranch, squashMerge)
+  }, [isDraft, submitDraftCommand, performMerge, selectedBranch, squashMerge])
+
+  const handleCreatePR = useCallback(async (descriptionType: PRDescriptionType = "short") => {
+    if (isDraft) {
+      await submitDraftCommand({ type: "pr", targetBranch: selectedBranch, squash: false, descriptionType })
+      return
+    }
+    await performCreatePR(selectedBranch, descriptionType)
+  }, [isDraft, submitDraftCommand, performCreatePR, selectedBranch])
+
+  // Handle rebase from the dialog, using its own selected target branch.
+  const handleRebase = useCallback(async () => {
+    if (isDraft) {
+      await submitDraftCommand({ type: "rebase", targetBranch: selectedBranch, squash: false, descriptionType: "short" })
+      return
+    }
+    await performRebase(selectedBranch, setRebaseOpen)
+  }, [isDraft, submitDraftCommand, performRebase, selectedBranch, setRebaseOpen])
 
   // Handle force push (temp-branch dance: push commits to a throwaway remote
   // branch so GitHub has the objects, then PATCH the real branch ref to that SHA).
@@ -544,6 +655,9 @@ export function useGitDialogs({
     commitsLoading,
     baseBranch,
     branchName,
+    sourceLabel: branchName
+      ? resolveChatName(branchName) || branchName
+      : isDraft || draftCommand !== null ? "Untitled" : "No chat",
     branchLabel: (branch: string) => resolveChatName(branch) || branch,
     handleMerge,
     handleRebase,

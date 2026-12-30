@@ -326,6 +326,33 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     updateDraft,
   })
 
+  // /merge, /rebase, /pr are offered as soon as a repo+branch is selected
+  // (see useChatComposer.ts's hasBranch), even on a draft chat with no
+  // sandbox yet — selecting a repo shouldn't itself cost a sandbox boot. On a
+  // draft the dialog opens straight away (its source branch shows as
+  // "Untitled"); submitting it calls this to make the draft exactly the chat
+  // you'd have after a first message — real chat, sandbox, new working branch
+  // pushed to GitHub — and the action then runs on that chat as usual.
+  // /squash doesn't need this — it's gated on hasWorkingBranch, so it's never
+  // reachable on a draft chat.
+  const prepareDraftForGitCommand = useCallback(async (
+    draftId: string,
+    onChatCreated: (chatId: string) => void
+  ): Promise<boolean> => {
+    const chatId = await materializeDraftWithPending(draftId, materializeDraft, draftChatConfig, updateDraftChatConfig)
+    if (!chatId) {
+      useToastStore.getState().addToast({ title: "Couldn't prepare this chat — try again." })
+      return false
+    }
+    onChatCreated(chatId)
+    const ensured = await ensureSandboxForChat(chatId, queryClient, { publishBranch: true })
+    if (!ensured) {
+      useToastStore.getState().addToast({ title: "Couldn't prepare this chat — try again." })
+      return false
+    }
+    return true
+  }, [materializeDraft, draftChatConfig, updateDraftChatConfig, queryClient])
+
   // Git dialogs state — the hook does its own target-chat lookups internally
   // (finding the chat that owns a branch in this repo) given `chats` and
   // `updateChatById`, and subscribes to SSE conflict updates via
@@ -340,6 +367,8 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     updateChatById,
     refetchMessages,
     setOnConflictStateChange,
+    isDraftChatId,
+    prepareDraftChat: prepareDraftForGitCommand,
   })
 
   // Chat/job navigation: view-switching handlers, keyboard traversal,
@@ -471,39 +500,16 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
     openSignInModal: modals.setSignInModalOpen,
   })
 
-  // /merge, /rebase, /pr are offered as soon as a repo+branch is selected
-  // (see useChatComposer.ts's hasBranch), even on a draft chat with no
-  // sandbox yet — selecting a repo shouldn't itself cost a sandbox boot.
-  // Invoking one of these commands is the actual point of intent, so that's
-  // when we lazily materialize the draft and ensure its sandbox/working
-  // branch exist, then open the dialog as usual. /squash doesn't need this —
-  // it's gated on hasWorkingBranch, so it's never reachable on a draft chat.
-  const ensureChatReadyForGitCommand = useCallback(async (): Promise<boolean> => {
-    if (!isDraftMode || !displayCurrentChat) return true
-    const draftId = displayCurrentChat.id
-    const chatId = await materializeDraftWithPending(draftId, materializeDraft, draftChatConfig, updateDraftChatConfig)
-    if (!chatId) {
-      useToastStore.getState().addToast({ title: "Couldn't prepare this chat — try again." })
-      return false
-    }
-    const ensured = await ensureSandboxForChat(chatId, queryClient)
-    if (!ensured) {
-      useToastStore.getState().addToast({ title: "Couldn't prepare this chat — try again." })
-      return false
-    }
-    return true
-  }, [isDraftMode, displayCurrentChat, materializeDraft, draftChatConfig, updateDraftChatConfig, queryClient])
-
   const handleSlashCommand = useCallback((command: SlashCommandType) => {
     switch (command) {
       case "merge":
-        void ensureChatReadyForGitCommand().then((ready) => ready && gitDialogs.setMergeOpen(true))
+        gitDialogs.setMergeOpen(true)
         break
       case "rebase":
-        void ensureChatReadyForGitCommand().then((ready) => ready && gitDialogs.setRebaseOpen(true))
+        gitDialogs.setRebaseOpen(true)
         break
       case "pr":
-        void ensureChatReadyForGitCommand().then((ready) => ready && gitDialogs.setPROpen(true))
+        gitDialogs.setPROpen(true)
         break
       case "squash":
         gitDialogs.setSquashOpen(true)
@@ -517,7 +523,7 @@ function HomePageContent({ isMobile }: HomePageContentProps) {
         modals.setAbortConflictOpen(true)
         break
     }
-  }, [gitDialogs, handleBranchChat, modals, ensureChatReadyForGitCommand])
+  }, [gitDialogs, handleBranchChat, modals])
 
   // Palette handlers
   const handlePaletteSelectRepo = useCallback((repo: GitHubRepo) => {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-const mocks = vi.hoisted(() => ({ ensure: vi.fn(), update: vi.fn(), internalError: vi.fn(), status: "running", creationClaim: null as string | null }))
+const mocks = vi.hoisted(() => ({ ensure: vi.fn(), update: vi.fn(), internalError: vi.fn(), push: vi.fn(), status: "running", repo: "__new__", creationClaim: null as string | null }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class {} }))
 vi.mock("@/lib/sandbox", () => ({ ensureSandboxRunning: mocks.ensure }))
+vi.mock("@/lib/git/auto-push", () => ({ autoPushChat: mocks.push }))
 vi.mock("@/lib/sandbox-resources", () => ({ sanitizeInitialResources: async () => undefined }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: { chat: { updateMany: mocks.update } } }))
 vi.mock("@/lib/db/api-helpers", () => ({ requireAuth: async () => ({ userId: "owner" }), isAuthError: () => false,
-  getChatWithAuth: async () => ({ id: "chat", repo: "__new__", sandboxId: "sandbox", status: mocks.status }), getGitHubToken: async () => null,
+  getChatWithAuth: async () => ({ id: "chat", repo: mocks.repo, sandboxId: "sandbox", status: mocks.status }), getGitHubToken: async () => null,
   notFound: () => new Response(null, { status: 404 }), serverConfigError: () => new Response(null, { status: 500 }),
   internalError: mocks.internalError,
 }))
@@ -13,6 +14,7 @@ import { POST } from "./route"
 beforeEach(() => {
   vi.resetAllMocks(); vi.stubEnv("DAYTONA_API_KEY", "test-only")
   mocks.creationClaim = null
+  mocks.repo = "__new__"
   mocks.ensure.mockRejectedValue(new Error("Sandbox start failed"))
   mocks.internalError.mockImplementation(() => new Response(null, { status: 500 }))
   mocks.update.mockImplementation(async ({ where, data }) => {
@@ -64,5 +66,21 @@ describe("auxiliary sandbox ensure for a materialized draft", () => {
     mocks.status = "creating"; mocks.ensure.mockResolvedValue(ensured)
     expect((await post({})).status).toBe(200)
     expect(mocks.status).toBe("creating")
+  })
+  it("pushes the new branch when asked, so a git command right away sees it on GitHub", async () => {
+    mocks.repo = "owner/repo"; mocks.status = "creating"
+    mocks.ensure.mockResolvedValue({ ...ensured, sandbox: { id: "sandbox" }, repoName: "project" })
+    expect((await post({ releaseDraftCreating: true, publishBranch: true })).status).toBe(200)
+    expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({
+      chatId: "chat", userId: "owner", branch: "agent/x", repoPath: "/home/daytona/project",
+    }))
+  })
+  it.each([
+    ["not asked", "owner/repo", {}],
+    ["a local repository with no remote", "__new__", { publishBranch: true }],
+  ])("does not push when %s", async (_case, repo, body) => {
+    mocks.repo = repo; mocks.ensure.mockResolvedValue({ ...ensured, repoName: "project" })
+    expect((await post(body)).status).toBe(200)
+    expect(mocks.push).not.toHaveBeenCalled()
   })
 })
