@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/d3a10c97-8a23-4171-a08f-c08179b419d6
 - **Git Integration**: conversations are tied to Git branches, with optional GitHub repository integration
 - **Model Selection**: choose different models for each agent based on your API keys
 - **Scheduled & Triggered Jobs**: run agents automatically on a recurring interval or via a generic incoming webhook (a token URL any external system — GitHub, Slack, Zapier, etc. — can POST to), with optional auto-PR creation. Managed from the `/jobs` page.
-- **MCP Servers**: attach Model Context Protocol servers to chats and scheduled jobs: GitHub, Gmail, Google Drive, and vendors' own hosted servers (Linear, Notion, Sentry, ...)
+- **MCP Servers**: attach Model Context Protocol servers to chats and scheduled jobs: GitHub, Gmail, Google Drive, Google Contacts, and vendors' own hosted servers (Linear, Notion, Sentry, ...)
 - **Skills**: install repo-scoped agent skills from the [skills.sh](https://skills.sh) marketplace
 - **Dark/Light Theme**: system-aware theming with manual override options
 
@@ -264,9 +264,9 @@ Phones running the Expo mobile app register an Expo push token through the same 
 Deploys to Vercel via `packages/web/vercel.json`. The `prebuild` script (`scripts/prisma-deploy.mjs`) runs `npx prisma migrate deploy` during the Vercel build to apply migrations to the production database. It connects using the first of `DIRECT_URL`, `POSTGRES_URL_NON_POOLING`, or `DATABASE_URL` that is set, and refuses to run through a transaction pooler (port 6543) because `prisma migrate deploy` takes a session-level advisory lock that hangs behind PgBouncer.
 
 To enable MCP servers (vendor-hosted ones like Linear and Notion, GitHub and
-Gmail, Google Drive), set the variables listed in the [`mcp` README](../mcp/README.md#in-backgrounder).
+Gmail, Google Drive, Google Contacts), set the variables listed in the [`mcp` README](../mcp/README.md#in-backgrounder).
 
-Use the Gmail or Google Drive settings button in the MCP picker to configure a selected server before sending the first message. Your settings are applied when the chat is created. Google Drive supports access presets, individual tools, and an allowlist of folders and their subfolders. Add one folder link or ID per line. The **Read only** preset applies to the chat or scheduled job with the current Google connection. Changing **Google account access** applies to every chat and scheduled job and opens Google consent.
+Use the Gmail, Google Drive, or Google Contacts settings button in the MCP picker to configure a selected server before sending the first message. Your settings are applied when the chat is created. Google Drive supports access presets, individual tools, and an allowlist of folders and their subfolders. Add one folder link or ID per line. The **Read only** preset applies to the chat or scheduled job with the current Google connection. Changing **Google account access** applies to every chat and scheduled job and opens Google consent.
 
 Drive's **Download files** and **Upload files** switches independently control transfers between Drive and the agent's workspace. Downloads support binary files (up to 20 MB) and Google document exports; uploads create new files (up to 4 MB). Transfers use five-minute URLs, with permissions checked again when used. Upload requires a Google account linked with write access. Existing saved tool selections are preserved; choose a preset or enable the switches to add transfers.
 
@@ -343,7 +343,7 @@ GITHUB_CLIENT_SECRET=placeholder
 
 `ENABLE_TEST_AUTH=true` lets Playwright skip GitHub OAuth and sign in as a test user.
 
-Tests create real sandboxes, so `DAYTONA_API_KEY` is inherited from your Development `.env`.
+Tests create real sandboxes, so `DAYTONA_API_KEY` must be available to Playwright. `playwright.config.ts` loads `packages/web/.env.test` and then falls back to root `.env.local` (not root `.env`) — either export `DAYTONA_API_KEY` in your shell (see [AGENTS.md](../../AGENTS.md)) or add it to root `.env.local`.
 
 Run from `packages/web/`:
 
