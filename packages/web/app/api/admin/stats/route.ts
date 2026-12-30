@@ -3,12 +3,12 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { requireAdmin, isAuthError } from "@/lib/db/api-helpers"
 import {
+  allTimeWindowFrom,
   getBucket,
   getBucketStep,
   getRangeDays,
   getRangeInterval,
   parseTimeRange,
-  windowFromEarliestDate,
 } from "@/lib/db/time-range"
 import { sortByTimeKey } from "@/lib/time-series"
 
@@ -23,18 +23,6 @@ type Metric = (typeof VALID_METRICS)[number]
 // to "shared" so the dashboard answers "what do we pay" without being asked.
 const VALID_POOLS = ["shared", "user", "all"] as const
 type PoolFilter = (typeof VALID_POOLS)[number]
-
-/**
- * For the "all" range there is no fixed window, so derive the interval/days
- * dynamically from the earliest ActivityLog entry. Falls back to 1 day when
- * there is no activity yet.
- */
-async function getAllTimeWindow(): Promise<{ interval: string; days: number }> {
-  const earliest = await prisma.$queryRaw<Array<{ min: Date | null }>>`
-    SELECT MIN("createdAt") as min FROM "ActivityLog"
-  `
-  return windowFromEarliestDate(earliest[0]?.min ?? null)
-}
 
 /**
  * GET /api/admin/stats
@@ -91,7 +79,7 @@ export async function GET(request: NextRequest) {
   const excludeAdmins = searchParams.get("excludeAdmins") !== "false"
   const { interval, days } =
     range === "all"
-      ? await getAllTimeWindow()
+      ? await allTimeWindowFrom(Prisma.sql`SELECT MIN("createdAt") as min FROM "ActivityLog"`)
       : { interval: getRangeInterval(range), days: getRangeDays(range) }
 
   // Time-series granularity (only used for the non-hourly ranges). For 7d/30d
