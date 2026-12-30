@@ -107,7 +107,7 @@ describe("notifyTurnCompletion", () => {
     errorSpy.mockRestore()
   })
 
-  it("sends phones a generic body, keeping the chat name off Expo's servers", async () => {
+  it("sends phones the chat name as the body", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       settings: { notifyOnAgentFinished: true, notifyOnAgentCommitted: true },
     } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
@@ -121,9 +121,42 @@ describe("notifyTurnCompletion", () => {
 
     expect(sendExpoPushToUser).toHaveBeenCalledWith("user-1", {
       title: "Agent finished",
+      body: "fix-bug",
+      chatId: "chat-1",
+    })
+  })
+
+  it("falls back to a generic body when the chat has no name", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      settings: { notifyOnAgentFinished: true, notifyOnAgentCommitted: true },
+    } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
+
+    await notifyTurnCompletion({ userId: "user-1", chatId: "chat-1", chatName: "   ", status: "completed" })
+
+    expect(sendExpoPushToUser).toHaveBeenCalledWith("user-1", {
+      title: "Agent finished",
       body: "Open Backgrounder to see the result.",
       chatId: "chat-1",
     })
+  })
+
+  it("keeps commit details off phones and shortens very long chat names", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      settings: { notifyOnAgentFinished: true, notifyOnAgentCommitted: true },
+    } as unknown as Awaited<ReturnType<typeof prisma.user.findUnique>>)
+
+    await notifyTurnCompletion({
+      userId: "user-1",
+      chatId: "chat-1",
+      chatName: "x".repeat(300),
+      status: "completed",
+      push: { repo: "acme/secret", branch: "fix", commits: 2, commitSha: "abc1234" },
+    })
+
+    const body = vi.mocked(sendExpoPushToUser).mock.calls.at(-1)?.[1].body ?? ""
+    expect(body).toBe(`${"x".repeat(99)}…`)
+    expect(body).not.toContain("acme/secret")
+    expect(body).not.toContain("abc1234")
   })
 
   it("does not send to Expo when both notification settings are off", async () => {
