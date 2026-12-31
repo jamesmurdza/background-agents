@@ -162,6 +162,21 @@ describe("buildContentBlocks tool output", () => {
   })
 })
 
+describe("buildContentBlocks commands", () => {
+  const row = (input: unknown) => {
+    const { summary, fullSummary } = buildContentBlocks([{ type: "tool_start", name: "shell", input } as Event]).toolCalls[0]
+    return [summary, fullSummary]
+  }
+
+  it("shows what the agent says a command does, and keeps the command", () => {
+    expect(row({ command: "npm test", description: " Run the tests " })).toEqual(["Run the tests", "Bash: npm test"])
+  })
+
+  it.each([undefined, "", "  ", { text: "Run the tests" }])("shows the command when the description is %j", (description) => {
+    expect(row({ command: "npm test", description })).toEqual(["Bash: npm test", undefined])
+  })
+})
+
 describe("buildContentBlocks subagents", () => {
   const subagent = (description: string, toolCallId?: string): Event => ({
     type: "tool_start",

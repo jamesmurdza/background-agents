@@ -137,6 +137,8 @@ Replace {port} with the actual port number. For example, if you start a server o
 
 interface ToolDetailResult {
   summary: string
+  /** Replaces the whole row text, without the tool name in front. */
+  title?: string
   fullDetail?: string
   filePath?: string
   filePaths?: string[]
@@ -156,6 +158,11 @@ function getToolDetail(toolName: string, input: unknown): ToolDetailResult {
 
   if (mappedName === "Bash" && inp.command) {
     const cmd = String(inp.command)
+    // Some agents say what the command does. That reads better than the command
+    // itself, which stays one click away.
+    if (typeof inp.description === "string" && inp.description.trim()) {
+      return { summary: "", title: inp.description.trim(), fullDetail: cmd }
+    }
     // Keep enough of the command that the chat UI's single-line ellipsis
     // (which truncates based on the row's actual rendered width) is what
     // decides the visible cutoff, not an arbitrarily short server-side slice.
@@ -233,11 +240,11 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
         pendingText = ""
       }
       const tool = mapToolName(toolEvent.name)
-      const { summary: detail, fullDetail, filePath, filePaths } = getToolDetail(
+      const { summary: detail, title, fullDetail, filePath, filePaths } = getToolDetail(
         toolEvent.name,
         toolEvent.input
       )
-      const summary = detail ? `${tool}: ${detail}` : tool
+      const summary = title ?? (detail ? `${tool}: ${detail}` : tool)
       const fullSummary = fullDetail ? `${tool}: ${fullDetail}` : undefined
       const toolCall: ToolCall = { tool, summary, fullSummary, filePath, filePaths }
       if (tool === "Subagent") toolCall.id = toolEvent.toolCallId

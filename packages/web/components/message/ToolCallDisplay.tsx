@@ -156,8 +156,8 @@ function ToolCallRow({ tool, isMobile = false, onOpenFile }: ToolCallRowProps) {
   const [expanded, setExpanded] = useState(false)
   const Icon = getToolIcon(tool.tool)
   const hasOutput = !!tool.output
-  // Server only sets fullSummary when the summary was truncated, so its
-  // presence alone means there's more command text to reveal.
+  // Server only sets fullSummary when the row doesn't show the whole command
+  // or path, so its presence alone means there's more text to reveal.
   const hasFullSummary = !!tool.fullSummary
   const canExpand = hasOutput || hasFullSummary
   const hasFileLink = !!(tool.filePath && onOpenFile)
@@ -227,7 +227,7 @@ function ToolCallRow({ tool, isMobile = false, onOpenFile }: ToolCallRowProps) {
               "font-mono whitespace-pre-wrap overflow-x-auto max-w-full mobile-scroll text-muted-foreground",
               isMobile ? "text-xs max-h-64" : "text-[11px] max-h-48"
             )}>
-              {tool.fullSummary}
+              {tool.tool === "Bash" ? `$ ${splitToolSummary(tool.fullSummary!).linkText}` : tool.fullSummary}
             </pre>
           )}
           {tool.output && (
