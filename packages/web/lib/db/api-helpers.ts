@@ -264,16 +264,13 @@ export async function requireGitHubAuth(): Promise<GitHubAuthResult | Response> 
   }
 
   // Get the GitHub account access token
-  const account = await prisma.account.findFirst({
-    where: { userId, provider: "github" },
-    select: { access_token: true },
-  })
+  const token = await getGitHubToken(userId)
 
-  if (!account?.access_token) {
+  if (!token) {
     return Response.json({ error: "GitHub account not linked" }, { status: 401 })
   }
 
-  return { userId, token: account.access_token }
+  return { userId, token }
 }
 
 /**

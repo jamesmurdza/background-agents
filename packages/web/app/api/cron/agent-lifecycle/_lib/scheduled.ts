@@ -14,7 +14,7 @@ import {
 import { getUserEndpoints } from "@/lib/server/custom-endpoints"
 
 import { prisma } from "@/lib/db/prisma"
-import { decryptUserCredentials, getUserCredentials } from "@/lib/db/api-helpers"
+import { decryptUserCredentials, getUserCredentials, getGitHubToken } from "@/lib/db/api-helpers"
 import { logActivityAsync } from "@/lib/db/activity-log"
 import { checkSharedPoolUsage, UsageLimitError } from "@/lib/db/usage-limit"
 import { getSharedClaudeAccessToken } from "@/lib/claude-credentials"
@@ -196,12 +196,9 @@ export async function startJobExecution(
   // 1. Get GitHub token for the user — required for cloned repos, optional
   //    for repo-less jobs (the sandbox never reaches out to GitHub, though
   //    MCP servers may still want a token of their own).
-  const account = await prisma.account.findFirst({
-    where: { userId: job.userId, provider: "github" },
-    select: { access_token: true },
-  })
+  const githubToken = await getGitHubToken(job.userId)
 
-  if (!isRepoLess && !account?.access_token) {
+  if (!isRepoLess && !githubToken) {
     throw new Error("GitHub account not linked")
   }
 
@@ -252,7 +249,7 @@ export async function startJobExecution(
         try {
           const prData = await githubFetch<{ state: string; merged: boolean }>(
             `/repos/${owner}/${repoName}/pulls/${lastSuccessfulRun.prNumber}`,
-            account!.access_token!
+            githubToken!
           )
           // Continue from this run if PR is open or merged (not closed/rejected)
           shouldContinueFromRun = prData.state === "open" || prData.merged === true
@@ -301,7 +298,7 @@ export async function startJobExecution(
     repo: job.repo,
     baseBranch: effectiveBaseBranch,
     newBranch: branch,
-    githubToken: account?.access_token ?? undefined,
+    githubToken: githubToken ?? undefined,
     userId: job.userId,
     turnSecrets,
   })
@@ -440,18 +437,15 @@ async function pushScheduledRunBranch(
   sandbox: Sandbox,
   repoPath: string
 ): Promise<string | null> {
-  const account = await prisma.account.findFirst({
-    where: { userId: job.userId, provider: "github" },
-    select: { access_token: true },
-  })
+  const githubToken = await getGitHubToken(job.userId)
 
-  if (!account?.access_token) return null
+  if (!githubToken) return null
 
   const git = createSandboxGit(sandbox)
   const pushOptions = await getUserPushOptions(job.userId)
-  await git.push(repoPath, account.access_token, pushOptions)
+  await git.push(repoPath, githubToken, pushOptions)
 
-  return account.access_token
+  return githubToken
 }
 
 /**
