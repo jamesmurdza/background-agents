@@ -49,7 +49,7 @@ interface UseChatComposerArgs {
   isAuthenticated: boolean
   showCreditDialog: (provider?: string, creditBalance?: number | null) => void
   onSendMessage: (message: string, agent: string, model: string, files?: File[], planMode?: boolean, reasoningEffort?: string) => void
-  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => Promise<boolean>
+  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => void
   onResumeQueue?: () => void
   onUpdateChat?: (updates: Partial<Chat>) => void
   onSlashCommand?: (command: SlashCommandType) => void
@@ -107,7 +107,7 @@ export function useChatComposer({
     }
   }, [currentAgent, planModeEnabled, setPlanModeEnabled])
   // File upload state - using custom hook
-  const fileUpload = useFileUpload({ onRequireSignIn: isAuthenticated ? undefined : () => modals.setSignInModalOpen(true) })
+  const fileUpload = useFileUpload({ chatId: chat?.id, onRequireSignIn: isAuthenticated ? undefined : () => modals.setSignInModalOpen(true) })
   const {
     pendingFiles,
     previewFile,
@@ -115,7 +115,6 @@ export function useChatComposer({
     fileInputRef,
     removeFile,
     clearFiles,
-    restoreFiles,
     setPreviewFile,
   } = fileUpload
 
@@ -322,9 +321,7 @@ export function useChatComposer({
 
   const enqueueInput = () => {
     if (!onEnqueueMessage) return
-    const files = pendingFiles
-    void onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort, files.length > 0 ? files.map(pf => pf.file) : undefined)
-      .then((saved) => { if (!saved) restoreFiles(files) })
+    onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort, pendingFiles.length > 0 ? pendingFiles.map(pf => pf.file) : undefined)
     clearSentInput()
     clearFiles()
   }

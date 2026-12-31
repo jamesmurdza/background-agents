@@ -7,6 +7,7 @@
  */
 
 import type { Daytona } from "@daytonaio/sdk"
+import { quote } from "@background-agents/sdk"
 
 /**
  * Upload files to an existing sandbox under destDir, resolving filename
@@ -28,6 +29,15 @@ export async function uploadFilesToSandbox(
     paths.push(destPath)
   }
   return paths
+}
+
+/** Whether every path still exists. Throws if the sandbox can't be asked. */
+export async function allFilesExist(
+  sandbox: Awaited<ReturnType<Daytona["get"]>>,
+  paths: string[]
+): Promise<boolean> {
+  const result = await sandbox.process.executeCommand(paths.map((path) => `test -e ${quote(path)}`).join(" && "))
+  return result.exitCode === 0
 }
 
 async function resolveFilename(

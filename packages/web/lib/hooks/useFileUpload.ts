@@ -8,6 +8,7 @@
 import { useState, useRef, useCallback, useEffect } from "react"
 import { nanoid } from "nanoid"
 import { getFileType } from "@/lib/file-preview"
+import { useChatSyncStore } from "@/lib/stores/chat-sync-store"
 import type { PendingFile } from "@/lib/types"
 
 // File upload constraints
@@ -23,7 +24,11 @@ const MAX_TOTAL_UPLOAD_SIZE = 4 * 1024 * 1024 // 4 MB across all attachments
 const MAX_FILE_COUNT = 20
 const MAX_IMAGE_DIMENSION = 8000 // 8000 x 8000 pixels
 
+const NO_FILES: PendingFile[] = []
+
 interface UseFileUploadOptions {
+  /** The open chat. Files stay with the chat they were added in, like its text draft. */
+  chatId?: string
   /** Callback that fires when sign-in is required before adding files */
   onRequireSignIn?: () => void
 }
@@ -47,8 +52,6 @@ interface UseFileUploadReturn {
   removeFile: (id: string) => void
   /** Clear all pending files */
   clearFiles: () => void
-  /** Put back files whose message couldn't be sent */
-  restoreFiles: (files: PendingFile[]) => void
   /** Clear the error message */
   clearError: () => void
   /** Set the preview file (for modal) */
@@ -107,9 +110,12 @@ function validateImageDimensions(file: File): Promise<{ valid: boolean; width?: 
 }
 
 export function useFileUpload(options: UseFileUploadOptions = {}): UseFileUploadReturn {
-  const { onRequireSignIn } = options
+  const { chatId, onRequireSignIn } = options
 
-  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
+  const pendingFiles = useChatSyncStore((s) => (chatId && s.localChatState.draftFiles[chatId]) || NO_FILES)
+  const setPendingFiles = useCallback((update: (files: PendingFile[]) => PendingFile[]) => {
+    if (chatId) useChatSyncStore.getState().setDraftFiles(chatId, update)
+  }, [chatId])
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [previewFile, setPreviewFile] = useState<PendingFile | null>(null)
   const [fileContents, setFileContents] = useState<Map<string, string>>(new Map())
@@ -210,30 +216,22 @@ export function useFileUpload(options: UseFileUploadOptions = {}): UseFileUpload
       }))
       setPendingFiles(prev => [...prev, ...newFiles])
     }
-  }, [onRequireSignIn, pendingFiles.length])
+  }, [onRequireSignIn, pendingFiles.length, setPendingFiles])
 
   /**
    * Remove a file from the pending list
    */
   const removeFile = useCallback((id: string) => {
     setPendingFiles(prev => prev.filter(f => f.id !== id))
-  }, [])
+  }, [setPendingFiles])
 
   /**
    * Clear all pending files
    */
   const clearFiles = useCallback(() => {
-    setPendingFiles([])
+    setPendingFiles(() => [])
     setFileError(null)
-  }, [])
-
-  /**
-   * Put back files whose message couldn't be sent. They were validated when added.
-   */
-  const restoreFiles = useCallback((files: PendingFile[]) => {
-    setPendingFiles(prev => [...files, ...prev])
-    files.forEach(({ file, id }) => readFileContent(file, id))
-  }, [readFileContent])
+  }, [setPendingFiles])
 
   /**
    * Clear the error message
@@ -345,7 +343,6 @@ export function useFileUpload(options: UseFileUploadOptions = {}): UseFileUpload
     addFiles,
     removeFile,
     clearFiles,
-    restoreFiles,
     clearError,
     setPreviewFile,
     handleDragOver,

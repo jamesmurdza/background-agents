@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import { randomUUID } from "node:crypto"
 
 const launch = vi.hoisted(() => ({
-  start: vi.fn(), nextId: "", upload: vi.fn(async (): Promise<string[]> => []),
+  start: vi.fn(), nextId: "", upload: vi.fn(async (): Promise<string[]> => []), filesExist: vi.fn(async () => true),
   ensureSandbox: vi.fn(async () => ({ sandbox: {}, sandboxId: "isolated-test", createdSandbox: false, branchRestored: false })),
 }))
 vi.mock("@daytonaio/sdk", () => ({ Daytona: class {} }))
@@ -21,7 +21,7 @@ vi.mock("@/lib/server/turn-secrets", async (original) => ({
 vi.mock("@/lib/mcp/agent-servers", () => ({ loadMcpConnections: async () => [] }))
 vi.mock("@/lib/sandbox", () => ({ deleteSandboxQuietly: vi.fn() }))
 vi.mock("@/lib/sandbox-skills", () => ({ discoverSkillsForRepo: async () => [] }))
-vi.mock("@/lib/sandbox-files", () => ({ uploadFilesToSandbox: launch.upload }))
+vi.mock("@/lib/sandbox-files", () => ({ uploadFilesToSandbox: launch.upload, allFilesExist: launch.filesExist }))
 vi.mock("./resolve-credentials", () => ({ resolveSendCredentials: async () => ({ credentials: {}, githubToken: "", useSharedClaude: false }) }))
 vi.mock("./ensure-sandbox", () => ({ ensureSandboxForChat: launch.ensureSandbox }))
 vi.mock("./pre-run-pull", () => ({ runPreRunPull: async () => ({ pullConflictNote: "" }) }))
@@ -101,4 +101,16 @@ it.skipIf(!process.env.DATABASE_URL)("starts a queued prompt with the files it w
   expect(launch.upload).not.toHaveBeenCalled()
   expect(launch.start).toHaveBeenCalledWith("What is this?\n\n---\nUploaded files:\n- /home/daytona/uploads/shot.png", undefined)
   expect(await prisma.message.findUniqueOrThrow({ where: { id: queued.userMessageId } })).toMatchObject({ content: "What is this?", uploadedFiles })
+})
+
+it.skipIf(!process.env.DATABASE_URL)("keeps a queued prompt waiting when its files are gone from the sandbox", async () => {
+  launch.start.mockClear()
+  launch.filesExist.mockResolvedValueOnce(false)
+  const chat = await prisma.chat.create({ data: { userId, repo: "__new__", status: "ready", sandboxId: "replacement" } })
+  const queued = await enqueuePrompt(chat.id, { clientId: randomUUID(), content: "What is this?", agent: "eliza", model: "eliza-classic-1.0", uploadedFiles: ["/home/daytona/uploads/shot.png"] })
+  expect(await dispatchQueuedPrompt(chat.id, userId)).toBe("paused")
+  expect(launch.start).not.toHaveBeenCalled()
+  expect(await prisma.message.count({ where: { chatId: chat.id } })).toBe(0)
+  expect(await prisma.queuedPrompt.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ status: "queued", lastError: expect.stringContaining("no longer in the sandbox") })
+  expect(await prisma.chat.findUniqueOrThrow({ where: { id: chat.id } })).toMatchObject({ status: "ready", queuePaused: true })
 })

@@ -29,7 +29,7 @@ import { getUserEndpoints } from "@/lib/server/custom-endpoints"
 import { buildSharedClaudeEnv } from "@/lib/server/claude-token-auth"
 import { deleteSandboxQuietly } from "@/lib/sandbox"
 import { discoverSkillsForRepo } from "@/lib/sandbox-skills"
-import { uploadFilesToSandbox } from "@/lib/sandbox-files"
+import { allFilesExist, uploadFilesToSandbox } from "@/lib/sandbox-files"
 import type { MessagePayload, SuccessResponse } from "./types"
 import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
 import { resolveSendCredentials } from "./resolve-credentials"
@@ -136,6 +136,10 @@ export async function sendChatTurn({
     if (pull instanceof Response) return pull
     const { pullConflictNote } = pull
 
+    // The sandbox may have been replaced while the prompt was queued.
+    if (uploadedFiles.length > 0 && !(await allFilesExist(sandbox, uploadedFiles))) {
+      return Response.json({ error: "The attached files are no longer in the sandbox. Remove this message and attach them again." }, { status: 410 })
+    }
     let uploadedFilePaths = uploadedFiles
     if (files.length > 0) {
       try {

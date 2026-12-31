@@ -26,7 +26,7 @@ interface ChatPanelProps {
   onSendMessage: (message: string, agent: string, model: string, files?: File[], planMode?: boolean, reasoningEffort?: string) => void
   /** Refresh the chat history after the SSE stream died (status === "disconnected"). */
   onReload?: (chatId: string) => Promise<void> | void
-  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => Promise<boolean>
+  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => void
   onRemoveQueuedMessage?: (id: string) => void
   onResumeQueue?: () => void
   onStopAgent: () => void

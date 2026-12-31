@@ -88,7 +88,7 @@ describe("queue presentation across server transitions", () => {
     } as Parameters<typeof applyQueueSnapshot>[2])
     expect(next.messages).toHaveLength(1)
     expect(next.queuedMessages).toEqual([])
-    const merged = mergeLocalState([next], { previewStates: {}, drafts: {}, queuedMessages: {
+    const merged = mergeLocalState([next], { previewStates: {}, drafts: {}, draftFiles: {}, queuedMessages: {
       "chat-1": [{ ...pending, id: "client-1", pendingSync: true }],
     } })[0]
     expect(merged.queuedMessages).toEqual([])
@@ -109,7 +109,7 @@ describe("queue presentation across server transitions", () => {
   })
 
   it("does not collapse repeated text with distinct request identities", () => {
-    const next = mergeLocalState([chat], { previewStates: {}, drafts: {}, queuedMessages: {
+    const next = mergeLocalState([chat], { previewStates: {}, drafts: {}, draftFiles: {}, queuedMessages: {
       "chat-1": [{ id: "different", content: "same text" }],
     } })[0]
     expect(next.queuedMessages).toHaveLength(2)

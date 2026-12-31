@@ -8,7 +8,7 @@
 // the duplicated, error-prone glue (e.g. the four near-identical migration
 // blocks) from the hook body.
 
-import type { Chat, ChatStatus, QueuedMessage } from "@/lib/types"
+import type { Chat, ChatStatus, PendingFile, QueuedMessage } from "@/lib/types"
 import type { PreviewState } from "@/lib/storage"
 
 /**
@@ -32,6 +32,8 @@ export interface LocalChatState {
   previewStates: Record<string, PreviewState>
   queuedMessages: Record<string, Chat["queuedMessages"]>
   drafts: Record<string, string>
+  /** Attachments that go with the draft. Not kept across a reload. */
+  draftFiles: Record<string, PendingFile[]>
 }
 
 /**
@@ -92,6 +94,7 @@ export function migrateLocalChatState(
   const previewStates = { ...prev.previewStates }
   const queuedMessages = { ...prev.queuedMessages }
   const drafts = { ...prev.drafts }
+  const draftFiles = { ...prev.draftFiles }
 
   if (previewStates[fromId]) {
     previewStates[toId] = previewStates[fromId]
@@ -105,8 +108,12 @@ export function migrateLocalChatState(
     drafts[toId] = drafts[fromId]
     delete drafts[fromId]
   }
+  if (draftFiles[fromId]) {
+    draftFiles[toId] = draftFiles[fromId]
+    delete draftFiles[fromId]
+  }
 
-  return { previewStates, queuedMessages, drafts }
+  return { previewStates, queuedMessages, drafts, draftFiles }
 }
 
 /**
@@ -172,11 +179,13 @@ export function removeLocalChatStateFor(prev: LocalChatState, ids: string[]): Lo
     previewStates: { ...prev.previewStates },
     queuedMessages: { ...prev.queuedMessages },
     drafts: { ...prev.drafts },
+    draftFiles: { ...prev.draftFiles },
   }
   for (const id of ids) {
     delete next.previewStates[id]
     delete next.queuedMessages[id]
     delete next.drafts[id]
+    delete next.draftFiles[id]
   }
   return next
 }

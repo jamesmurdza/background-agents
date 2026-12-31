@@ -16,7 +16,7 @@
 
 import { create } from "zustand"
 import { nanoid } from "nanoid"
-import type { Chat } from "@/lib/types"
+import type { Chat, PendingFile } from "@/lib/types"
 import {
   loadLocalState,
   setCurrentChatId as persistCurrentChatId,
@@ -82,6 +82,7 @@ interface ChatSyncStore {
   /** Finalize a draft → real chat: migrate local state, clear the draft, select the real id. */
   completeMaterialize: (draftId: string, realId: string) => void
   setDraftText: (chatId: string, draft: string | undefined) => void
+  setDraftFiles: (chatId: string, update: (files: PendingFile[]) => PendingFile[]) => void
   setPreviewStateForChat: (chatId: string, updates: PreviewUpdate) => void
   setLimitReachedState: (state: LimitReachedState) => void
   dismissLimitReached: () => void
@@ -92,7 +93,7 @@ export const useChatSyncStore = create<ChatSyncStore>((set, get) => ({
   isHydrated: false,
   unseenChatIds: new Set(),
   deletingChatIds: new Set(),
-  localChatState: { previewStates: {}, queuedMessages: {}, drafts: {} },
+  localChatState: { previewStates: {}, queuedMessages: {}, drafts: {}, draftFiles: {} },
   draftChatConfig: undefined,
   limitReachedState: { show: false },
 
@@ -108,6 +109,7 @@ export const useChatSyncStore = create<ChatSyncStore>((set, get) => ({
         // Remounts can hydrate again after a device write failed. The open
         // tab's newer draft (including an intentional clear) must win then.
         drafts: get().isHydrated ? get().localChatState.drafts : s.drafts,
+        draftFiles: get().localChatState.draftFiles,
       },
       draftChatConfig: s.draftChatConfig,
       isHydrated: true,
@@ -161,7 +163,10 @@ export const useChatSyncStore = create<ChatSyncStore>((set, get) => ({
   enterDraftMode: (repo, baseBranch, agent, model) => {
     const draftId = `${DRAFT_CHAT_ID_PREFIX}${nanoid()}`
     const config: DraftChatConfig = { id: draftId, repo, baseBranch, agent, model }
+    // Text typed in an unsent new chat carries over to the next one, so its files do too.
+    const unsentFiles = get().localChatState.draftFiles[get().draftChatConfig?.id ?? ""]
     set({ draftChatConfig: config, currentChatId: draftId })
+    if (unsentFiles) get().setDraftFiles(draftId, () => unsentFiles)
     setDraftChatConfig(config)
     persistCurrentChatId(draftId)
     return draftId
@@ -191,6 +196,14 @@ export const useChatSyncStore = create<ChatSyncStore>((set, get) => ({
     setDraft(chatId, draft)
     set((state) => ({
       localChatState: { ...state.localChatState, drafts: upsertDraft(state.localChatState.drafts, chatId, draft) },
+    }))
+  },
+
+  setDraftFiles: (chatId, update) => {
+    set(({ localChatState }) => ({
+      localChatState: { ...localChatState, draftFiles: {
+        ...localChatState.draftFiles, [chatId]: update(localChatState.draftFiles[chatId] ?? []),
+      } },
     }))
   },
 

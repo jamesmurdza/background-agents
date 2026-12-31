@@ -7,10 +7,9 @@ import { DEFAULT_SETTINGS } from "@/lib/storage"
 const mocks = vi.hoisted(() => ({
   pendingFiles: [] as PendingFile[],
   clearFiles: vi.fn(),
-  restoreFiles: vi.fn(),
   draftChanged: vi.fn(),
   send: vi.fn(),
-  enqueue: vi.fn(async () => true),
+  enqueue: vi.fn(),
   resume: vi.fn(),
   toast: vi.fn(),
   showCreditDialog: vi.fn(),
@@ -33,7 +32,6 @@ vi.mock("@/lib/hooks/useFileUpload", () => ({
   useFileUpload: () => ({
     pendingFiles: mocks.pendingFiles,
     clearFiles: mocks.clearFiles,
-    restoreFiles: mocks.restoreFiles,
     previewFile: null,
     fileContents: new Map(),
     fileInputRef: { current: null },
@@ -214,14 +212,6 @@ describe("queueing a message behind others", () => {
     expect(mocks.resume).not.toHaveBeenCalled()
     expect(mocks.draftChanged).toHaveBeenCalledWith("")
     expect(mocks.clearFiles).toHaveBeenCalledTimes(1)
-  })
-
-  it("puts the files back when the message couldn't be queued", async () => {
-    const file = new File(["File content"], "notes.txt", { type: "text/plain" })
-    mocks.pendingFiles = [{ id: "file-1", file, name: file.name, size: file.size }]
-    mocks.enqueue.mockResolvedValueOnce(false)
-    renderComposer({ status: "running" }).handleSend()
-    await vi.waitFor(() => expect(mocks.restoreFiles).toHaveBeenCalledWith(mocks.pendingFiles))
   })
 
   it.each([

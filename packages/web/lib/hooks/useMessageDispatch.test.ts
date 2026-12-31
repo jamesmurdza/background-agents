@@ -68,7 +68,7 @@ beforeEach(() => {
     key: (index: number) => [...stored.keys()][index] ?? null,
     get length() { return stored.size },
   })
-  useChatSyncStore.setState({ localChatState: { previewStates: {}, drafts: {}, queuedMessages: {} }, draftChatConfig: undefined })
+  useChatSyncStore.setState({ localChatState: { previewStates: {}, drafts: {}, draftFiles: {}, queuedMessages: {} }, draftChatConfig: undefined })
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
