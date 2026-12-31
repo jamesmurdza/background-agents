@@ -7,6 +7,9 @@
  * interpreted.
  */
 
+import type { Prisma } from "@prisma/client"
+import { prisma } from "./prisma"
+
 /** Bounded ranges that map to a concrete day count. */
 export type FiniteTimeRange = "24h" | "7d" | "30d"
 /** All accepted range values, including the unbounded "all". */
@@ -87,4 +90,17 @@ export function windowFromEarliestDate(minDate: Date | null): { interval: string
   const diffMs = Date.now() - new Date(minDate).getTime()
   const days = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)))
   return { interval: `${days} days`, days }
+}
+
+/**
+ * Same as `windowFromEarliestDate`, but runs the `MIN(...)` lookup itself —
+ * callers just supply the raw-SQL fragment for which table/filter to scan.
+ * `earliestQuery` must select a single `min` column (e.g.
+ * `` Prisma.sql`SELECT MIN("createdAt") as min FROM "ActivityLog"` ``).
+ */
+export async function allTimeWindowFrom(
+  earliestQuery: Prisma.Sql
+): Promise<{ interval: string; days: number }> {
+  const earliest = await prisma.$queryRaw<Array<{ min: Date | null }>>(earliestQuery)
+  return windowFromEarliestDate(earliest[0]?.min ?? null)
 }

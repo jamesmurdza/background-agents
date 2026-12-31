@@ -3,26 +3,14 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { requireAdmin, isAuthError } from "@/lib/db/api-helpers"
 import {
+  allTimeWindowFrom,
   getBucket,
   getBucketStep,
   getRangeDays,
   getRangeInterval,
   parseTimeRange,
-  windowFromEarliestDate,
 } from "@/lib/db/time-range"
 import { MICRO_PER_USD } from "@/lib/server/credits"
-
-/**
- * For the "all" range there is no fixed window, so derive the interval/days
- * dynamically from the earliest purchase. Falls back to 1 day when there are
- * no top-ups yet.
- */
-async function getAllTimeWindow(): Promise<{ interval: string; days: number }> {
-  const earliest = await prisma.$queryRaw<Array<{ min: Date | null }>>`
-    SELECT MIN("createdAt") as min FROM "CreditTransaction" WHERE type = 'purchase'
-  `
-  return windowFromEarliestDate(earliest[0]?.min ?? null)
-}
 
 /**
  * GET /api/admin/topups
@@ -53,7 +41,11 @@ export async function GET(request: NextRequest) {
   const range = parseTimeRange(searchParams.get("range"), "30d")
   const excludeAdmins = searchParams.get("excludeAdmins") !== "false"
   const { interval, days } =
-    range === "all" ? await getAllTimeWindow() : { interval: getRangeInterval(range), days: getRangeDays(range) }
+    range === "all"
+      ? await allTimeWindowFrom(
+          Prisma.sql`SELECT MIN("createdAt") as min FROM "CreditTransaction" WHERE type = 'purchase'`
+        )
+      : { interval: getRangeInterval(range), days: getRangeDays(range) }
   const bucket = getBucket(days)
   const bucketStep = getBucketStep(bucket)
 
