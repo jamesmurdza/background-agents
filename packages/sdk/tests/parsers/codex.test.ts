@@ -103,6 +103,22 @@ describe("parseCodexLine", () => {
       })
     })
 
+    it.each([
+      // From a real run: Codex splits the quotes around the "!".
+      [String.raw`/bin/sh -lc "ls && printf 'Hello, World"'!'"\\n' > hello.txt"`, String.raw`ls && printf 'Hello, World!\n' > hello.txt`],
+      [`/bin/bash -lc 'git log --format="%h %s" | head -5'`, `git log --format="%h %s" | head -5`],
+      [String.raw`/bin/bash -lc "echo \"\$HOME\" '\\d+'"`, String.raw`echo "$HOME" '\d+'`],
+      ["/bin/bash -lc 'line one\nline two'", "line one\nline two"],
+      ["/bin/bash -lc ls", "ls"],
+      // Not exactly one quoted command, so it stays as it is.
+      ["/bin/bash -lc 'ls' extra", "/bin/bash -lc 'ls' extra"],
+      ["/bin/bash -lc 'ls", "/bin/bash -lc 'ls"],
+      ["bash scripts/test.sh -c 'x'", "bash scripts/test.sh -c 'x'"],
+    ])("reports the command without the shell wrapper Codex adds: %s", (command, expected) => {
+      const line = JSON.stringify({ type: "item.started", item: { id: "1", type: "command_execution", command } })
+      expect(parseCodexLine(line, mappings)).toMatchObject({ input: { command: expected } })
+    })
+
     it("parses item.started file_change as a write tool_start", () => {
       const event = parseCodexLine(
         '{"type": "item.started", "item": {"id": "1", "type": "file_change"}}',
