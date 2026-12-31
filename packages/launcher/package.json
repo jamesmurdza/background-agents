@@ -33,7 +33,7 @@
     "npx",
     "desktop"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "James Murdza",
   "homepage": "https://backgrounder.dev",
   "repository": {
