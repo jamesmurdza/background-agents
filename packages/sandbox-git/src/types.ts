@@ -28,10 +28,6 @@ export interface GitStatus {
   fileStatus: FileStatus[]
 }
 
-export interface GitCommitResponse {
-  sha: string
-}
-
 /**
  * Result of a `git push`, derived from `--porcelain` output.
  */

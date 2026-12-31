@@ -3,19 +3,6 @@
  */
 
 /**
- * Configuration for an MCP server that an agent can connect to.
- * This is the common output format that all providers produce.
- */
-export interface McpServerConfig {
-  /** Stable identifier for the config entry. Must be unique within the agent's config file. */
-  name: string
-  /** Remote MCP endpoint the agent CLI should call. */
-  url: string
-  /** Bearer token to send as `Authorization: Bearer <token>`. */
-  bearerToken: string
-}
-
-/**
  * Base interface for MCP providers.
  *
  * Each provider knows how to generate tokens/credentials for its MCP endpoint.

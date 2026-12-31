@@ -20,7 +20,7 @@
  */
 
 // Types
-export type { McpServerConfig, IMcpProvider, ITokenMintingProvider } from "./types"
+export type { IMcpProvider, ITokenMintingProvider } from "./types"
 export { safeServerName } from "./types"
 
 // GitHub provider
