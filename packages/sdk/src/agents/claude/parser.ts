@@ -31,6 +31,8 @@ interface ClaudeAssistantMessage {
       input?: unknown
     }>
   }
+  /** Set on a subagent's messages: the id of the Agent call that started it */
+  parent_tool_use_id?: string | null
   session_id: string
 }
 
@@ -128,7 +130,7 @@ export function parseClaudeLine(
           return { type: "token", text: block.text }
         }
         if (block.type === "tool_use" && block.name) {
-          return createToolStartEvent(block.name, block.input, toolMappings, block.id)
+          return createToolStartEvent(block.name, block.input, toolMappings, block.id, json.parent_tool_use_id ?? undefined)
         }
       }
     }

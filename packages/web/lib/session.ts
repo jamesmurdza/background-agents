@@ -32,6 +32,7 @@ const TOOL_NAME_MAP: Record<string, string> = {
   glob: "Glob",
   grep: "Grep",
   user_file: "SendUserFile",
+  subagent: "Subagent",
 }
 
 function mapToolName(sdkTool: string): string {
@@ -136,6 +137,8 @@ Replace {port} with the actual port number. For example, if you start a server o
 
 interface ToolDetailResult {
   summary: string
+  /** Replaces the whole row text, without the tool name in front. */
+  title?: string
   fullDetail?: string
   filePath?: string
   filePaths?: string[]
@@ -155,6 +158,11 @@ function getToolDetail(toolName: string, input: unknown): ToolDetailResult {
 
   if (mappedName === "Bash" && inp.command) {
     const cmd = String(inp.command)
+    // Some agents say what the command does. That reads better than the command
+    // itself, which stays one click away.
+    if (typeof inp.description === "string" && inp.description.trim()) {
+      return { summary: "", title: inp.description.trim(), fullDetail: cmd }
+    }
     // Keep enough of the command that the chat UI's single-line ellipsis
     // (which truncates based on the row's actual rendered width) is what
     // decides the visible cutoff, not an arbitrarily short server-side slice.
@@ -185,6 +193,9 @@ function getToolDetail(toolName: string, input: unknown): ToolDetailResult {
   }
   if (mappedName === "Grep" && inp.pattern) {
     return { summary: String(inp.pattern) }
+  }
+  if (mappedName === "Subagent" && inp.description) {
+    return { summary: String(inp.description) }
   }
 
   return { summary: "" }
@@ -229,13 +240,19 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
         pendingText = ""
       }
       const tool = mapToolName(toolEvent.name)
-      const { summary: detail, fullDetail, filePath, filePaths } = getToolDetail(
+      const { summary: detail, title, fullDetail, filePath, filePaths } = getToolDetail(
         toolEvent.name,
         toolEvent.input
       )
-      const summary = detail ? `${tool}: ${detail}` : tool
+      const summary = title ?? (detail ? `${tool}: ${detail}` : tool)
       const fullSummary = fullDetail ? `${tool}: ${fullDetail}` : undefined
       const toolCall: ToolCall = { tool, summary, fullSummary, filePath, filePaths }
+      if (tool === "Subagent") toolCall.id = toolEvent.toolCallId
+      // Only link a step to a subagent in the same block. If the main agent has
+      // written text since, the step stays a normal row below that text.
+      toolCall.parentId = pendingToolCalls.find(
+        (call) => call.id && call.id === toolEvent.parentToolCallId
+      )?.id
       pendingToolCalls.push(toolCall)
       allToolCalls.push(toolCall)
       if (toolEvent.toolCallId) toolCallsById.set(toolEvent.toolCallId, toolCall)
@@ -247,6 +264,7 @@ export function buildContentBlocks(events: Event[]): BuildContentBlocksResult {
       const toolCall = toolEndEvent.toolCallId
         ? toolCallsById.get(toolEndEvent.toolCallId)
         : allToolCalls[allToolCalls.length - 1]
+      if (toolCall?.tool === "Subagent") toolCall.done = true
       if (toolCall && rawOutput && rawOutput.trim()) {
         let output = rawOutput.trim()
         if (output.length > TOOL_OUTPUT_MAX_CHARS) {

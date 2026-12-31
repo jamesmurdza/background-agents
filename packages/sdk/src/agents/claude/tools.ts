@@ -13,4 +13,5 @@ export const CLAUDE_TOOL_MAPPINGS: Record<string, string> = {
   Bash: "shell",
   WebSearch: "web_search",
   SendUserFile: "user_file",
+  Agent: "subagent",
 }

@@ -161,3 +161,67 @@ describe("buildContentBlocks tool output", () => {
     ])
   })
 })
+
+describe("buildContentBlocks commands", () => {
+  const row = (input: unknown) => {
+    const { summary, fullSummary } = buildContentBlocks([{ type: "tool_start", name: "shell", input } as Event]).toolCalls[0]
+    return [summary, fullSummary]
+  }
+
+  it("shows what the agent says a command does, and keeps the command", () => {
+    expect(row({ command: "npm test", description: " Run the tests " })).toEqual(["Run the tests", "Bash: npm test"])
+  })
+
+  it.each([undefined, "", "  ", { text: "Run the tests" }])("shows the command when the description is %j", (description) => {
+    expect(row({ command: "npm test", description })).toEqual(["Bash: npm test", undefined])
+  })
+})
+
+describe("buildContentBlocks subagents", () => {
+  const subagent = (description: string, toolCallId?: string): Event => ({
+    type: "tool_start",
+    name: "subagent",
+    input: { description },
+    toolCallId,
+  })
+  const step = (command: string, parentToolCallId: string): Event => ({
+    type: "tool_start",
+    name: "shell",
+    input: { command },
+    toolCallId: command,
+    parentToolCallId,
+  })
+  const end = (toolCallId?: string, output?: string): Event => ({ type: "tool_end", toolCallId, output })
+
+  it("links each step to the subagent that ran it", () => {
+    const { toolCalls } = buildContentBlocks([
+      subagent("Check api", "a"),
+      subagent("Check web", "b"),
+      step("ls web", "b"),
+      step("ls api", "a"),
+      end("b", "web report"),
+    ])
+    expect(toolCalls).toEqual([
+      { tool: "Subagent", summary: "Subagent: Check api", id: "a" },
+      { tool: "Subagent", summary: "Subagent: Check web", id: "b", done: true, output: "web report" },
+      { tool: "Bash", summary: "Bash: ls web", parentId: "b" },
+      { tool: "Bash", summary: "Bash: ls api", parentId: "a" },
+    ])
+  })
+
+  it("marks a subagent done without ids or a report", () => {
+    expect(buildContentBlocks([subagent("Check api"), end()]).toolCalls[0].done).toBe(true)
+  })
+
+  it("keeps a step visible when the main agent wrote text after starting the subagent", () => {
+    const { contentBlocks } = buildContentBlocks([
+      subagent("Check api", "a"),
+      { type: "token", text: "Meanwhile" } as Event,
+      step("ls api", "a"),
+    ])
+    expect(contentBlocks[2]).toEqual({
+      type: "tool_calls",
+      toolCalls: [{ tool: "Bash", summary: "Bash: ls api" }],
+    })
+  })
+})

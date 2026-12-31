@@ -100,6 +100,25 @@ type CodexEvent =
   | CodexError
 
 /**
+ * Codex reports every command as `/bin/bash -lc "<command, quoted again>"`.
+ * Returns the command the agent wrote, or the text unchanged when it isn't
+ * exactly one quoted command.
+ */
+function unwrapShellCommand(command: string): string {
+  const quoted = /^\S*\b(?:bash|zsh|sh) -l?c (.+)$/s.exec(command)?.[1]
+  if (!quoted) return command
+  // One shell word is a run of '…', "…" and plain pieces with no space between.
+  const pieces = /'([^']*)'|"((?:[^"\\]|\\.)*)"|([\w+\-./:@\]]+)/gsy
+  let script = ""
+  let end = 0
+  for (const [piece, single, double, plain] of quoted.matchAll(pieces)) {
+    script += single ?? double?.replace(/\\([$`"\\])/g, "$1") ?? plain
+    end += piece.length
+  }
+  return end === quoted.length ? script : command
+}
+
+/**
  * Parse a line of Codex CLI output into event(s).
  */
 export function parseCodexLine(
@@ -136,7 +155,7 @@ export function parseCodexLine(
     const name = normalizeCodexToolName(it.type, it.tool)
     let input: unknown
     if (it.type === "command_execution" && it.command != null) {
-      input = { command: it.command } satisfies ShellToolInput
+      input = { command: unwrapShellCommand(it.command) } satisfies ShellToolInput
     } else if (it.type === "file_change") {
       input = {}
     } else if (it.type === "mcp_tool_call" && it.arguments != null) {

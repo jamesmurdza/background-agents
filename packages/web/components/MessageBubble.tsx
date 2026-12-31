@@ -172,6 +172,7 @@ function AssistantContent({ message, isStreaming, status, isMobile = false, repo
               <ToolCallGroup
                 key={index}
                 toolCalls={block.toolCalls}
+                isStreaming={isStreaming}
                 isMobile={isMobile}
                 onOpenFile={onOpenFile}
               />

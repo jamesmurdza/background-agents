@@ -264,7 +264,7 @@ const session = await getSession(
 |-------|-------------|--------|
 | `session` | Session started | `id: string` |
 | `token` | Streamed text | `text: string` |
-| `tool_start` | Tool invoked | `name: string`, `input?: unknown`, `toolCallId?: string` |
+| `tool_start` | Tool invoked | `name: string`, `input?: unknown`, `toolCallId?: string`, `parentToolCallId?: string` (the `subagent` call that ran it) |
 | `tool_delta` | Tool streaming | `text: string` |
 | `tool_end` | Tool finished | `output?: string`, `toolCallId?: string` (matches its `tool_start`) |
 | `end` | Task complete | `error?: string` |
@@ -274,7 +274,7 @@ const session = await getSession(
 type Event =
   | { type: "session"; id: string }
   | { type: "token"; text: string }
-  | { type: "tool_start"; name: string; input?: unknown; toolCallId?: string }
+  | { type: "tool_start"; name: string; input?: unknown; toolCallId?: string; parentToolCallId?: string }
   | { type: "tool_delta"; text: string }
   | { type: "tool_end"; output?: string; toolCallId?: string }
   | { type: "end"; error?: string }
