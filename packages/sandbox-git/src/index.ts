@@ -27,7 +27,6 @@ export type {
   GitStatus,
   FileStatus,
   FileStatusType,
-  GitCommitResponse,
   PushResult,
   ExecuteResult,
 } from "./types"

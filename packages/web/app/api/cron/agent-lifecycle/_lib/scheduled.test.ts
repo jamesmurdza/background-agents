@@ -12,7 +12,11 @@ vi.mock("@/lib/db/prisma", () => ({ prisma: {
   message: { createMany: state.createMessages },
   scheduledJobRun: { update: state.updateJobRun },
 } }))
-vi.mock("@/lib/db/api-helpers", () => ({ getUserCredentials: state.credentials, decryptUserCredentials: () => ({}) }))
+vi.mock("@/lib/db/api-helpers", () => ({
+  getUserCredentials: state.credentials,
+  decryptUserCredentials: () => ({}),
+  getGitHubToken: vi.fn().mockResolvedValue(null),
+}))
 vi.mock("@/lib/db/usage-limit", () => ({ checkSharedPoolUsage: vi.fn().mockResolvedValue({ allowed: true }), UsageLimitError: Error }))
 vi.mock("@/lib/claude-credentials", () => ({ getSharedClaudeAccessToken: state.readShared }))
 vi.mock("@/lib/server/user-claude-credentials", () => ({ getUserClaudeAccessToken: state.readOwn }))

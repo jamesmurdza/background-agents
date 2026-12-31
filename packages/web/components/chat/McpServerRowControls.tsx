@@ -24,7 +24,7 @@ const ROW_SETTINGS_BUTTON =
  * this a click (or Enter) inside a portaled menu also fires cmdk's row
  * select, which toggles the server off.
  */
-export function RowControl({ children }: { children: ReactNode }) {
+function RowControl({ children }: { children: ReactNode }) {
   const stop = (e: SyntheticEvent) => e.stopPropagation()
   return (
     <div
