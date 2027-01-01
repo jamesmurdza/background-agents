@@ -169,7 +169,7 @@ export async function pull(
  * The trailing summary field carries the "<old>..<new>" range (or "...<new>"
  * for forced updates), or "[new branch]" / "[up to date]".
  */
-export function parsePushOutput(output: string): PushResult {
+function parsePushOutput(output: string): PushResult {
   let updated = false
   let newBranch = false
   let range: string | null = null

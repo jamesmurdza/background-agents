@@ -290,7 +290,7 @@ export function deriveStatus(exitRaw: string, stateRaw: string): JobStatus {
 }
 
 /** Extract the `EXIT:`/`STATE:` fields from a status header. */
-export function parseHeader(text: string): { exitRaw: string; stateRaw: string } {
+function parseHeader(text: string): { exitRaw: string; stateRaw: string } {
   if (!/^EXIT:\d*\nSTATE:[^\n]*\n/.test(text)) throw new Error("Sandbox job status is incomplete")
   return {
     exitRaw: text.match(/EXIT:(\d*)/)?.[1] ?? "",

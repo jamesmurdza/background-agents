@@ -83,7 +83,7 @@ export function getBucketStep(bucket: Bucket): string {
  * entry, or the earliest purchase). Falls back to 1 day when `minDate` is
  * null (no rows yet).
  */
-export function windowFromEarliestDate(minDate: Date | null): { interval: string; days: number } {
+function windowFromEarliestDate(minDate: Date | null): { interval: string; days: number } {
   if (!minDate) {
     return { interval: "1 day", days: 1 }
   }
