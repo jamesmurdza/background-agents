@@ -54,6 +54,15 @@ export function parseTimeRange(value: string | null, fallback: TimeRange): TimeR
   return fallback
 }
 
+/**
+ * Parses the `excludeAdmins` query param shared by the admin analytics
+ * routes: admin activity is excluded from the numbers by default, and
+ * callers opt back in with `?excludeAdmins=false`.
+ */
+export function parseExcludeAdmins(searchParams: URLSearchParams): boolean {
+  return searchParams.get("excludeAdmins") !== "false"
+}
+
 /** Time-series bucket granularity. Long windows are down-sampled so charts stay
  * readable instead of plotting thousands of daily points. */
 export type Bucket = "day" | "week" | "month"

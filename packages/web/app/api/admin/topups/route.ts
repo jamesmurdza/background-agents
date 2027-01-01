@@ -8,6 +8,7 @@ import {
   getBucketStep,
   getRangeDays,
   getRangeInterval,
+  parseExcludeAdmins,
   parseTimeRange,
 } from "@/lib/db/time-range"
 import { MICRO_PER_USD } from "@/lib/server/credits"
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url)
   const range = parseTimeRange(searchParams.get("range"), "30d")
-  const excludeAdmins = searchParams.get("excludeAdmins") !== "false"
+  const excludeAdmins = parseExcludeAdmins(searchParams)
   const { interval, days } =
     range === "all"
       ? await allTimeWindowFrom(

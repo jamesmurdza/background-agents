@@ -8,6 +8,7 @@ import {
   getBucketStep,
   getRangeDays,
   getRangeInterval,
+  parseExcludeAdmins,
   parseTimeRange,
 } from "@/lib/db/time-range"
 import { sortByTimeKey } from "@/lib/time-series"
@@ -74,9 +75,7 @@ export async function GET(request: NextRequest) {
   // no pool column, so the "messages" metric ignores this (the UI disables the
   // selector in that mode rather than showing a silently unfiltered number).
   const poolWhere = pool === "all" ? Prisma.empty : Prisma.sql`AND "pool" = ${pool}`
-  // Exclude admin users' activity from the overview stats by default; callers
-  // opt back in with ?excludeAdmins=false.
-  const excludeAdmins = searchParams.get("excludeAdmins") !== "false"
+  const excludeAdmins = parseExcludeAdmins(searchParams)
   const { interval, days } =
     range === "all"
       ? await allTimeWindowFrom(Prisma.sql`SELECT MIN("createdAt") as min FROM "ActivityLog"`)

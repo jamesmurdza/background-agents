@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { requireAdmin, isAuthError } from "@/lib/db/api-helpers"
-import { getRangeInterval, parseFiniteTimeRange } from "@/lib/db/time-range"
+import { getRangeInterval, parseExcludeAdmins, parseFiniteTimeRange } from "@/lib/db/time-range"
 import { denseDays } from "@/lib/db/user-usage"
 
 // Providers backed by a shared credential pool. Fixed whitelist — the value is
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
   const provider: Provider = VALID_PROVIDERS.includes(providerParam as Provider)
     ? (providerParam as Provider)
     : "opencode"
-  const excludeAdmins = searchParams.get("excludeAdmins") !== "false"
+  const excludeAdmins = parseExcludeAdmins(searchParams)
   const interval = getRangeInterval(range)
   // 24h is bucketed by hour-of-day (like the stats route's over-time series)
   // instead of day — a single day bucket would otherwise collapse the whole
