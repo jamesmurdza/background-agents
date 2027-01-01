@@ -137,6 +137,8 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode-go/qwen3.7-plus", label: "Qwen3.7 Plus", requiresKey: "opencode", priceUsdPerM: 0.4 },
     { value: "opencode-go/deepseek-v4-pro", label: "DeepSeek V4 Pro", requiresKey: "opencode", priceUsdPerM: 0.66 },
     { value: "opencode-go/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", requiresKey: "opencode", priceUsdPerM: 0.15 },
+    // Gemini 4 Argon is the only Gemini tier in Go's live catalog — was missing here.
+    { value: "opencode-go/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "opencode" },
 
     // Remaining paid models — route through OpenCode Zen (pay-as-you-go credits).
     // Preserve original order, excluding duplicates.
@@ -170,11 +172,13 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "opencode/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-astra", label: "GPT-6.2 Astra", requiresKey: "opencode" },
     { value: "opencode/gpt-6.2-sol", label: "GPT-6.2 Sol", requiresKey: "opencode" },
-    // Zen has no Gemini "pro" tier. gemini-3.5-flash (now routed to 3.6 Flash)
-    // and gemini-4-argon (routed to Carbon from Dec 15, 2026) are deprecated
-    // upstream, so they're left out.
+    // Zen has no Gemini "pro" tier. gemini-3.5-flash is superseded by the 3.6/3.8
+    // Flash tiers below. Gemini 4 Argon is deprecated upstream at Google but
+    // Zen's own live catalog still serves it as a distinct id alongside Carbon
+    // — matches the kilo/pi catalogs below, which keep it for the same reason.
     { value: "opencode/gemini-3.6-flash", label: "Gemini 3.6 Flash", requiresKey: "opencode" },
     { value: "opencode/gemini-3.8-flash", label: "Gemini 3.8 Flash", requiresKey: "opencode" },
+    { value: "opencode/gemini-4-argon", label: "Gemini 4 Argon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-neon", label: "Gemini 4 Neon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-carbon", label: "Gemini 4 Carbon", requiresKey: "opencode" },
     { value: "opencode/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", requiresKey: "opencode" },
@@ -239,6 +243,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "deepseek/deepseek-v4-flash", label: "DeepSeek V4 Flash", requiresKey: "commandcode" },
     // Catalog's current default model (per Command Code's own CLI docs).
     { value: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", requiresKey: "commandcode" },
+    // Kimi K3.2 Flash is Moonshot's newest release in Command Code's own catalog
+    // (after K3.1 Pro) — was missing here.
+    { value: "moonshotai/Kimi-K3.2-Flash", label: "Kimi K3.2 Flash", requiresKey: "commandcode" },
     { value: "moonshotai/Kimi-K3.1-Pro", label: "Kimi K3.1 Pro", requiresKey: "commandcode" },
     { value: "moonshotai/Kimi-K3", label: "Kimi K3", requiresKey: "commandcode" },
     { value: "minimax/minimax-m4", label: "MiniMax M4", requiresKey: "commandcode" },
@@ -393,6 +400,9 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "claude-opus-5-5", label: "Claude Opus 5.5", requiresKey: "anthropic" },
     { value: "claude-opus-4-7", label: "Claude Opus 4.7", requiresKey: "anthropic" },
     { value: "claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
+    // Goose's own providers docs list a Google/Gemini section (gemini-3.1-pro-preview) —
+    // was missing here; this agent had no Gemini entry at all.
+    { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro", requiresKey: "gemini" },
   ],
   "kilo": [
     // Auto-routers
