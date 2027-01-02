@@ -206,8 +206,10 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "anthropic/claude-fable-5-1", label: "Claude Fable 5.1", requiresKey: "anthropic" },
     { value: "anthropic/claude-fable-5-2", label: "Claude Fable 5.2", requiresKey: "anthropic" },
     // OpenAI direct models — route to OpenAI on the user's own OpenAI key.
-    // The GPT-3.5/4/4o/4.1, GPT-5/5.1 and o-series ids are shut down or
-    // deprecated (see developers.openai.com/api/docs/deprecations).
+    // The GPT-3.5/4/4o/4.1, GPT-5/5.1/5.2 and o-series ids are shut down or
+    // deprecated (see developers.openai.com/api/docs/deprecations and
+    // learn.chatgpt.com/docs/models, which lists GPT-5.2 as no longer
+    // available alongside GPT-5.3-codex and GPT-5.4/5.4-mini).
     // Current OpenAI flagship — was missing here (present in the opencode/
     // Zen-routed block above).
     { value: "openai/gpt-6.3-astra", label: "GPT-6.3 Astra", requiresKey: "openai" },
@@ -219,7 +221,6 @@ export const agentModels: Record<Agent, ModelOption[]> = {
     { value: "openai/gpt-6-sol", label: "GPT-6 Sol", requiresKey: "openai" },
     { value: "openai/gpt-6-luna", label: "GPT-6 Luna", requiresKey: "openai" },
     { value: "openai/gpt-5.5", label: "GPT-5.5", requiresKey: "openai" },
-    { value: "openai/gpt-5.2", label: "GPT-5.2", requiresKey: "openai" },
   ],
   "command-code": [
     // Command Code's own catalog, routed through the user's Command Code plan
