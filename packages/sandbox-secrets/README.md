@@ -22,7 +22,7 @@ Ask for a secret with `ensureSecret`, then attach it with `createSandbox` or `se
 import { Daytona } from "@daytonaio/sdk"
 import { createSandbox, ensureSecret, secretName, setSecrets } from "@background-agents/sandbox-secrets"
 
-const daytona = new Daytona()
+const daytona = new Daytona({ apiKey: process.env.DAYTONA_API_KEY })
 
 // One secret per value (and the hosts it's restricted to), named after both,
 // so it never needs updating — a changed value gets a new name.
