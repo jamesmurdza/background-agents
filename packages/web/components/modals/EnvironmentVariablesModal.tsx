@@ -366,6 +366,66 @@ export function EnvironmentVariablesModal({
   const actionButtonClass =
     "flex items-center gap-2 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
 
+  // Tabs and footer render identically on mobile and desktop apart from
+  // sizing/spacing, so they're built once here (className driven by
+  // `isMobile`) instead of duplicating the JSX in both branches below.
+  const renderTabs = () =>
+    visibleTabs.length > 1 && (
+      <div className={cn("flex border-b border-border", isMobile ? "px-4" : "px-5")}>
+        {visibleTabs.map((tab) => {
+          const Icon = tab.icon
+          const isActive = activeTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={cn(
+                "flex items-center gap-2 px-4 text-sm transition-colors border-b-2 -mb-px cursor-pointer",
+                isMobile ? "py-3" : "py-2.5",
+                isActive
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
+    )
+
+  const renderFooter = () => (
+    <div
+      className={cn(
+        "flex items-center justify-end gap-3 border-t border-border",
+        isMobile ? "sticky bottom-0 bg-popover px-4 py-4 pb-safe" : "px-5 py-3"
+      )}
+    >
+      <button
+        onClick={onClose}
+        disabled={isSaving}
+        className={cn(
+          "rounded-md hover:bg-accent transition-colors cursor-pointer disabled:opacity-50",
+          isMobile ? "active:bg-accent touch-target px-6 py-3 text-base" : "px-3 py-1.5 text-sm"
+        )}
+      >
+        Cancel
+      </button>
+      <button
+        onClick={handleSave}
+        disabled={isSaving}
+        className={cn(
+          "rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-2",
+          isMobile ? "active:bg-primary/80 touch-target px-6 py-3 text-base" : "px-3 py-1.5 text-sm"
+        )}
+      >
+        {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+        Save
+      </button>
+    </div>
+  )
+
   const renderContent = () => (
     <>
       {/* Actions */}
@@ -503,29 +563,7 @@ export function EnvironmentVariablesModal({
               </div>
 
               {/* Tabs (only show if more than one) */}
-              {visibleTabs.length > 1 && (
-                <div className="flex border-b border-border px-4">
-                  {visibleTabs.map((tab) => {
-                    const Icon = tab.icon
-                    const isActive = activeTab === tab.key
-                    return (
-                      <button
-                        key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={cn(
-                          "flex items-center gap-2 px-4 py-3 text-sm transition-colors border-b-2 -mb-px cursor-pointer",
-                          isActive
-                            ? "border-primary text-foreground"
-                            : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                        {tab.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+              {renderTabs()}
 
               {/* Content */}
               <div ref={contentRef} className="relative flex-1 overflow-y-auto mobile-scroll p-4" {...dropHandlers}>
@@ -534,23 +572,7 @@ export function EnvironmentVariablesModal({
               </div>
 
               {/* Footer */}
-              <div className="sticky bottom-0 flex items-center justify-end gap-3 border-t border-border bg-popover px-4 py-4 pb-safe">
-                <button
-                  onClick={onClose}
-                  disabled={isSaving}
-                  className="rounded-md hover:bg-accent active:bg-accent transition-colors touch-target px-6 py-3 text-base cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="rounded-md bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80 transition-colors touch-target px-6 py-3 text-base cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                >
-                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Save
-                </button>
-              </div>
+              {renderFooter()}
             </>
           ) : (
             <div className="flex flex-col flex-1 min-h-0">
@@ -568,29 +590,7 @@ export function EnvironmentVariablesModal({
               </div>
 
               {/* Horizontal tabs (only show if more than one) */}
-              {visibleTabs.length > 1 && (
-                <div className="flex border-b border-border px-5">
-                  {visibleTabs.map((tab) => {
-                    const Icon = tab.icon
-                    const isActive = activeTab === tab.key
-                    return (
-                      <button
-                        key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={cn(
-                          "flex items-center gap-2 px-4 py-2.5 text-sm transition-colors border-b-2 -mb-px cursor-pointer",
-                          isActive
-                            ? "border-primary text-foreground"
-                            : "border-transparent text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                        {tab.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
+              {renderTabs()}
 
               {/* Content */}
               <div ref={contentRef} className="relative flex-1 overflow-y-auto px-5 pt-4 pb-4" {...dropHandlers}>
@@ -607,23 +607,7 @@ export function EnvironmentVariablesModal({
               </div>
 
               {/* Footer */}
-              <div className="flex items-center justify-end gap-3 border-t border-border px-5 py-3">
-                <button
-                  onClick={onClose}
-                  disabled={isSaving}
-                  className="rounded-md hover:bg-accent transition-colors px-3 py-1.5 text-sm cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={isSaving}
-                  className="rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors px-3 py-1.5 text-sm cursor-pointer disabled:opacity-50 flex items-center gap-2"
-                >
-                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Save
-                </button>
-              </div>
+              {renderFooter()}
             </div>
           )}
         </Dialog.Content>
