@@ -84,3 +84,66 @@ test("a queued prompt is visible from another browser signed in as the same user
     await contextB.close()
   }
 })
+
+test("attached files stay with their chat, also when queueing them fails after switching chats", async ({ page, context }) => {
+  await setupTestAuth(page, context)
+  await setDefaultAgentEliza(page)
+  const names = [`Chat with a file ${Date.now()}`, `Other chat ${Date.now()}`]
+  const ids: string[] = []
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) })
+  try {
+    for (const displayName of names) {
+      const create = await page.request.post("/api/chats", {
+        data: { repo: "__new__", status: "running", agent: "eliza", model: "eliza-classic-1.0" },
+      })
+      const { id } = await create.json()
+      ids.push(id)
+      await db.chat.update({ where: { id }, data: { displayName } })
+      await db.message.create({ data: { chatId: id, role: "user", content: "Hello", timestamp: BigInt(Date.now()) } })
+    }
+    // Hold the queue request until the other chat is open, then let it fail.
+    let fail = () => {}
+    const switched = new Promise<void>((resolve) => { fail = resolve })
+    await page.route(`**/api/chats/${ids[0]}/queue`, async (route) => {
+      if (route.request().method() !== "POST") return route.continue()
+      await switched
+      await route.fulfill({ status: 500, json: { error: "Upload failed" } })
+    })
+    const open = (index: number) => page.getByText(names[index], { exact: true }).first().click()
+    const file = page.getByRole("button", { name: "Remove notes.txt" })
+
+    await page.goto(`/chat/${ids[0]}`)
+    await expect(page.getByTestId("chat-input")).toBeVisible()
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Notes") })
+    await expect(file).toBeVisible()
+    await open(1)
+    await expect(page).toHaveURL(new RegExp(ids[1]))
+    await expect(file).not.toBeVisible()
+
+    await open(0)
+    await expect(file).toBeVisible()
+    await page.getByTestId("chat-input").press("Enter")
+    await expect(file).not.toBeVisible()
+    await open(1)
+    await expect(page).toHaveURL(new RegExp(ids[1]))
+    fail()
+    await expect(page.getByText("Could not queue your prompt")).toBeVisible()
+    await expect(file).not.toBeVisible()
+    await open(0)
+    await expect(file).toBeVisible()
+
+    // A new chat doesn't take it over, and keeps its own file like it keeps its text.
+    const newChat = page.getByText("New Chat", { exact: true }).first()
+    await newChat.click()
+    await expect(file).not.toBeVisible()
+    await page.locator('input[type="file"]').first().setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Notes") })
+    await expect(file).toBeVisible()
+    await open(1)
+    await expect(file).not.toBeVisible()
+    await newChat.click()
+    await expect(file).toBeVisible()
+  } finally {
+    await db.$disconnect()
+    for (const id of ids) await page.request.delete(`/api/chats/${id}`)
+  }
+})

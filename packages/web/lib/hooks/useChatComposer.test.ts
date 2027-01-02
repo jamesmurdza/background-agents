@@ -196,25 +196,31 @@ describe("composer after a failed turn", () => {
   })
 })
 
-describe("queued prompts preserve unsupported options", () => {
-  it.each(["running", "paused"] as const)("keeps an attachment and its text instead of sending text alone while %s", (state) => {
+describe("queueing a message behind others", () => {
+  it.each([
+    ["text and a file", "running", "Read the attached file"], ["text and a file", "paused", "Read the attached file"],
+    ["a file alone", "running", ""], ["a file alone", "paused", ""],
+  ])("queues %s while %s", (_, state, draft) => {
     const file = new File(["File content"], "notes.txt", { type: "text/plain" })
     mocks.pendingFiles = [{ id: "file-1", file, name: file.name, size: file.size }]
     const composer = renderComposer({ status: state === "running" ? "running" : "ready",
-      queuePaused: state === "paused", queuedMessages: [{ id: "older", content: "Earlier prompt" }] }, "Read the attached file")
-    expect(composer.canSend).toBe(false)
-    expect(composer.canQueue).toBe(false)
+      queuePaused: state === "paused", queuedMessages: [{ id: "older", content: "Earlier prompt" }] }, draft)
+    expect(composer.canSend).toBe(true)
     composer.handleSend()
+    expect(mocks.enqueue).toHaveBeenCalledWith(draft, composer.currentAgent, composer.currentModel, "default", [file])
     expect(mocks.send).not.toHaveBeenCalled()
-    expect(mocks.enqueue).not.toHaveBeenCalled()
     expect(mocks.resume).not.toHaveBeenCalled()
-    expect(mocks.draftChanged).not.toHaveBeenCalled()
-    expect(mocks.clearFiles).not.toHaveBeenCalled()
+    expect(mocks.draftChanged).toHaveBeenCalledWith("")
+    expect(mocks.clearFiles).toHaveBeenCalledTimes(1)
   })
 
-  it.each(["running", "paused"] as const)("does not silently discard Plan mode while %s", (state) => {
+  it.each([
+    ["text", "running"], ["text", "paused"], ["a file alone", "running"], ["a file alone", "paused"],
+  ])("does not silently discard Plan mode for %s while %s", (content, state) => {
+    const file = new File(["File content"], "notes.txt", { type: "text/plain" })
+    if (content === "a file alone") mocks.pendingFiles = [{ id: "file-1", file, name: file.name, size: file.size }]
     const composer = renderComposer({ status: state === "running" ? "running" : "ready", planModeEnabled: true,
-      queuePaused: state === "paused", queuedMessages: [{ id: "older", content: "Earlier prompt" }] })
+      queuePaused: state === "paused", queuedMessages: [{ id: "older", content: "Earlier prompt" }] }, content === "text" ? "Keep this draft" : "")
     expect(composer.canSend).toBe(false)
     expect(composer.canQueue).toBe(false)
     composer.handleSend()
@@ -237,7 +243,7 @@ describe("queued prompts preserve unsupported options", () => {
     const composer = renderComposer({ queuePaused: true, queuedMessages: [{ id: "older", content: "Earlier prompt" }] })
     expect(composer.canSend).toBeTruthy()
     composer.handleSend()
-    expect(mocks.enqueue).toHaveBeenCalledWith("Keep this draft", composer.currentAgent, composer.currentModel, "default")
+    expect(mocks.enqueue).toHaveBeenCalledWith("Keep this draft", composer.currentAgent, composer.currentModel, "default", undefined)
     expect(mocks.draftChanged).toHaveBeenCalledWith("")
   })
 })

@@ -241,7 +241,7 @@ model Chat {
   @@index([userId, archived])
 }
 
-// A queued text prompt is not a Message until a turn is actually started.
+// A queued prompt is not a Message until a turn is actually started.
 // Keep started rows for idempotent legacy imports and crash reconciliation.
 model QueuedPrompt {
   id                 String    @id @default(cuid())
@@ -252,6 +252,7 @@ model QueuedPrompt {
   agent              String
   model              String
   reasoningEffort    String?   // null = model default; frozen per submitted prompt
+  uploadedFiles      Json?     // Array<string> - sandbox paths of its attachments
   status             String    @default("queued") // queued | dispatching | started | cancelled
   claimedAt          DateTime?
   lastError          String?   @db.Text

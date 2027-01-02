@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { nanoid } from "nanoid"
 import type { Chat, QueuedMessage } from "@/lib/types"
 import { getDefaultModelForAgent, type Agent } from "@background-agents/common"
 import { queryKeys } from "@/lib/query"
@@ -42,10 +43,12 @@ function localItem(chatId: string, id: string) {
 }
 
 /** Put an unsent prompt back in the composer, ahead of anything typed since. */
-function restoreDraft(chatId: string, content: string) {
+function restoreDraft(chatId: string, content: string, files: File[]) {
   const store = useChatSyncStore.getState()
   const newerDraft = store.localChatState.drafts[chatId]
-  store.setDraftText(chatId, newerDraft ? `${content}\n\n${newerDraft}` : content)
+  store.setDraftText(chatId, [content, newerDraft].filter(Boolean).join("\n\n"))
+  const restored = files.map((file) => ({ id: nanoid(), file, name: file.name, size: file.size }))
+  store.setDraftFiles(chatId, (newerFiles) => [...restored, ...newerFiles])
 }
 
 /**
@@ -105,13 +108,14 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
     return () => window.clearInterval(timer)
   }, [currentChat?.id, isHydrated, isAuthenticated, refreshQueue, wakeQueuedPrompt])
 
-  const enqueueMessage = useCallback((content: string, agent?: string, model?: string, reasoningEffort?: string) => {
+  const enqueueMessage = useCallback((content: string, agent?: string, model?: string, reasoningEffort?: string, files: File[] = []) => {
     if (!currentChat || currentChat.id.startsWith("draft-")) return
     const chatId = currentChat.id
     const selectedAgent = agent ?? currentChat.agent ?? "opencode"
     const selectedModel = model ?? currentChat.model ?? getDefaultModelForAgent(selectedAgent as Agent, null)
     const item: QueuedMessage = {
       id: crypto.randomUUID(), content, agent: selectedAgent, model: selectedModel, reasoningEffort, pendingSync: true,
+      uploadedFiles: files.length ? files.map((file) => file.name) : undefined,
       sendImmediately: currentChat.status === "ready" && !currentChat.backgroundSessionId && !currentChat.queuedMessages?.length,
     }
     updateLocalQueue(chatId, (items) => [...items, item])
@@ -125,7 +129,7 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
       try {
         saved = await enqueuePromptApi(chatId, {
           clientId: item.id, content, agent: selectedAgent, model: selectedModel, reasoningEffort,
-        })
+        }, files)
       } catch (error) {
         console.error("[queue] Failed to save queued prompt:", error)
         // A lost response can still have saved it. Check the queue once before
@@ -134,7 +138,7 @@ export function useServerQueue({ isHydrated, isAuthenticated, currentChat }: Use
         const removed = !localItem(chatId, item.id)
         updateLocalQueue(chatId, (items) => items.filter((entry) => entry.id !== item.id))
         if (removed || queue?.queuedMessages.some((queued) => queued.clientId === item.id)) return
-        restoreDraft(chatId, content)
+        restoreDraft(chatId, content, files)
         useToastStore.getState().addToast({
           title: "Could not queue your prompt",
           body: queue ? "It's back in the message box so you can send it again." : "It's back in the message box. Check the queue before sending it again.",

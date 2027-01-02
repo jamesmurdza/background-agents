@@ -49,7 +49,7 @@ interface UseChatComposerArgs {
   isAuthenticated: boolean
   showCreditDialog: (provider?: string, creditBalance?: number | null) => void
   onSendMessage: (message: string, agent: string, model: string, files?: File[], planMode?: boolean, reasoningEffort?: string) => void
-  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string) => void
+  onEnqueueMessage?: (message: string, agent?: string, model?: string, reasoningEffort?: string, files?: File[]) => void
   onResumeQueue?: () => void
   onUpdateChat?: (updates: Partial<Chat>) => void
   onSlashCommand?: (command: SlashCommandType) => void
@@ -107,7 +107,7 @@ export function useChatComposer({
     }
   }, [currentAgent, planModeEnabled, setPlanModeEnabled])
   // File upload state - using custom hook
-  const fileUpload = useFileUpload({ onRequireSignIn: isAuthenticated ? undefined : () => modals.setSignInModalOpen(true) })
+  const fileUpload = useFileUpload({ chatId: chat?.id, onRequireSignIn: isAuthenticated ? undefined : () => modals.setSignInModalOpen(true) })
   const {
     pendingFiles,
     previewFile,
@@ -192,11 +192,10 @@ export function useChatComposer({
     setInput("")
     if (chat) useChatCommentsStore.getState().clearComments(chat.id)
   }
-  const hasContent = outgoing || pendingFiles.length > 0
-  const queueNotice = queuedSendNotice({ isRunning, isPaused, hasFiles: pendingFiles.length > 0,
-    planMode: planModeEnabled, hasText: !!outgoing })
-  // When the agent is running, text-only messages are queued for later dispatch.
-  const canQueue = !chat?.stopPending && !needsRecovery && !queueNotice && !!onEnqueueMessage && !!outgoing && pendingFiles.length === 0
+  const hasContent = !!outgoing || pendingFiles.length > 0
+  const queueNotice = queuedSendNotice({ isRunning, isPaused, planMode: planModeEnabled, hasContent })
+  // When the agent is running, messages are queued for later dispatch.
+  const canQueue = !chat?.stopPending && !needsRecovery && !queueNotice && !!onEnqueueMessage && hasContent
   // Paused queue: always show the send button (either to enqueue a new prompt
   // at the end or to resume draining with nothing typed).
   // After a failed run, a new message is about that run ("continue"), so it is
@@ -320,6 +319,13 @@ export function useChatComposer({
     onSlashCommand?.(command)
   }, [onSlashCommand, modals, git, setInput])
 
+  const enqueueInput = () => {
+    if (!onEnqueueMessage) return
+    onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort, pendingFiles.length > 0 ? pendingFiles.map(pf => pf.file) : undefined)
+    clearSentInput()
+    clearFiles()
+  }
+
   const handleSend = () => {
     if (!canSend) return
     if (outgoing.length > 100_000) {
@@ -338,18 +344,16 @@ export function useChatComposer({
 
     // If the agent is running, queue the message instead of sending.
     if (isRunning && onEnqueueMessage) {
-      onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort)
-      clearSentInput()
+      enqueueInput()
       textareaRef.current?.focus()
       return
     }
 
-    // Paused queue: typed text goes to the end of the queue and unpauses it;
-    // with nothing typed, just resume draining.
+    // Paused queue: a new message goes to the end of the queue and unpauses it;
+    // with nothing to send, just resume draining.
     if (isPaused) {
-      if (outgoing && onEnqueueMessage) {
-        onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort)
-        clearSentInput()
+      if (hasContent && onEnqueueMessage) {
+        enqueueInput()
       } else {
         onResumeQueue?.()
       }
@@ -360,13 +364,12 @@ export function useChatComposer({
     // Existing text-only chats use the same serialized server queue whether
     // they look ready or running in this browser. A direct send can otherwise
     // race the next prompt's wake-up before its own server claim is visible.
-    // Keep first sends, attachments and plan mode on the direct path: queued
-    // prompts do not carry those options yet.
+    // Keep first sends, attachments and plan mode on the direct path: it can
+    // create the sandbox before uploading, and the queue doesn't carry plan mode.
     if (chat?.status === "ready" && !chat.id.startsWith("draft-") &&
         chat.messages.some((message) => !message.inherited) &&
         outgoing && pendingFiles.length === 0 && !planModeEnabled && onEnqueueMessage) {
-      onEnqueueMessage(outgoing, currentAgent, currentModel, reasoningEffort)
-      clearSentInput()
+      enqueueInput()
       textareaRef.current?.focus()
       return
     }

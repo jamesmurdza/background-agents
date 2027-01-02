@@ -193,10 +193,10 @@ export function ChatInput({
   const turnStatus = useTurnPhaseLabel(chat)
   // Comments in the input are sent as text, so they count as typed.
   const hasComments = useChatCommentsStore((state) => !!state.byChat[chat.id]?.length)
-  const hasText = !!input.trim() || hasComments
+  const hasContent = !!input.trim() || hasComments || pendingFiles.length > 0
   const queueNotice = queuedSendNotice({ isRunning,
     isPaused: !!chat.queuePaused && !!chat.queuedMessages?.length,
-    hasFiles: pendingFiles.length > 0, planMode: planModeEnabled, hasText })
+    planMode: planModeEnabled, hasContent })
   // Keyed off the *current* agent+model, so switching to a free model or an
   // own-key one clears the warning along with the charge it was warning about.
   const creditWarning = useCreditWarning({
@@ -630,7 +630,7 @@ export function ChatInput({
             canStop={chat.status === "running" && !!chat.backgroundSessionId && !!chat.activeAssistantMessageId}
             isRunning={isRunning}
             isPaused={isPaused}
-            isInputEmpty={!hasText}
+            isInputEmpty={!hasContent}
             canQueue={canQueue}
             canSend={canSend}
             isMobile={isMobile}

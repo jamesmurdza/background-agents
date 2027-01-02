@@ -29,7 +29,7 @@ import { getUserEndpoints } from "@/lib/server/custom-endpoints"
 import { buildSharedClaudeEnv } from "@/lib/server/claude-token-auth"
 import { deleteSandboxQuietly } from "@/lib/sandbox"
 import { discoverSkillsForRepo } from "@/lib/sandbox-skills"
-import { uploadFilesToSandbox } from "@/lib/sandbox-files"
+import { allFilesExist, uploadFilesToSandbox } from "@/lib/sandbox-files"
 import type { MessagePayload, SuccessResponse } from "./types"
 import { SECRETS_UNAVAILABLE_CODE } from "@/lib/secrets-failure"
 import { resolveSendCredentials } from "./resolve-credentials"
@@ -44,6 +44,8 @@ interface SendTurnArgs {
   chatId: string
   payload: MessagePayload
   files: File[]
+  /** Sandbox paths of attachments that were uploaded when the prompt was queued. */
+  uploadedFiles?: string[]
   /** Set only after a queue worker atomically reserves this chat and prompt. */
   claimedPromptId?: string
 }
@@ -54,7 +56,7 @@ interface SendTurnArgs {
  * persistence identical instead of teaching the cron a second send path.
  */
 export async function sendChatTurn({
-  userId, chatId, payload, files, claimedPromptId,
+  userId, chatId, payload, files, uploadedFiles = [], claimedPromptId,
 }: SendTurnArgs): Promise<Response> {
   const chat = await getChatWithAuth(chatId, userId)
   if (!chat) return notFound("Chat not found")
@@ -134,7 +136,11 @@ export async function sendChatTurn({
     if (pull instanceof Response) return pull
     const { pullConflictNote } = pull
 
-    let uploadedFilePaths: string[] = []
+    // The sandbox may have been replaced while the prompt was queued.
+    if (uploadedFiles.length > 0 && !(await allFilesExist(sandbox, uploadedFiles))) {
+      return Response.json({ error: "The attached files are no longer in the sandbox. Remove this message and attach them again." }, { status: 410 })
+    }
+    let uploadedFilePaths = uploadedFiles
     if (files.length > 0) {
       try {
         uploadedFilePaths = await uploadFilesToSandbox(sandbox, PATHS.UPLOADS_DIR, files)

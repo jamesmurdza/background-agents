@@ -132,7 +132,8 @@ async function fetchApi<T>(
     ...options,
     credentials: "include", // Include cookies for same-origin, or auth header for cross-origin
     headers: {
-      "Content-Type": "application/json",
+      // The browser sets the multipart boundary itself.
+      ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       ...options?.headers,
     },
@@ -181,12 +182,17 @@ export async function dispatchQueuedPromptApi(chatId: string): Promise<{ status:
 
 export async function enqueuePromptApi(
   chatId: string,
-  prompt: { clientId: string; content: string; agent: string; model: string; reasoningEffort?: string }
+  prompt: { clientId: string; content: string; agent: string; model: string; reasoningEffort?: string },
+  files?: File[]
 ): Promise<QueuedMessage> {
-  const result = await fetchApi<{ queuedMessage: QueuedMessage }>(`/api/chats/${chatId}/queue`, {
-    method: "POST",
-    body: JSON.stringify(prompt),
-  })
+  let body: string | FormData = JSON.stringify(prompt)
+  if (files?.length) {
+    const formData = new FormData()
+    formData.append("payload", body)
+    files.forEach((file, i) => formData.append(`file-${i}`, file))
+    body = formData
+  }
+  const result = await fetchApi<{ queuedMessage: QueuedMessage }>(`/api/chats/${chatId}/queue`, { method: "POST", body })
   return result.queuedMessage
 }
 

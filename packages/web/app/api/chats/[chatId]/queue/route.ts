@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server"
+import { Daytona } from "@daytonaio/sdk"
 import { prisma } from "@/lib/db/prisma"
-import { getChatWithAuth, isAuthError, notFound, requireAuth } from "@/lib/db/api-helpers"
+import { getChatWithAuth, isAuthError, notFound, requireAuth, serverConfigError } from "@/lib/db/api-helpers"
+import { PATHS } from "@/lib/constants"
+import { ensureSandboxStarted } from "@/lib/sandbox"
+import { uploadFilesToSandbox } from "@/lib/sandbox-files"
+import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import {
   enqueuePrompt,
   QueueIdConflict,
@@ -8,17 +13,21 @@ import {
   type QueueInput,
 } from "@/lib/server/prompt-queue"
 import { readTerminalQueueRecovery, recoverTerminalQueue } from "@/lib/server/queue-recovery"
+import { readPayloadAndFiles } from "../messages/_lib/parse-request"
+
+// Attachments may have to wait for a stopped sandbox to start.
+export const maxDuration = 300
 
 type Params = { params: Promise<{ chatId: string }> }
 
-function validInput(value: unknown): QueueInput | null {
+function validInput(value: unknown, hasFiles: boolean): QueueInput | null {
   if (!value || typeof value !== "object") return null
   const v = value as Record<string, unknown>
   const content = typeof v.content === "string" ? v.content.trim() : ""
   const clientId = typeof v.clientId === "string" ? v.clientId : ""
   const agent = typeof v.agent === "string" ? v.agent : ""
   const model = typeof v.model === "string" ? v.model : ""
-  if (!clientId || clientId.length > 128 || !content || content.length > 100_000 || !agent || !model) return null
+  if (!clientId || clientId.length > 128 || (!content && !hasFiles) || content.length > 100_000 || !agent || !model) return null
   const reasoningEffort = typeof v.reasoningEffort === "string" && v.reasoningEffort ? v.reasoningEffort : undefined
   return { clientId, content, agent, model, reasoningEffort }
 }
@@ -29,6 +38,17 @@ async function authorizedChat(chatId: string) {
   const chat = await getChatWithAuth(chatId, auth.userId)
   if (!chat) return { error: notFound("Chat not found") }
   return { chat }
+}
+
+/** Upload attachments now, so the queue only has to remember where they are. */
+async function uploadAttachments(sandboxId: string | null, files: File[]): Promise<string[] | Response> {
+  if (!sandboxId) return Response.json({ error: "This chat has no sandbox to upload the files to" }, { status: 409 })
+  const apiKey = process.env.DAYTONA_API_KEY
+  if (!apiKey) return serverConfigError("DAYTONA_API_KEY")
+  const sandbox = await getSandboxOrExpired(new Daytona({ apiKey }), sandboxId)
+  if (sandbox instanceof Response) return sandbox
+  await ensureSandboxStarted(sandbox, 120, { installTools: false })
+  return uploadFilesToSandbox(sandbox, PATHS.UPLOADS_DIR, files)
 }
 
 /** Current queue state for a chat, used to sync independent browsers. */
@@ -69,17 +89,26 @@ export async function POST(req: NextRequest, { params }: Params): Promise<Respon
   const { chatId } = await params
   const auth = await authorizedChat(chatId)
   if (auth.error) return auth.error
-  let body: Record<string, unknown>
+  let body: Awaited<ReturnType<typeof readPayloadAndFiles>>
   try {
-    body = await req.json()
+    body = await readPayloadAndFiles(req)
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 })
   }
+  if (body instanceof Response) return body
+  const { payload, files } = body
 
   try {
-    const input = validInput(body)
+    const input = validInput(payload, files.length > 0)
     if (!input) return Response.json({ error: "Invalid queued prompt" }, { status: 400 })
-    const item = await enqueuePrompt(chatId, input)
+    if (files.length > 0) {
+      const uploaded = await uploadAttachments(auth.chat.sandboxId, files)
+      if (uploaded instanceof Response) return uploaded
+      input.uploadedFiles = uploaded
+    }
+    // Uploading takes a few seconds. If the user pressed Stop meanwhile, leave
+    // the queue paused.
+    const item = await enqueuePrompt(chatId, input, { resume: files.length === 0 || auth.chat.queuePaused })
     return Response.json({ queuedMessage: toQueuedMessage(item) }, { status: 201 })
   } catch (error) {
     if (error instanceof QueueIdConflict) {
