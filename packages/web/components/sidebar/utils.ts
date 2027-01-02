@@ -5,10 +5,8 @@ import { NEW_REPOSITORY } from "@/lib/types"
  * Whether a "owner/name" repo string is owned by the given user login.
  * Comparison is case-insensitive since GitHub logins and repo owners are
  * case-insensitive.
- *
- * Shared by the sidebar and the command palette so the two never drift.
  */
-export function isOwnedByUser(repo: string, currentUserLogin?: string | null): boolean {
+function isOwnedByUser(repo: string, currentUserLogin?: string | null): boolean {
   return !!currentUserLogin && repo.toLowerCase().startsWith(`${currentUserLogin.toLowerCase()}/`)
 }
 
