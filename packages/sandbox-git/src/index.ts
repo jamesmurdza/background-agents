@@ -39,6 +39,7 @@ export {
   isAuthError,
   isNotFoundError,
   isNonFastForwardError,
+  isWorkflowScopeError,
   createGitError,
 } from "./errors"
 

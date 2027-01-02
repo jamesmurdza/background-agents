@@ -1,9 +1,9 @@
 import { Daytona } from "@daytonaio/sdk"
-import { createSandboxGit } from "@background-agents/sandbox-git"
+import { createSandboxGit, isWorkflowScopeError } from "@background-agents/sandbox-git"
 import { ensureSandboxStarted } from "@/lib/sandbox"
 import { getSandboxOrExpired } from "@/lib/sandbox-lifecycle"
 import { isSafeRepoPath, isSafeBranchName, isSafeRepoSegment } from "@/lib/git/ref-validation"
-import { clearPushFailureMessages, clearRebaseSuggestionMessages, createGitOperationMessage } from "@/lib/db/git-messages"
+import { clearPushFailureMessages, clearRebaseSuggestionMessages, createGitOperationMessage, type GitOperationMetadata } from "@/lib/db/git-messages"
 import { requireGitHubAuth, isGitHubAuthError, verifySandboxOwnership, forbidden, serverConfigError } from "@/lib/db/api-helpers"
 import {
   getConflictedFiles,
@@ -40,7 +40,7 @@ function tempBranchPushError(
   result: Extract<TempBranchPushResult, { ok: false }>,
   label: string,
   pushNoun: string
-): { gitMessage: string; responseError: string } {
+): { gitMessage: string; responseError: string; metadata?: GitOperationMetadata } {
   switch (result.stage) {
     case "head":
       return {
@@ -53,6 +53,17 @@ function tempBranchPushError(
         responseError: `Failed to create temp branch: ${result.detail}`,
       }
     case "push":
+      // The temp-branch push is a plain (non-force) push, so a failure here
+      // can still be GitHub refusing it over the missing `workflow` scope —
+      // same fix as a direct push: reauthorize, not force-push, since the
+      // token itself is what's rejected.
+      if (isWorkflowScopeError(result.detail)) {
+        return {
+          gitMessage: `${label}: ${result.detail}. Reauthorize GitHub to grant the \`workflow\` permission and try again.`,
+          responseError: `Failed to push ${pushNoun}: ${result.detail}`,
+          metadata: { action: "reauthorize-github" },
+        }
+      }
       return {
         gitMessage: `${label}: could not push ${pushNoun} (${result.detail}).`,
         responseError: `Failed to push ${pushNoun}: ${result.detail}`,
@@ -389,13 +400,13 @@ export async function POST(req: Request) {
           tempBranchPrefix: "rebase",
         })
         if (!rebasePush.ok) {
-          const { gitMessage, responseError } = tempBranchPushError(
+          const { gitMessage, responseError, metadata } = tempBranchPushError(
             rebasePush,
             "Rebase failed",
             "rebased commits"
           )
           if (chatId) {
-            await createGitOperationMessage(chatId, gitMessage, true)
+            await createGitOperationMessage(chatId, gitMessage, true, metadata)
           }
           return Response.json({ error: responseError }, { status: 500 })
         }
@@ -491,13 +502,13 @@ export async function POST(req: Request) {
           tempBranchPrefix: "force-push",
         })
         if (!forcePush.ok) {
-          const { gitMessage, responseError } = tempBranchPushError(
+          const { gitMessage, responseError, metadata } = tempBranchPushError(
             forcePush,
             "Force push failed",
             "temp branch"
           )
           if (chatId) {
-            await createGitOperationMessage(chatId, gitMessage, true)
+            await createGitOperationMessage(chatId, gitMessage, true, metadata)
           }
           return Response.json({ error: responseError }, { status: 500 })
         }

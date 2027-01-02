@@ -65,6 +65,32 @@ describe("createPushFailedMessage", () => {
     expect(result).not.toBeNull()
     expect(message.create).toHaveBeenCalledTimes(1)
   })
+
+  it("uses a reauthorize-github action when GitHub rejects the push over the workflow scope", async () => {
+    message.findFirst.mockResolvedValue(null)
+
+    const error =
+      "refusing to allow an OAuth App to create or update workflow `.github/workflows/android.yml` without `workflow` scope"
+    const result = await createPushFailedMessage("chat-1", error)
+
+    expect(result).not.toBeNull()
+    const data = message.create.mock.calls[0][0].data
+    expect(data.metadata).toMatchObject({ action: "reauthorize-github" })
+    expect(data.content).toContain("Reauthorize GitHub")
+  })
+
+  it("doesn't dedupe a workflow-scope failure against an outstanding plain force-push failure", async () => {
+    message.findFirst.mockResolvedValue({
+      isError: true,
+      metadata: { action: "force-push" },
+    })
+
+    const error = "without `workflow` scope"
+    const result = await createPushFailedMessage("chat-1", error)
+
+    expect(result).not.toBeNull()
+    expect(message.create).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("clearPushFailureMessages", () => {
@@ -78,7 +104,10 @@ describe("clearPushFailureMessages", () => {
       chatId: "chat-1",
       messageType: "git-operation",
       isError: true,
-      metadata: { path: ["action"], equals: "force-push" },
+      OR: [
+        { metadata: { path: ["action"], equals: "force-push" } },
+        { metadata: { path: ["action"], equals: "reauthorize-github" } },
+      ],
     })
   })
 })
