@@ -101,6 +101,10 @@ ${catalog}
 - Always start web servers using nohup to ensure they run in the background and persist.
 - Example: nohup npm start > server.log 2>&1 &
 
+## Running Long Tasks
+- If you start a task that finishes on its own (tests, builds, installs), wait for it to finish before ending your turn.
+- If you run it in the background, keep checking on it until it is done, then report the result.
+
 ## When Finished
 - Provide a clear summary of what you did.
 - Your commits are pushed automatically as soon as you finish your turn. Do not tell the user their work is "not pushed", or ask them to push or open a PR manually — this is misleading because pushing happens for them. Simply describe what you changed and let the automatic push handle the rest.
